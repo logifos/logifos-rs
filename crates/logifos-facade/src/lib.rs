@@ -14,8 +14,12 @@ pub const MAX_REQUEST_BYTES: usize = 8 << 20;
 pub const ABI_VERSION: u32 = 1;
 /// JSON envelope version, independent of the package version.
 pub const SCHEMA_VERSION: u32 = 1;
-/// Encoded response hard ceiling shared by both transports.
-pub const MAX_RESPONSE_BYTES: usize = 16_384;
+/// Encoded response hard ceiling shared by both transports. Real formula
+/// SVGs run 10-50KB escaped (a display large operator with limits crosses
+/// 16KB routinely); 1MB bounds the envelope while leaving room for full
+/// documents, and callers may lower it per request through
+/// `options.limits.response_bytes`.
+pub const MAX_RESPONSE_BYTES: usize = 1 << 20;
 
 /// Handles a length-delimited UTF-8 v1 request without retaining caller state.
 /// All decoding, validation and refusal categories are shared across transports.
