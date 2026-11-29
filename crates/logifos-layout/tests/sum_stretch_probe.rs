@@ -1,5 +1,4 @@
 use logifos_layout::font::math::Direction;
-use logifos_layout::font::StretchShape;
 use logifos_layout::font::{FontProvider, FontResource};
 
 // The grading font from the fetched corpus; both tests skip when absent
