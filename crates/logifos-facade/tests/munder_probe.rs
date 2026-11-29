@@ -22,13 +22,16 @@ fn probe_one(mathml: &str) {
     });
     let parsed = request_json(parse_request.to_string().as_bytes());
     assert!(parsed["ok"].as_bool().unwrap(), "parse: {}", parsed);
-    // The grading font from the fetched corpus; the probe is a local
-    // diagnostic, not a gate.
-    let font_bytes = std::fs::read(concat!(
+    // The grading font from the fetched corpus; the probe skips when it
+    // is absent (the reference harness's skip convention).
+    let Some(font_bytes) = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../corpus/fonts/stix-two-math/STIXTwoMath-Regular.ttf"
     ))
-    .expect("grading font");
+    .ok() else {
+        println!("skipping: the grading font is not fetched");
+        return;
+    };
     let digest = {
         use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
