@@ -27,6 +27,7 @@ pub(super) struct Failure {
     code: &'static str,
     path: String,
     stage: &'static str,
+    message: String,
 }
 impl Failure {
     pub(super) fn new(code: &'static str, path: &str, stage: &'static str) -> Self {
@@ -34,11 +35,12 @@ impl Failure {
             code,
             path: path.into(),
             stage,
+            message: "request refused".into(),
         }
     }
     pub(super) fn response(&self) -> Value {
         json!({"abi_version":1,"schema_version":1,"ok":false,"error":{
-            "code":self.code,"message":"request refused","path":self.path,"stage":self.stage}})
+            "code":self.code,"message":self.message,"path":self.path,"stage":self.stage}})
     }
 }
 type Result<T> = std::result::Result<T, Failure>;
@@ -352,8 +354,12 @@ fn execute(
                 script_level: 0,
                 display: options.get("display") == Some(&json!("block")),
             };
-            let laid = layout_formula(&formula, &mut provider, options_layout)
-                .map_err(|_e| fail("LAYOUT_FAILED", ""))?;
+            let laid =
+                layout_formula(&formula, &mut provider, options_layout).map_err(|error| {
+                    let mut failure = fail(error.code(), "");
+                    failure.message = format!("layout failed: {error}");
+                    failure
+                })?;
             let color = options
                 .get("color")
                 .and_then(Value::as_str)
