@@ -11,7 +11,7 @@ fn munder_sum_roundtrips_through_the_ffi_ops() {
         "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\" displaystyle=\"true\"><mo>&#x2211;</mo></math>",
         "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\" displaystyle=\"true\"><mrow><munderover><mo>&#x2211;</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msup><mi>i</mi><mn>3</mn></msup></mrow><mo>=</mo><msup><mrow><mo>(</mo><mfrac><mrow><mi>n</mi><mrow><mo>(</mo><mi>n</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow></mrow><mn>2</mn></mfrac><mo>)</mo></mrow><mn>2</mn></msup></math>",
     ] {
-        probe_one(&mathml);
+        probe_one(mathml);
     }
 }
 
@@ -55,7 +55,7 @@ fn probe_one(mathml: &str) {
     let rendered = request_json(render_request.to_string().as_bytes());
     println!(
         "{} -> {}",
-        mathml[mathml.len() - 40..].to_string(),
+        &mathml[mathml.len() - 40..],
         if rendered["ok"].as_bool().unwrap() {
             format!(
                 "RENDER OK ({} bytes svg)",
