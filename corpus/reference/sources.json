@@ -32,7 +32,7 @@
     {
       "id": "plurimath-testsuite",
       "repository": "https://github.com/plurimath/plurimath-testsuite",
-      "revision": "7c7b4c628a8e1db149594519f7f2cc00bd08fa73",
+      "revision": "5ab4ce0814b5b10405196b01a33f7b4aa49d5b12",
       "subpath": "stages/mathml",
       "description": "The mathml stage rows (the primary parse/transform corpus): YAML payloads generated from the Ruby plurimath gem, including the expected-refusal rows."
     },
