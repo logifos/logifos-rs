@@ -496,6 +496,15 @@ impl FontProvider {
                 StretchShape::Variant(variant)
             } else if let Some(assembly) = &construction.assembly {
                 StretchShape::Assembly(assembly.clone())
+            } else if let Some(&largest) = construction
+                .variants
+                .iter()
+                .max_by_key(|variant| variant.advance)
+            {
+                // Display operators never outgrow their largest fixed
+                // variant: a target beyond it still renders that variant
+                // instead of refusing the whole formula.
+                StretchShape::Variant(largest)
             } else {
                 continue;
             };
