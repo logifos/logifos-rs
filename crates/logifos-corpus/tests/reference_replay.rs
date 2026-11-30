@@ -106,9 +106,9 @@ fn corpora_replay_through_the_shared_pipeline() {
     let webkit = by_id("webkit-mathml");
     assert_eq!(webkit["total"], json!(2), "unclosed roots are not cases");
     assert_eq!(
-        webkit["categories"]["refusal:parse:unsupported_syntax"],
+        webkit["categories"]["refusal:layout:font_not_configured"],
         json!(2),
-        "bare html roots carry no MathML namespace"
+        "the extracted spans parse and transform; the fontless gate is the refusal"
     );
     // Derived manifests exist and repeat identically.
     let manifest = std::fs::read(reference.path().join("jeuclid/manifest.json")).unwrap();

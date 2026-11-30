@@ -131,16 +131,30 @@ fn mathml_file_cases(dir: &Path, relative: &str) -> Result<Option<ExtractedCase>
 
 fn html_mathml_cases(dir: &Path, relative: &str) -> Result<Vec<ExtractedCase>, String> {
     let bytes = read_bounded(&dir.join(relative)).map_err(|_| "unreadable corpus entry")?;
-    Ok(mathml_spans(&bytes)
-        .into_iter()
-        .enumerate()
-        .map(|(index, _)| ExtractedCase {
+    // Each `<math>…</math>` span materializes as a derived file under
+    // `derived/` (the corpus directory is gitignored): the case's input is
+    // the MathML span itself, not the surrounding HTML page.
+    let derived = dir.join("derived");
+    std::fs::create_dir_all(&derived).map_err(|_| "derived dir is unwritable")?;
+    let stem = Path::new(relative)
+        .with_extension("")
+        .to_string_lossy()
+        .replace('/', "__");
+    let mut cases = Vec::new();
+    for (index, (start, end)) in mathml_spans(&bytes).into_iter().enumerate() {
+        let name = format!("{stem}__span{index}.mml");
+        let path = format!("derived/{name}");
+        std::fs::write(derived.join(&name), &bytes[start..end])
+            .map_err(|_| "derived case is unwritable")?;
+        let written = read_bounded(&dir.join(&path)).map_err(|_| "unreadable corpus entry")?;
+        cases.push(ExtractedCase {
             id: format!("{relative}#{index}"),
             kind: "mathml",
-            path: relative.to_owned(),
-            sha256: file_hash(&bytes),
-        })
-        .collect())
+            path,
+            sha256: file_hash(&written),
+        });
+    }
+    Ok(cases)
 }
 
 /// The plurimath-testsuite mathml stage: YAML payload rows whose `input`
