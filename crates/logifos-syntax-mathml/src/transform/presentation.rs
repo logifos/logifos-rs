@@ -17,11 +17,15 @@ pub(super) fn attributes(
     );
     for (index, attribute) in element.attributes.iter().enumerate() {
         let value = &attribute.value;
-        // Namespace declarations identify names and semantic-annotation
-        // attributes carry no presentation data; both drop here.
+        // Namespace declarations identify names; identifiers and
+        // semantic-annotation attributes carry no presentation data. All
+        // drop here.
         if attribute.name.local == "xmlns"
             || attribute.name.prefix.as_deref() == Some("xmlns")
-            || matches!(attribute.name.local.as_str(), "xref" | "intent")
+            || matches!(
+                attribute.name.local.as_str(),
+                "xref" | "intent" | "id" | "class" | "style" | "href"
+            )
         {
             continue;
         }
@@ -56,10 +60,52 @@ pub(super) fn attributes(
                     style.math_variant = MathVariant::parse(value);
                     style.math_variant.is_some()
                 }
-                "mathcolor" if grouping => {
+                "mathcolor" | "color" if grouping || is_token(&element.name.local) => {
+                    // "color" is the legacy alias of mathcolor.
                     style.math_color = MathColor::parse(value);
                     style.math_color.is_some()
                 }
+                // The legacy CSS aliases ride the same variant vocabulary:
+                // bold and italic map onto mathvariant; "normal" is the
+                // unstyled default and carries nothing.
+                "fontweight" if grouping || is_token(&element.name.local) => {
+                    match value.as_str() {
+                        "bold" => style.math_variant = MathVariant::parse("bold"),
+                        "normal" => style.math_variant = None,
+                        _ => return Err(attribute_error(element, location, index)),
+                    }
+                    true
+                }
+                "fontstyle" if grouping || is_token(&element.name.local) => {
+                    match value.as_str() {
+                        "italic" => style.math_variant = MathVariant::parse("italic"),
+                        "normal" => style.math_variant = None,
+                        _ => return Err(attribute_error(element, location, index)),
+                    }
+                    true
+                }
+                // Semantic operator roles (Core 3.2.4): they select the
+                // dictionary entry, never the rendering, so they drop.
+                "fence" | "separator" | "form" if element.name.local == "mo" => true,
+                // The legacy display alias (MathML 1).
+                "mode" if element.name.local == "math" => {
+                    style.display = if value.eq_ignore_ascii_case("display") {
+                        Some(MathDisplay::Block)
+                    } else {
+                        None
+                    };
+                    style.display.is_some()
+                }
+                // The underscript accent flag: admitted like its mover
+                // counterpart until the layout models the accent shift.
+                "accentunder" if element.name.local == "munder" => {
+                    matches!(value.as_str(), "true" | "false")
+                }
+                // Stretch bounds ride with mo@maxsize's treatment: the
+                // model admits them; the stretch engine keeps its own
+                // defaults until it consumes explicit dimensions.
+                "minsize" if element.name.local == "mo" => parse_length(value).is_some(),
+                "maxsize" if element.name.local == "mstyle" => parse_length(value).is_some(),
                 "rspace" if element.name.local == "mo" => {
                     // Plurimath stamps the rounded thick-space default
                     // (0.2778em = 5/18 em) on every operator it serializes;
@@ -123,6 +169,21 @@ pub(super) fn attributes(
                 // it back when the break is explicit.
                 "linebreakstyle" if element.name.local == "mo" => {
                     matches!(value.as_str(), "before" | "after" | "infix" | "midpoint")
+                }
+                // An mspace's linebreak hint admits the same spellings as
+                // the mo; the hint spellings carry nothing, and the explicit
+                // newline keeps its own slice until the mspace arm rides it.
+                "linebreak" if element.name.local == "mspace" => {
+                    matches!(
+                        value.as_str(),
+                        "newline" | "nobreak" | "good" | "bad" | "auto"
+                    )
+                }
+                // malignmark marks an alignment point inside token content;
+                // the alignment model does not exist yet, so its edge
+                // spelling drops with the marker.
+                "edge" if element.name.local == "malignmark" => {
+                    matches!(value.as_str(), "left" | "right")
                 }
                 // bevelled flips the fraction's layout; both boolean
                 // spellings are accepted and the mfrac arm consumes it.
@@ -195,7 +256,8 @@ fn script_level(value: &str) -> Option<ScriptLevel> {
     })
 }
 
-/// The MathML token elements: identifiers, numbers, operators and text.
+/// The MathML token elements: identifiers, numbers, operators, text and
+/// aligned strings.
 fn is_token(name: &str) -> bool {
-    matches!(name, "mi" | "mn" | "mo" | "mtext")
+    matches!(name, "mi" | "mn" | "mo" | "mtext" | "ms")
 }
