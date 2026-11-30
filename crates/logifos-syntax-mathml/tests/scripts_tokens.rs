@@ -67,6 +67,7 @@ fn tables_preserve_combined_scripts_multiscripts_and_distinct_tokens() {
                 }]),
             ]],
             TableLines::None,
+            TableLines::None,
         ),
         body,
     );
@@ -77,6 +78,7 @@ fn tables_remain_distinct_in_combined_and_multiscript_operands() {
     let table = "<mtable><mtr><mtd><mi>x</mi></mtd></mtr></mtable>";
     let node = Formula::Table(
         vec![vec![Formula::Sequence(vec![symbol("x")])]],
+        TableLines::None,
         TableLines::None,
     );
     let body = format!("<msubsup>{table}<mi>sub</mi><mmultiscripts><mi>x</mi>{table}<none></none></mmultiscripts></msubsup>");

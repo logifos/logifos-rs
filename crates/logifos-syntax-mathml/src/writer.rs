@@ -379,14 +379,24 @@ impl SyntaxBuilder {
                 }
                 "msqrt"
             }
-            Formula::Table(rows, columnlines) => {
-                // The default rides its absence; solid is the only spelling
+            Formula::Table(rows, columnlines, frame) => {
+                // The defaults ride their absence; solid is the only spelling
                 // the tree models.
                 if *columnlines == logifos_model::TableLines::Solid {
                     attributes_elem.push(crate::Attribute {
                         name: QualifiedName {
                             prefix: None,
                             local: "columnlines".into(),
+                            namespace: None,
+                        },
+                        value: "solid".into(),
+                    });
+                }
+                if *frame == logifos_model::TableLines::Solid {
+                    attributes_elem.push(crate::Attribute {
+                        name: QualifiedName {
+                            prefix: None,
+                            local: "frame".into(),
                             namespace: None,
                         },
                         value: "solid".into(),

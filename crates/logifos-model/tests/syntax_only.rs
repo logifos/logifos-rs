@@ -24,6 +24,7 @@ fn unmapped_syntax_nodes_refuse_wire_output_without_losing_content() {
     let error = Formula::Table(
         vec![vec![Formula::Sequence(vec![node.clone()])]],
         TableLines::None,
+        TableLines::None,
     )
     .to_wire()
     .unwrap_err();

@@ -103,7 +103,7 @@ fn children(formula: &Formula) -> Vec<&Formula> {
             }
             out
         }
-        Formula::Table(rows, _) => rows
+        Formula::Table(rows, _, _) => rows
             .iter()
             .flat_map(|row| row.iter())
             .flat_map(|cell| match cell {

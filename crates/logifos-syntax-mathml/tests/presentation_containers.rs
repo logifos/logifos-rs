@@ -75,6 +75,7 @@ fn nested_containers_roundtrip_in_tables_and_scripts() {
                 Box::new(Formula::Padded(vec![symbol("y")])),
             )])]],
             TableLines::None,
+            TableLines::None,
         ),
         body,
     );
