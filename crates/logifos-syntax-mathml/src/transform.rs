@@ -970,17 +970,14 @@ impl Transformer {
         self.visit(element, location, depth)?;
         let children = self.row_like(element, location, depth)?;
         let mut sequence = Vec::with_capacity(children.len() * 2 + 2);
-        for (attribute, slot) in [(&open, "open"), (&close, "close")] {
-            if !attribute.is_empty() && !logifos_model::operator::is_operator_text(attribute) {
-                return Err(refusal(
-                    TransformErrorKind::UnsupportedOperator,
-                    element,
-                    &format!("{location}/@{slot}"),
-                ));
-            }
-        }
+        // Core 3.2.4 governs the expanded fences like any operator: the
+        // dictionary tunes spacing and does not gate acceptance, and the
+        // boundary whitespace trims away. The corpora carry letter and
+        // arrow fences ("a a", "◀") that the dictionary never knew.
+        let open = open.trim_matches(xml_whitespace);
+        let close = close.trim_matches(xml_whitespace);
         if !open.is_empty() {
-            sequence.push(Formula::Operator(open));
+            sequence.push(Formula::Operator(open.to_owned()));
         }
         for (index, child) in children.into_iter().enumerate() {
             if index > 0 {
@@ -995,13 +992,18 @@ impl Transformer {
                     )
                 };
                 if let Some(separator) = separator {
-                    sequence.push(Formula::Operator(separator.to_string()));
+                    // An XML-whitespace separator character would trim away
+                    // at the operator token (Core 3.2.4), so no spelling
+                    // could write it back; it paints nothing and drops.
+                    if !xml_whitespace(separator) {
+                        sequence.push(Formula::Operator(separator.to_string()));
+                    }
                 }
             }
             sequence.push(child);
         }
         if !close.is_empty() {
-            sequence.push(Formula::Operator(close));
+            sequence.push(Formula::Operator(close.to_owned()));
         }
         Ok(Formula::Sequence(sequence))
     }
