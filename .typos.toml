@@ -11,6 +11,7 @@ Simle = "Simle"
 # The HTML5 entity names in the generated reference table (entities.rs)
 # are WHATWG's verbatim spellings - fraktur letters and script letters
 # whose names read like transpositions. Not typos.
+ofr = "ofr"
 Ofr = "Ofr"
 Cfr = "Cfr"
 Dfr = "Dfr"
