@@ -289,12 +289,21 @@ fn execute(
             "limits":limits.as_value()}),
         "parse" => {
             let source = text(&request["source"], "/source")?;
-            let document = parse_mathml(source).map_err(|_| fail("INVALID_SOURCE", "/source"))?;
-            let formula =
-                transform_mathml(&document).map_err(|_| fail("TRANSFORM_FAILED", "/source"))?;
-            let model = formula
-                .to_wire()
-                .map_err(|_| fail("WIRE_FAILED", "/source"))?;
+            let document = parse_mathml(source).map_err(|error| {
+                let mut failure = fail("INVALID_SOURCE", "/source");
+                failure.message = format!("parse failed: {error}");
+                failure
+            })?;
+            let formula = transform_mathml(&document).map_err(|error| {
+                let mut failure = fail("TRANSFORM_FAILED", "/source");
+                failure.message = format!("transform failed: {error}");
+                failure
+            })?;
+            let model = formula.to_wire().map_err(|error| {
+                let mut failure = fail("WIRE_FAILED", "/source");
+                failure.message = format!("wire encode failed: {error}");
+                failure
+            })?;
             return Ok(json!({"model": model, "formula_contract": formula_contract_value()}));
         }
         "render" if font_count == 0 => return Err(fail("MISSING_FONT", "/options/fonts")),
