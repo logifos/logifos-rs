@@ -8,3 +8,8 @@ Nin = "Nin"
 Oint = "Oint"
 Pointint = "Pointint"
 Simle = "Simle"
+
+# The generated HTML5 named-reference table (entities.rs) carries WHATWG
+# entity names verbatim - upstream spellings, not typos.
+[files]
+extend-exclude = ["crates/logifos-syntax-mathml/src/entities.rs"]
