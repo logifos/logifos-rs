@@ -23,10 +23,11 @@ surface from lasem-ruby to logifos.
 | system font discovery | explicit math fonts per call (OpenType MATH faces such as STIX Two Math or Cambria Math) |
 | SVG, PNG, PDF, PostScript | SVG today; PNG rides svgpng as a later slice |
 
-The engine is never bundled or discovered: the caller passes
-`library_path:` (absolute path to the dylib) and the grading fonts. This
-keeps installs hermetic and rendering reproducible - the SVG is one test
-outcome per font, not a system-dependent accident.
+The engine ships bundled: the platform gems vendor the engine cdylib per
+platform (cross-gem built, smoke-tested by the release train), so a plain
+install renders with no setup. Fonts stay caller-side - the SVG is one test
+outcome per font, not a system-dependent accident. `library_path:` still
+selects an external engine explicitly when a caller wants to pin the dylib.
 
 ## API mapping
 
@@ -44,7 +45,6 @@ formula = Plurimath::Math.parse("sum_(i=1)^n i^3", :asciimath)
 svg = formula.render(
   format: :svg,
   engine: :logifos,
-  library_path: "/path/to/liblogifos_ffi.dylib",
   fonts: [font],
 )
 ```
@@ -61,7 +61,7 @@ path. `format:` accepts `:svg`; raster formats retired with lasem.
 ```ruby
 require "logifos"
 
-runtime = Logifos::NativeRuntime.new(library_path: "/path/to/liblogifos_ffi.dylib")
+runtime = Logifos::NativeRuntime.new
 svg = runtime.render_mathml(mathml, fonts: [font], format: :svg)
 ```
 

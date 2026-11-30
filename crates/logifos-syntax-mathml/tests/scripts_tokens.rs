@@ -272,18 +272,28 @@ fn malformed_multiscripts_refuse_without_dropping_operands() {
             "/root/children/0",
         );
     }
-    for (body, index) in [
-        ("<mprescripts/>", 0),
-        ("<none/>", 0),
-        ("<mi>x</mi><mi>a</mi><mprescripts/>", 2),
-        ("<mi>x</mi><mprescripts/><mprescripts/>", 2),
-    ] {
+    for (body, index) in [("<mprescripts/>", 0), ("<none/>", 0)] {
         refused(
             &format!("<mmultiscripts>{body}</mmultiscripts>"),
             TransformErrorKind::InvalidStructure,
             &format!("/root/children/0/children/{index}"),
         );
     }
+    // The corpora carry repeated boundaries and odd slots before them
+    // (MathJax's error-handling tests); the lenient reading closes an
+    // unpaired slot with an empty mate and restarts pairing at each
+    // boundary. The writer canonicalizes: the empty mate stays explicit,
+    // consecutive empty boundaries collapse to one.
+    roundtrip(
+        "<mmultiscripts><mi>x</mi><mi>a</mi><mprescripts/></mmultiscripts>",
+        multi(vec![pair(Some(symbol("a")), None)], Some(vec![])),
+        "<mmultiscripts><mi>x</mi><mi>a</mi><none></none><mprescripts></mprescripts></mmultiscripts>",
+    );
+    roundtrip(
+        "<mmultiscripts><mi>x</mi><mprescripts/><mprescripts/></mmultiscripts>",
+        multi(vec![], Some(vec![])),
+        "<mmultiscripts><mi>x</mi><mprescripts></mprescripts></mmultiscripts>",
+    );
 }
 
 #[test]
