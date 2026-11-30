@@ -555,17 +555,16 @@ fn non_whitespace_character_data_becomes_an_implied_token() {
 }
 
 #[test]
-fn comments_refuse_inside_and_outside_the_document_element() {
-    // Comments around the root and inside a text token are authoring
-    // annotations: they drop and the characters stay. Comments where no
-    // text content exists (the root's element children, mspace, ms) refuse.
+fn comments_are_authoring_annotations_inside_and_outside_the_document_element() {
+    // Comments around the root, between a container's operands, inside a
+    // text token and inside ms are authoring annotations: they drop and
+    // the characters stay exact. Comments where no content model exists
+    // (mspace) still refuse.
     assert_eq!(converted("<!--note--><math/>"), Formula::Sequence(vec![]));
     assert_eq!(converted("<math/><!--note-->"), Formula::Sequence(vec![]));
-    refused(
-        "<math><!--note--></math>",
-        TransformErrorKind::UnsupportedContent,
-        "math",
-        "/root/children/0",
+    assert_eq!(
+        converted("<math><!--note--></math>"),
+        Formula::Sequence(vec![])
     );
     refused(
         "<math><mspace><!--note--></mspace></math>",
@@ -574,8 +573,7 @@ fn comments_refuse_inside_and_outside_the_document_element() {
         "/root/children/0/children/0",
     );
     // A comment inside a text token annotates its characters; the
-    // annotation drops and the characters stay. ms is a literal, so its
-    // comment still refuses.
+    // annotation drops and the characters stay. ms stays a literal.
     assert_eq!(
         converted("<math><mi>a<!--note-->b</mi></math>"),
         Formula::Sequence(vec![symbol("ab")]),
@@ -588,11 +586,9 @@ fn comments_refuse_inside_and_outside_the_document_element() {
         converted("<math><mtext>t<!--note--></mtext></math>"),
         Formula::Sequence(vec![symbol("t")]),
     );
-    refused(
-        "<math><ms><!--note--></ms></math>",
-        TransformErrorKind::UnsupportedContent,
-        "ms",
-        "/root/children/0/children/0",
+    assert_eq!(
+        converted("<math><ms><!--note--></ms></math>"),
+        Formula::Sequence(vec![Formula::StringLiteral(String::new())]),
     );
 }
 

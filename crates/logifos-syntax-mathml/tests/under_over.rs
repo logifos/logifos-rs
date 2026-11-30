@@ -139,18 +139,27 @@ fn unsupported_presentation_attributes_refuse_at_their_owner() {
 #[test]
 fn unsupported_content_refuses_even_at_row_fallback_arities() {
     for name in ["munder", "mover", "munderover"] {
-        for (content, kind) in [
-            ("<!--note-->", TransformErrorKind::UnsupportedContent),
-            (
-                "<f:mi xmlns:f='urn:foreign'>x</f:mi>",
-                TransformErrorKind::UnsupportedElement,
-            ),
-        ] {
+        // A comment at the fallback arity annotates the source; it drops
+        // and the row keeps its element.
+        assert_eq!(
+            formula(&format!(
+                "<math><{name}><mi>x</mi><!--note--></{name}></math>"
+            )),
+            Formula::Sequence(vec![Formula::Sequence(vec![symbol("x")])])
+        );
+        {
             let error = transform(
-                &parse(format!("<math><{name}><mi>x</mi>{content}</{name}></math>")).unwrap(),
+                &parse(
+                    "<math><".to_owned()
+                        + name
+                        + "><mi>x</mi><f:mi xmlns:f='urn:foreign'>x</f:mi></"
+                        + name
+                        + "></math>",
+                )
+                .unwrap(),
             )
             .unwrap_err();
-            assert_eq!(error.kind, kind);
+            assert_eq!(error.kind, TransformErrorKind::UnsupportedElement);
             assert_eq!(error.location, "/root/children/0/children/1");
             assert_eq!(error.code(), "UNSUPPORTED_SYNTAX");
         }

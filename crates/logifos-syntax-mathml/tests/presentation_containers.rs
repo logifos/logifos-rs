@@ -132,19 +132,18 @@ fn unsupported_attributes_on_presentation_containers_still_refuse() {
 #[test]
 fn row_like_content_keeps_exact_refusal_paths() {
     for name in CONTAINERS {
-        for (content, kind) in [
-            ("<!--note-->", TransformErrorKind::UnsupportedContent),
-            (
-                "<annotation>meaning</annotation>",
-                TransformErrorKind::UnsupportedElement,
-            ),
-        ] {
-            refused(
-                &format!("<{name}><mi>x</mi>{content}</{name}>"),
-                kind,
-                "/root/children/0/children/1",
-            );
-        }
+        // A comment between operands is an authoring annotation: it drops
+        // and the formula keeps its elements.
+        roundtrip(
+            &format!("<{name}><mi>x</mi><!--note--></{name}>"),
+            container(name, vec![symbol("x")]),
+            &format!("<{name}><mi>x</mi></{name}>"),
+        );
+        refused(
+            &format!("<{name}><mi>x</mi><annotation>meaning</annotation></{name}>"),
+            TransformErrorKind::UnsupportedElement,
+            "/root/children/0/children/1",
+        );
         roundtrip(
             &format!("<{name}><mi mathcolor='red'>x</mi></{name}>"),
             container(
@@ -221,7 +220,16 @@ fn semantics_requires_a_presentational_first_element() {
 
 #[test]
 fn semantics_keeps_row_like_whitespace_and_content_policy() {
-    for content in ["lost", "&#xA0;", "<!--note-->"] {
+    // A comment inside semantics annotates the source; it drops and the
+    // formula keeps its first element.
+    for (before, after) in [("", ""), ("<!--note-->", ""), ("", "<!--note-->")] {
+        roundtrip(
+            &format!("<semantics>{before}<mi>x</mi>{after}</semantics>"),
+            symbol("x"),
+            "<mi>x</mi>",
+        );
+    }
+    for content in ["lost", "&#xA0;"] {
         refused(
             &format!("<semantics>{content}<mi>x</mi></semantics>"),
             TransformErrorKind::UnsupportedContent,
