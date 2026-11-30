@@ -154,18 +154,20 @@ fn mutations_of_rejection_fixtures_never_panic_the_boundary() {
         return;
     }
     for (index, seed) in seeds.drain(..).enumerate() {
+        // Each fixture rides a real parse envelope as its source, so the
+        // mutations reach the parser over the boundary's true input shape
+        // instead of stopping at the envelope checks.
+        let source = String::from_utf8_lossy(&seed).into_owned();
         let parse_request = json!({
             "abi_version": 1, "schema_version": 1, "op": "parse",
-            "options": {}, "format": "mathml", "source": "",
+            "options": {}, "format": "mathml", "source": source,
         })
-        .to_string();
-        // Splice the fixture into the source field's position: the bytes
-        // exercise both the envelope checks and the parser.
-        let _ = parse_request;
+        .to_string()
+        .into_bytes();
         run(
             &format!("rejection-{index}"),
             0x5EED_0200 + index as u64,
-            &seed,
+            &parse_request,
         );
     }
 }
