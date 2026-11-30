@@ -4,7 +4,7 @@ mod support;
 use logifos_layout::font::{FontErrorKind, FontFace, FontProvider, FontResource};
 use logifos_layout::layout::{layout, Layout, LayoutError, LayoutOptions};
 use logifos_layout::{BoxKind, BoxTree, Point};
-use logifos_model::{Formula, TableLines};
+use logifos_model::{Formula, PresentationStyle, TableLines};
 use support::{digest, put16, put32, words, FontBuilder};
 
 fn symbol(text: &str) -> Formula {
@@ -1248,6 +1248,55 @@ fn solid_columnlines_draw_a_rule_at_each_column_boundary() {
     close(rule.offset().y(), 0.0);
     // The rule centers on the boundary of the two 27.0-wide columns.
     close(rule.offset().x(), 27.0 - thickness / 2.0);
+}
+
+#[test]
+fn stretchy_false_keeps_the_fence_fixed() {
+    let mut fonts = provider(&stretch_font(700));
+    let fixed_style = PresentationStyle {
+        stretchy: Some(false),
+        ..PresentationStyle::default()
+    };
+    // A taller inner (the nested row) makes the free fences stretch while
+    // the fixed ones keep the glyph's natural extent, so the fixed row is
+    // strictly shorter.
+    let inner = Formula::Sequence(vec![symbol("x"), Formula::Sequence(vec![symbol("z")])]);
+    let free = layout(
+        &Formula::Sequence(vec![
+            Formula::Operator("(".into()),
+            inner.clone(),
+            Formula::Operator(")".into()),
+        ]),
+        &mut fonts,
+        options(0),
+    )
+    .unwrap();
+    let fixed = layout(
+        &Formula::Sequence(vec![
+            Formula::Styled {
+                style: fixed_style,
+                content: Box::new(Formula::Operator("(".into())),
+            },
+            inner,
+            Formula::Styled {
+                style: fixed_style,
+                content: Box::new(Formula::Operator(")".into())),
+            },
+        ]),
+        &mut fonts,
+        options(0),
+    )
+    .unwrap();
+    // The stretch manifests in the glyph variant: the free fences pick the
+    // stretched variant (glyph 3), the fixed ones keep the natural glyph
+    // (glyph 2).
+    let fence_glyph = |result: &logifos_layout::layout::Layout| result.glyphs[0].glyph.glyph_id;
+    assert_eq!(fence_glyph(&free), 3, "the free fence must stretch");
+    assert_eq!(
+        fence_glyph(&fixed),
+        2,
+        "stretchy=false must keep the fixed glyph"
+    );
 }
 
 #[test]

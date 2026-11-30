@@ -554,6 +554,12 @@ impl SyntaxBuilder {
         if let Some(space) = style.right_space {
             attribute("rspace", space.to_css());
         }
+        if let Some(space) = style.left_space {
+            attribute("lspace", space.to_css());
+        }
+        if let Some(stretchy) = style.stretchy {
+            attribute("stretchy", stretchy.to_string());
+        }
         if let Some(min) = style.script_min_size {
             attribute("scriptminsize", Self::format_length(min));
         }

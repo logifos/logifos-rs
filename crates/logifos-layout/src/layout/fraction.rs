@@ -88,6 +88,8 @@ pub(super) fn fraction<'a>(
         italic: 0.0,
         empty: false,
         right_space: None,
+        left_space: None,
+        stretchy_fixed: false,
         max_size_percent: None,
     })
 }
@@ -124,6 +126,8 @@ pub(super) fn bevelled<'a>(
         italic: 0.0,
         empty: false,
         right_space: None,
+        left_space: None,
+        stretchy_fixed: false,
         max_size_percent: None,
     };
     let (numerator_tree, numerator_y) = raised(numerator.tree, up)?;
@@ -168,6 +172,8 @@ pub(super) fn bevelled<'a>(
         italic: 0.0,
         empty: false,
         right_space: None,
+        left_space: None,
+        stretchy_fixed: false,
         max_size_percent: None,
     })
 }

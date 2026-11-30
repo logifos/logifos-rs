@@ -36,6 +36,12 @@ pub struct PresentationStyle {
     /// The mo stretch ceiling (Core 3.2.4): a percentage of the natural
     /// extent or an absolute length.
     pub max_size: Option<Length>,
+    /// The mo left space: the named space before the operator (Core
+    /// 3.2.4), mirroring `right_space`.
+    pub left_space: Option<MathSpace>,
+    /// The mo's explicit stretch posture: `Some(false)` forces the
+    /// operator's fixed form even where the dictionary would stretch.
+    pub stretchy: Option<bool>,
 }
 
 /// A supported MathML mathvariant spelling, retained for font selection.
@@ -271,6 +277,7 @@ impl PresentationStyle {
                     && self.accent.is_none()
                     && !cell))
             && (self.right_space.is_none() || matches!(content, Formula::Operator(_)))
+            && (self.left_space.is_none() || matches!(content, Formula::Operator(_)))
             && (self.accent.is_none()
                 || matches!(content, Formula::Over(..) | Formula::UnderOver(..)))
             && (self.column_align.is_none() || (cell && matches!(content, Formula::Sequence(_))))

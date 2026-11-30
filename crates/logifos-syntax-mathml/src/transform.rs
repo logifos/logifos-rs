@@ -214,12 +214,22 @@ impl Transformer {
         } else {
             self.visit(element, location, depth)?;
         }
-        let style = if matches!(element.name.local.as_str(), "mfenced" | "menclose") {
+        let mut style = if matches!(element.name.local.as_str(), "mfenced" | "menclose") {
             logifos_model::PresentationStyle::default()
         } else {
             presentation::attributes(element, location)?
         };
         let formula = self.content(element, location, depth)?;
+        // An empty operator paints nothing and carries no spacing, stretch
+        // or ceiling; its operator-owned hints drop with the noop instead
+        // of wrapping an attributed row the walk would refuse on reparse.
+        if matches!(formula, Formula::Sequence(ref children) if children.is_empty()) {
+            style.right_space = None;
+            style.left_space = None;
+            style.stretchy = None;
+            style.max_size = None;
+            style.accent = None;
+        }
         if style == logifos_model::PresentationStyle::default() {
             Ok(formula)
         } else {

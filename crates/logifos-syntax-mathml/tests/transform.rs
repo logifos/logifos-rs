@@ -1,4 +1,4 @@
-use logifos_model::{Formula, LineBreakStyle, TableLines, MAX_DEPTH, MAX_NODES};
+use logifos_model::{Formula, LineBreakStyle, PresentationStyle, TableLines, MAX_DEPTH, MAX_NODES};
 use logifos_syntax_mathml::{
     parse, transform, write, MathmlDocument, Node, TransformError, TransformErrorKind,
     MATHML_NAMESPACE,
@@ -437,9 +437,34 @@ fn inherited_presentation_attributes_refuse_at_their_owner() {
 }
 
 #[test]
+fn operator_hints_admit_and_roundtrip() {
+    // The explicit stretch posture and left space ride the operator's
+    // Styled wrapper: admitted at the walk, written back, and parsed
+    // equal.
+    let formula = Formula::Sequence(vec![Formula::Styled {
+        style: PresentationStyle {
+            stretchy: Some(false),
+            left_space: Some(logifos_model::MathSpace::Thick),
+            ..PresentationStyle::default()
+        },
+        content: Box::new(operator("+")),
+    }]);
+    assert_eq!(
+        transform(
+            &parse("<math><mo stretchy='false' lspace='thickmathspace'>+</mo></math>").unwrap()
+        )
+        .unwrap(),
+        formula
+    );
+    let output = write(&formula).unwrap();
+    assert!(output.contains("stretchy=\"false\""));
+    assert!(output.contains("lspace="));
+    assert_eq!(transform(&parse(&output).unwrap()).unwrap(), formula);
+}
+
+#[test]
 fn construct_attributes_refuse_even_when_empty_or_default() {
     for (name, markup, attribute) in [
-        ("mo", "<mo stretchy='false'>+</mo>", "stretchy"),
         ("mrow", "<mrow data-label=''/>", "data-label"),
         (
             "msub",

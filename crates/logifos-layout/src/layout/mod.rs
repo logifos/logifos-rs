@@ -81,6 +81,11 @@ struct Node<'a> {
     empty: bool,
     /// Explicit rspace of the operator this node embellishes, in pixels.
     right_space: Option<f64>,
+    /// Explicit lspace of the operator this node embellishes, in pixels.
+    left_space: Option<f64>,
+    /// The operator's explicit `stretchy="false"`: the fence re-lay must
+    /// keep its fixed form.
+    stretchy_fixed: bool,
     /// The operator's stretch ceiling as a fraction of its natural extent.
     max_size_percent: Option<f64>,
 }
@@ -123,11 +128,23 @@ fn build<'a>(
             return Err(LayoutError::InvalidOptions);
         }
         style = style.presentation(*hints, fonts)?;
-        if let Some(space) = hints.right_space {
-            // Core 3.2.4: rspace in 1/18 em of the operator's own size.
+        if hints.right_space.is_some() || hints.left_space.is_some() {
+            // Core 3.2.4: lspace/rspace in 1/18 em of the operator's own
+            // size.
             let mut node = build_construct(content, fonts, style, budget, depth, false)?;
             let size = node.operator_font_size_px.unwrap_or(style.font_size_px);
-            node.right_space = Some(size * space.units() / 18.0);
+            if let Some(right) = hints.right_space {
+                node.right_space = Some(size * right.units() / 18.0);
+            }
+            if let Some(left) = hints.left_space {
+                node.left_space = Some(size * left.units() / 18.0);
+            }
+            node.stretchy_fixed = hints.stretchy == Some(false);
+            return Ok(node);
+        }
+        if hints.stretchy == Some(false) {
+            let mut node = build_construct(content, fonts, style, budget, depth, false)?;
+            node.stretchy_fixed = true;
             return Ok(node);
         }
         accent = hints.accent == Some(true);
@@ -269,6 +286,8 @@ fn build_construct<'a>(
             Ok(Node {
                 operator_font_size_px: None,
                 right_space: None,
+                left_space: None,
+                stretchy_fixed: false,
                 max_size_percent: None,
                 tree: BoxTree::space(crate::Metrics::new(px(width), px(height), px(depth))?),
                 glyphs: Vec::new(),
