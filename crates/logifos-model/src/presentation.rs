@@ -248,7 +248,8 @@ impl PresentationStyle {
                 | Formula::Padded(_)
                 | Formula::Phantom(_)
         );
-        let variant_symbol = self.math_variant.is_some() && matches!(content, Formula::Symbol(_));
+        let variant_symbol = (self.math_variant.is_some() || self.math_color.is_some())
+            && matches!(content, Formula::Symbol(_));
         self != Self::default()
             && !matches!(content, Formula::Styled { .. })
             && (grouping
@@ -267,7 +268,6 @@ impl PresentationStyle {
                     && self.display.is_none()
                     && self.displaystyle.is_none()
                     && self.script_level.is_none()
-                    && self.math_color.is_none()
                     && self.accent.is_none()
                     && !cell))
             && (self.right_space.is_none() || matches!(content, Formula::Operator(_)))

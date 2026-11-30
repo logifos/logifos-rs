@@ -106,7 +106,6 @@ fn unsupported_presentation_attributes_refuse_at_their_owner() {
     for name in ["munder", "mover", "munderover"] {
         for (attribute, value) in [
             ("accent", "invalid"),
-            ("accentunder", "false"),
             ("displaystyle", "false"),
             ("mathcolor", "false"),
         ] {
@@ -119,6 +118,22 @@ fn unsupported_presentation_attributes_refuse_at_their_owner() {
             assert_eq!(error.location, "/root/children/0/attributes/0");
         }
     }
+    // accentunder belongs to munder alone; the other limit elements
+    // refuse it, and munder admits both spellings as carry-nothing.
+    for name in ["mover", "munderover"] {
+        let error =
+            transform(&parse(format!("<math><{name} accentunder='false'/></math>")).unwrap())
+                .unwrap_err();
+        assert_eq!(error.kind, TransformErrorKind::UnsupportedAttribute);
+        assert_eq!(error.attribute.unwrap().local, "accentunder");
+    }
+    assert_eq!(
+        formula("<math><munder accentunder='true'><mi>x</mi><mo>\u{2d9}</mo></munder></math>"),
+        Formula::Sequence(vec![Formula::Under(
+            Box::new(symbol("x")),
+            Box::new(Formula::Operator("\u{2d9}".into()))
+        )])
+    );
 }
 
 #[test]

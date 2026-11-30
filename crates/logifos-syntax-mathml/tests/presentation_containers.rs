@@ -1,4 +1,4 @@
-use logifos_model::{Formula, TableLines, MAX_DEPTH, MAX_NODES};
+use logifos_model::{Formula, MathColor, PresentationStyle, TableLines, MAX_DEPTH, MAX_NODES};
 use logifos_syntax_mathml::{
     parse, transform, write, MathmlDocument, Node, TransformErrorKind, WriteErrorKind,
     MATHML_NAMESPACE,
@@ -145,10 +145,19 @@ fn row_like_content_keeps_exact_refusal_paths() {
                 "/root/children/0/children/1",
             );
         }
-        refused(
+        roundtrip(
             &format!("<{name}><mi mathcolor='red'>x</mi></{name}>"),
-            TransformErrorKind::UnsupportedAttribute,
-            "/root/children/0/children/0/attributes/0",
+            container(
+                name,
+                vec![Formula::Styled {
+                    style: PresentationStyle {
+                        math_color: Some(MathColor::Red),
+                        ..PresentationStyle::default()
+                    },
+                    content: Box::new(symbol("x")),
+                }],
+            ),
+            &format!("<{name}><mi mathcolor=\"red\">x</mi></{name}>"),
         );
     }
 }
@@ -194,11 +203,19 @@ fn semantics_requires_a_presentational_first_element() {
         );
     }
     // menclose is presentational now; its first-element acceptance is
-    // covered by the menclose tests.
-    refused(
+    // covered by the menclose tests. A colored token is presentational
+    // too, and the trailing annotation payload drops with the semantics
+    // arm's ignore rule.
+    roundtrip(
         "<semantics><mi mathcolor='red'>x</mi><annotation/></semantics>",
-        TransformErrorKind::UnsupportedAttribute,
-        "/root/children/0/children/0/attributes/0",
+        Formula::Styled {
+            style: PresentationStyle {
+                math_color: Some(MathColor::Red),
+                ..PresentationStyle::default()
+            },
+            content: Box::new(symbol("x")),
+        },
+        "<mi mathcolor=\"red\">x</mi>",
     );
 }
 

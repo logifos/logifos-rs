@@ -421,8 +421,6 @@ fn inherited_presentation_attributes_refuse_at_their_owner() {
 #[test]
 fn construct_attributes_refuse_even_when_empty_or_default() {
     for (name, markup, attribute) in [
-        ("mn", "<mn id=''>1</mn>", "id"),
-        ("mtext", "<mtext class=''>text</mtext>", "class"),
         ("mo", "<mo stretchy='false'>+</mo>", "stretchy"),
         ("mrow", "<mrow data-label=''/>", "data-label"),
         (

@@ -252,8 +252,10 @@ fn output_byte_limit_counts_escaping_and_utf8() {
 
 #[test]
 fn attributes_and_inherited_style_are_typed_refusals_never_dropped() {
+    // id, class, style, href and token-level mathcolor/color are the
+    // attribute-coverage slice's accepted spellings; the presentation
+    // attributes tests cover those. These stay refusals.
     for attribute in [
-        "mathcolor='chartreuse'",
         "mathbackground='white'",
         "mathvariant='unknown'",
         "mathsize='12pt'",
@@ -262,8 +264,6 @@ fn attributes_and_inherited_style_are_typed_refusals_never_dropped() {
         "scriptlevel='256'",
         "display='invalid'",
         "xml:lang='el'",
-        "class='formula'",
-        "id='equation'",
     ] {
         for source in [
             format!("<math {attribute}><mrow><mi>x</mi></mrow></math>"),
