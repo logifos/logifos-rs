@@ -60,7 +60,11 @@ impl fmt::Display for TransformError {
             f,
             "{:?} for element {} at {}",
             self.kind, self.element.local, self.location
-        )
+        )?;
+        if let Some(attribute) = &self.attribute {
+            write!(f, " (attribute {})", attribute.local)?;
+        }
+        Ok(())
     }
 }
 
