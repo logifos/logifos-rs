@@ -2,14 +2,43 @@
 # OpenType's glyph-location table tag.
 loca = "loca"
 # plurimath's own symbol class names, carried verbatim by the generated
-# operator inventory (scripts/generate-operator-wire.rb) — upstream
+# operator inventory (scripts/generate-operator-wire.rb) - upstream
 # spellings, not typos.
 Nin = "Nin"
 Oint = "Oint"
 Pointint = "Pointint"
 Simle = "Simle"
+# The HTML5 entity names in the generated reference table (entities.rs)
+# are WHATWG's verbatim spellings - fraktur letters and script letters
+# whose names read like transpositions. Not typos.
+ofr = "ofr"
+Ofr = "Ofr"
+Cfr = "Cfr"
+Dfr = "Dfr"
+Efr = "Efr"
+Ffr = "Ffr"
+Pfr = "Pfr"
+Qfr = "Qfr"
+Rfr = "Rfr"
+Sfr = "Sfr"
+Tfr = "Tfr"
+Ufr = "Ufr"
+Vfr = "Vfr"
+Wfr = "Wfr"
+Xfr = "Xfr"
+Yfr = "Yfr"
+Zfr = "Zfr"
+Afr = "Afr"
+Bfr = "Bfr"
+Gfr = "Gfr"
+Hfr = "Hfr"
+Ifr = "Ifr"
+Jfr = "Jfr"
+Kfr = "Kfr"
+Lfr = "Lfr"
+Mfr = "Mfr"
+Nfr = "Nfr"
+andd = "andd"
 
-# The generated HTML5 named-reference table (entities.rs) carries WHATWG
-# entity names verbatim - upstream spellings, not typos.
 [files]
 extend-exclude = ["crates/logifos-syntax-mathml/src/entities.rs"]
