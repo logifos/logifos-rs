@@ -40,6 +40,7 @@
 //! Rules follow [XML 1.0, fifth edition](https://www.w3.org/TR/2008/REC-xml-20081126/)
 //! and [Namespaces in XML 1.0, third edition](https://www.w3.org/TR/2009/REC-xml-names-20091208/).
 
+mod entities;
 mod error;
 mod model;
 mod parser;

@@ -31,12 +31,12 @@ pub(crate) fn decode(text: &str, offset: usize, attribute: bool) -> Result<Strin
                 )
             })?;
             let reference = &text[start..end];
-            let decoded = match reference {
-                "amp" => '&',
-                "lt" => '<',
-                "gt" => '>',
-                "apos" => '\'',
-                "quot" => '"',
+            let decoded: String = match reference {
+                "amp" => "&".to_owned(),
+                "lt" => "<".to_owned(),
+                "gt" => ">".to_owned(),
+                "apos" => "'".to_owned(),
+                "quot" => "\"".to_owned(),
                 _ if reference.starts_with('#') => {
                     let (digits, radix) = match reference.strip_prefix("#x") {
                         Some(digits) => (digits, 16),
@@ -59,16 +59,22 @@ pub(crate) fn decode(text: &str, offset: usize, attribute: bool) -> Result<Strin
                             "invalid character reference",
                         )
                     })?
+                    .to_string()
                 }
-                _ => {
-                    return Err(ParseError::new(
-                        ParseErrorKind::UnsafeXml,
-                        offset + index,
-                        "custom entities are prohibited",
-                    ))
-                }
+                // The HTML5 named references (the MathML 3 entity
+                // dictionaries merged into them) resolve case-sensitively;
+                // anything else stays prohibited.
+                _ => crate::entities::resolve(reference)
+                    .ok_or_else(|| {
+                        ParseError::new(
+                            ParseErrorKind::UnsafeXml,
+                            offset + index,
+                            "custom entities are prohibited",
+                        )
+                    })?
+                    .to_owned(),
             };
-            value.push(decoded);
+            value.push_str(&decoded);
         } else {
             let ch = if ch == '\r' {
                 if chars.peek().is_some_and(|(_, next)| *next == '\n') {
