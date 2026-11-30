@@ -106,6 +106,27 @@ pub(super) fn attributes(
                 // defaults until it consumes explicit dimensions.
                 "minsize" if element.name.local == "mo" => parse_length(value).is_some(),
                 "maxsize" if element.name.local == "mstyle" => parse_length(value).is_some(),
+                "lspace" if element.name.local == "mo" => {
+                    // The operator's left space mirrors rspace: plurimath
+                    // stamps lspace defaults too; only a non-default named
+                    // space or length retains.
+                    if is_medium_space_stamp(value) {
+                        true
+                    } else {
+                        style.left_space = MathSpace::parse(value);
+                        style.left_space.is_some()
+                    }
+                }
+                // The explicit stretch posture: false forces the fixed
+                // form at the fence re-lay.
+                "stretchy" if element.name.local == "mo" => {
+                    style.stretchy = match value.as_str() {
+                        "true" => Some(true),
+                        "false" => Some(false),
+                        _ => None,
+                    };
+                    style.stretchy.is_some()
+                }
                 "rspace" if element.name.local == "mo" => {
                     // Plurimath stamps the rounded thick-space default
                     // (0.2778em = 5/18 em) on every operator it serializes;

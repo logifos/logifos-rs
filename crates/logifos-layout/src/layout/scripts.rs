@@ -103,6 +103,8 @@ fn scripted<'a>(
         italic: correction,
         empty: base.empty && script_empty,
         right_space: base.right_space,
+        left_space: None,
+        stretchy_fixed: false,
         max_size_percent: None,
     })
 }
@@ -282,5 +284,7 @@ pub(super) fn multi<'a>(
         empty: all_empty,
         right_space: operator.and(base.right_space),
         max_size_percent: None,
+        left_space: None,
+        stretchy_fixed: false,
     })
 }

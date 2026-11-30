@@ -33,6 +33,8 @@ pub(super) fn stack(parts: Vec<(Node<'_>, f64, f64)>) -> Result<Node<'_>, Layout
         italic: 0.0,
         empty,
         right_space: None,
+        left_space: None,
+        stretchy_fixed: false,
         max_size_percent: None,
     })
 }
@@ -125,6 +127,8 @@ pub(super) fn lined<'a>(
         italic: 0.0,
         empty: false,
         right_space: None,
+        left_space: None,
+        stretchy_fixed: false,
         max_size_percent: None,
     }))
 }
@@ -145,7 +149,7 @@ pub(super) fn row<'a>(
     let mut ink_ascent = 0.0f64;
     let mut ink_descent = 0.0f64;
     for node in &children {
-        if node.operator.is_some_and(operator::is_fence) {
+        if node.operator.is_some_and(operator::is_fence) && !node.stretchy_fixed {
             continue;
         }
         ink_ascent = ink_ascent.max(super::baseline::ink_ascent(&node.tree));
@@ -153,8 +157,11 @@ pub(super) fn row<'a>(
     }
     let children = children
         .into_iter()
-        .map(
-            |node| match node.operator.filter(|t| operator::is_fence(t)) {
+        .map(|node| {
+            match node
+                .operator
+                .filter(|t| operator::is_fence(t) && !node.stretchy_fixed)
+            {
                 Some(text) => {
                     let color = node.glyphs.first().and_then(|glyph| glyph.color);
                     let size = node.operator_font_size_px.unwrap_or(style.font_size_px);
@@ -181,8 +188,8 @@ pub(super) fn row<'a>(
                     Ok(stretched)
                 }
                 None => Ok(node),
-            },
-        )
+            }
+        })
         .collect::<Result<Vec<_>, LayoutError>>()?;
     let count = children.iter().filter(|node| !node.empty).count();
     let core = if count == 1 {
@@ -201,6 +208,14 @@ pub(super) fn row<'a>(
     } else {
         None
     };
+    let core_lead = if core.is_some() {
+        children
+            .iter()
+            .find(|node| !node.empty)
+            .and_then(|node| node.left_space)
+    } else {
+        None
+    };
     let core_style = if core.is_some() {
         children
             .iter()
@@ -215,15 +230,19 @@ pub(super) fn row<'a>(
     for node in children {
         let (lead, trail) = if core.is_none() {
             node.operator.map_or((0.0, 0.0), |text| {
-                operator::space(
+                let (mut lead, trail) = operator::space(
                     text,
                     operator::form(index, count),
                     node.operator_font_size_px.unwrap_or(style.font_size_px),
                     node.right_space,
-                )
+                );
+                if let Some(left) = node.left_space {
+                    lead = left;
+                }
+                (lead, trail)
             })
         } else {
-            (0.0, 0.0)
+            (0.0, core_lead.unwrap_or(0.0))
         };
         let correction = if !node.empty && node.italic == 0.0 {
             previous_italic
@@ -274,6 +293,8 @@ fn stretched_fence<'a>(
         italic: 0.0,
         empty: false,
         right_space: None,
+        left_space: None,
+        stretchy_fixed: false,
         max_size_percent: None,
     })
 }
