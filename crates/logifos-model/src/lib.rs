@@ -109,8 +109,9 @@ pub enum Formula {
     /// A radicand with an explicit index child.
     Root(Box<Formula>, Box<Formula>),
     /// Rows of cells (each an anonymous row) in a table or matrix, with the
-    /// table's vertical rules between columns (`columnlines`).
-    Table(Vec<Vec<Formula>>, TableLines),
+    /// table's vertical rules between columns (`columnlines`) and the rules
+    /// around the table's outer edge (`frame`).
+    Table(Vec<Vec<Formula>>, TableLines, TableLines),
     /// A bevelled fraction (MathML 3 `mfrac@bevelled`): the children sit on
     /// a diagonal with a slanted divider instead of the axis-aligned rule.
     Bevelled(Box<Formula>, Box<Formula>),
@@ -413,7 +414,8 @@ mod tests {
                     vec![expected_cell("1"), expected_cell("2")],
                     vec![expected_cell("3"), expected_cell("4")],
                 ],
-                TableLines::None
+                TableLines::None,
+                TableLines::None,
             )
         );
         // The minimal emitted shape reparses to the same tree.
@@ -488,6 +490,7 @@ mod tests {
         let expected = Formula::Table(
             vec![vec![Formula::Sequence(vec![Formula::Symbol("x".into())])]],
             TableLines::Solid,
+            TableLines::None,
         );
         assert_eq!(
             Formula::from_wire(solid.as_object().unwrap()).unwrap(),
@@ -512,6 +515,7 @@ mod tests {
         );
         let plain = Formula::Table(
             vec![vec![Formula::Sequence(vec![Formula::Symbol("x".into())])]],
+            TableLines::None,
             TableLines::None,
         );
         assert_eq!(

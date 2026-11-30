@@ -23,7 +23,11 @@ fn space_and_string_literal_refuse_layout_without_visiting_their_operands() {
         for formula in [
             node.clone(),
             Formula::Sequence(vec![node.clone()]),
-            Formula::Table(vec![vec![Formula::Sequence(vec![node])]], TableLines::None),
+            Formula::Table(
+                vec![vec![Formula::Sequence(vec![node])]],
+                TableLines::None,
+                TableLines::None,
+            ),
         ] {
             let error = layout(
                 &formula,

@@ -379,16 +379,16 @@ impl Transformer {
                         }
                     }
                 }
-                Ok(Formula::Table(
-                    rows,
-                    match attribute_value(element, "columnlines").as_deref() {
-                        // "none" is the default and "solid" the only other
-                        // spelling the tree models; the attribute walk has
-                        // already refused everything else.
+                let lines = |name: &str| {
+                    // "none" is the default and "solid" the only other
+                    // spelling the tree models; the attribute walk has
+                    // already refused everything else.
+                    match attribute_value(element, name).as_deref() {
                         Some("solid") => TableLines::Solid,
                         _ => TableLines::None,
-                    },
-                ))
+                    }
+                };
+                Ok(Formula::Table(rows, lines("columnlines"), lines("frame")))
             }
             "mstack" => {
                 let align = match attribute_value(element, "stackalign").as_deref() {

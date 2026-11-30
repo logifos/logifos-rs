@@ -1138,6 +1138,7 @@ fn tables_center_cells_on_the_math_axis_with_mtd_padding() {
             ],
         ],
         TableLines::None,
+        TableLines::None,
     );
     let result = layout(&formula, &mut fonts, options(0)).unwrap();
     let metrics = result.tree.metrics();
@@ -1181,6 +1182,7 @@ fn tables_center_cells_on_the_math_axis_with_mtd_padding() {
     let inside = layout(
         &Formula::Table(
             vec![vec![Formula::Sequence(vec![fraction])]],
+            TableLines::None,
             TableLines::None,
         ),
         &mut fonts,
@@ -1228,6 +1230,7 @@ fn solid_columnlines_draw_a_rule_at_each_column_boundary() {
             ],
         ],
         TableLines::Solid,
+        TableLines::None,
     );
     let result = layout(&formula, &mut fonts, options(0)).unwrap();
     // The composed table sits inside the finish wrapper's hbox; its children
@@ -1245,6 +1248,64 @@ fn solid_columnlines_draw_a_rule_at_each_column_boundary() {
     close(rule.offset().y(), 0.0);
     // The rule centers on the boundary of the two 27.0-wide columns.
     close(rule.offset().x(), 27.0 - thickness / 2.0);
+}
+
+#[test]
+fn solid_frame_draws_rules_on_the_four_outer_edges() {
+    use logifos_layout::font::math::MathConstant;
+
+    let mut fonts = provider(&font());
+    let scale = 18.0 / 1000.0;
+    let thickness = f64::from(
+        fonts
+            .primary()
+            .math
+            .constants
+            .value(MathConstant::FractionRuleThickness),
+    ) * scale;
+    let formula = Formula::Table(
+        vec![vec![Formula::Sequence(vec![symbol("x")])]],
+        TableLines::None,
+        TableLines::Solid,
+    );
+    let result = layout(&formula, &mut fonts, options(0)).unwrap();
+    // The composed table's children are the rows tree and the four edge
+    // rules: top and bottom span the full width, left and right span the
+    // full height.
+    let children = result.tree.children()[0].node().children();
+    assert_eq!(children.len(), 5);
+    let metrics = children[0].node().metrics();
+    let width = metrics.width();
+    let height = metrics.height() + metrics.depth();
+    let mut rules = children[1..].iter();
+    let mut horizontal = |offset: (f64, f64)| {
+        let rule = rules.next().unwrap();
+        assert_eq!(rule.node().kind(), logifos_layout::BoxKind::Rule);
+        close(rule.node().metrics().width(), width);
+        close(rule.node().metrics().height(), thickness);
+        close(rule.offset().x(), 0.0);
+        close(rule.offset().y(), offset.0);
+        close(rule.node().metrics().depth(), offset.1);
+    };
+    horizontal((height - thickness / 2.0, 0.0));
+    horizontal((0.0, 0.0));
+    // The vertical rules span the full height and sit on the edges: both
+    // carry the rows tree's height, the rule thickness, and y offset 0.
+    let mut verticals = 0;
+    for child in rules {
+        verticals += 1;
+        assert_eq!(child.node().kind(), logifos_layout::BoxKind::Rule);
+        close(child.node().metrics().width(), thickness);
+        close(child.node().metrics().height(), metrics.height());
+        close(child.node().metrics().depth(), metrics.depth());
+        close(child.offset().y(), 0.0);
+        assert!(
+            child.offset().x() < 0.0 || child.offset().x() > width - thickness - 0.5,
+            "vertical rule off the edges: {}",
+            child.offset().x()
+        );
+    }
+    assert_eq!(verticals, 2);
 }
 
 #[test]
@@ -1389,12 +1450,14 @@ fn explicit_center_is_preserved_without_changing_default_table_geometry() {
             vec![sequence(vec![symbol("y"), symbol("z")])],
         ],
         TableLines::None,
+        TableLines::None,
     );
     let explicit = Formula::Table(
         vec![
             vec![styled(sequence(vec![symbol("x")]), hints)],
             vec![sequence(vec![symbol("y"), symbol("z")])],
         ],
+        TableLines::None,
         TableLines::None,
     );
     assert_eq!(render(&plain, 0), render(&explicit, 0));

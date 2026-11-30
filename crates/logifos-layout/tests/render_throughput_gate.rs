@@ -150,6 +150,7 @@ fn family_formula(family: usize, index: usize) -> Formula {
                     })
                     .collect(),
                 TableLines::Solid,
+                TableLines::None,
             )
         }
         4 => {

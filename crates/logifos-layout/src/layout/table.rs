@@ -17,6 +17,7 @@ const EX_EM_FALLBACK: f64 = 0.5;
 pub(super) fn table<'a>(
     rows: Vec<Vec<Node<'a>>>,
     columnlines: TableLines,
+    frame: TableLines,
     fonts: &mut FontProvider,
     style: ResolvedStyle,
 ) -> Result<Node<'a>, LayoutError> {
@@ -138,7 +139,7 @@ pub(super) fn table<'a>(
     // centered on the boundary, spanning the table's full height (Core
     // 3.5.1; the line thickness is the fraction rule thickness). The rows
     // tree and the rules compose under a non-painting parent.
-    let tree = match columnlines {
+    let mut tree = match columnlines {
         TableLines::None => tree,
         TableLines::Solid => {
             let metrics = tree.metrics();
@@ -157,6 +158,34 @@ pub(super) fn table<'a>(
             BoxTree::composed(BoxKind::HBox, metrics, children)?
         }
     };
+
+    // Solid outer frame: thin rules on the table's four edges, centered
+    // on the edge lines (Core 3.5.1; the fraction rule thickness again).
+    if frame == TableLines::Solid {
+        let metrics = tree.metrics();
+        let thickness = fonts.math_constant_px(MathConstant::FractionRuleThickness, size)?;
+        let width = metrics.width();
+        let height = add(metrics.height(), metrics.depth())?;
+        let mut children = vec![PositionedBox::place(Point::default(), tree)];
+        let half = thickness / 2.0;
+        children.push(PositionedBox::place(
+            Point::new(0.0, subtract(height, half)?)?,
+            BoxTree::rule(width, thickness, 0.0)?,
+        ));
+        children.push(PositionedBox::place(
+            Point::new(0.0, 0.0)?,
+            BoxTree::rule(width, thickness, 0.0)?,
+        ));
+        children.push(PositionedBox::place(
+            Point::new(subtract(half, width)?, 0.0)?,
+            BoxTree::rule(thickness, metrics.height(), metrics.depth())?,
+        ));
+        children.push(PositionedBox::place(
+            Point::new(subtract(width, half)?, 0.0)?,
+            BoxTree::rule(thickness, metrics.height(), metrics.depth())?,
+        ));
+        tree = BoxTree::composed(BoxKind::HBox, metrics, children)?;
+    }
 
     Ok(Node {
         tree,

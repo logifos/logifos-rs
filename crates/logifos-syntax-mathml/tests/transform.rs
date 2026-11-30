@@ -305,12 +305,30 @@ fn tables_map_rows_of_anonymous_row_cells() {
                 Formula::Sequence(vec![symbol("2")]),
             ],
             vec![Formula::Sequence(vec![symbol("a"), operator("+")])],
-        ], TableLines::None)])
+        ], TableLines::None, TableLines::None)])
     );
     assert_eq!(
         converted("<math><mtable/></math>"),
-        Formula::Sequence(vec![Formula::Table(vec![], TableLines::None)])
+        Formula::Sequence(vec![Formula::Table(
+            vec![],
+            TableLines::None,
+            TableLines::None
+        )])
     );
+    // The outer frame: solid rides the tree's third field, none is the
+    // default; any other spelling refuses at the attribute walk.
+    assert_eq!(
+        converted("<math><mtable frame='solid'><mtr><mtd><mn>1</mn></mtd></mtr></mtable></math>"),
+        Formula::Sequence(vec![Formula::Table(
+            vec![vec![Formula::Sequence(vec![symbol("1")])]],
+            TableLines::None,
+            TableLines::Solid,
+        )])
+    );
+    let dashed =
+        parse("<math><mtable frame='dashed'><mtr><mtd><mn>1</mn></mtd></mtr></mtable></math>")
+            .unwrap();
+    assert!(transform(&dashed).is_err());
     // A labeled row lays out as an ordinary row: the label becomes its
     // first cell.
     assert_eq!(
@@ -320,7 +338,7 @@ fn tables_map_rows_of_anonymous_row_cells() {
         Formula::Sequence(vec![Formula::Table(vec![vec![
             Formula::Sequence(vec![symbol("0")]),
             Formula::Sequence(vec![symbol("x")]),
-        ]], TableLines::None)])
+        ]], TableLines::None, TableLines::None)])
     );
 }
 

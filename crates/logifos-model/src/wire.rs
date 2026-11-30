@@ -884,6 +884,7 @@ fn decode_node(
                 }
             }
             let mut columnlines = TableLines::None;
+            let mut frame = TableLines::None;
             if let Some(options) = fields.get("options") {
                 let map = match options.as_object() {
                     Some(map) => map,
@@ -896,16 +897,15 @@ fn decode_node(
                 };
                 for (key, value) in map {
                     let key_path = pointer(&pointer(&fields_path, "options"), key);
-                    if key != "columnlines" {
-                        return Err(refusal(WireErrorCode::UnsupportedField, &key_path));
-                    }
-                    columnlines = match value.as_str() {
-                        Some("none") => TableLines::None,
-                        Some("solid") => TableLines::Solid,
+                    match (key.as_str(), value.as_str()) {
+                        ("columnlines", Some("none")) => columnlines = TableLines::None,
+                        ("columnlines", Some("solid")) => columnlines = TableLines::Solid,
+                        ("frame", Some("none")) => frame = TableLines::None,
+                        ("frame", Some("solid")) => frame = TableLines::Solid,
                         _ => {
-                            return Err(refusal(WireErrorCode::InvalidValue, &key_path));
+                            return Err(refusal(WireErrorCode::UnsupportedField, &key_path));
                         }
-                    };
+                    }
                 }
             }
             let value_path = pointer(&fields_path, "value");
@@ -918,7 +918,7 @@ fn decode_node(
                 let row = decode_tr(row, &row_path, depth + 1, budget)?;
                 table.push(row);
             }
-            Ok(Formula::Table(table, columnlines))
+            Ok(Formula::Table(table, columnlines, frame))
         }
         "Math::Function::Stackrel" => {
             closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
@@ -1378,7 +1378,7 @@ fn encode_node(
             )?;
             ("Math::Function::Sqrt", json!({"parameter_one": first}))
         }
-        Formula::Table(rows, columnlines) => {
+        Formula::Table(rows, columnlines, frame) => {
             let value_path = pointer(&fields_path, "value");
             let mut encoded = Vec::with_capacity(rows.len());
             for (index, row) in rows.iter().enumerate() {
@@ -1411,10 +1411,17 @@ fn encode_node(
                 }));
             }
             // Minimal emission: the options map appears only when the tree
-            // carries rules; the default decodes from its absence.
+            // carries rules; the defaults decode from its absence.
             let mut fields = json!({"value": encoded});
+            let mut options = json!({});
             if *columnlines == TableLines::Solid {
-                fields["options"] = json!({"columnlines": "solid"});
+                options["columnlines"] = json!("solid");
+            }
+            if *frame == TableLines::Solid {
+                options["frame"] = json!("solid");
+            }
+            if !options.as_object().unwrap().is_empty() {
+                fields["options"] = options;
             }
             ("Math::Function::Table", fields)
         }
