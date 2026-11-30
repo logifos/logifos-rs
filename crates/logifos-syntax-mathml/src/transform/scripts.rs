@@ -43,7 +43,7 @@ impl Transformer {
     ) -> Result<Formula, TransformError> {
         let mut base = None;
         let mut postscripts = Vec::new();
-        let mut prescripts = None;
+        let mut prescripts: Option<Vec<ScriptPair>> = None;
         // An outer Some means that the subscript slot has been seen;
         // the inner None is an explicit `none` placeholder.
         let mut pending = None;
@@ -78,8 +78,24 @@ impl Transformer {
                 self.empty_element(child, &path, depth + 1)?;
             }
             if marker && child.name.local == "mprescripts" {
-                if base.is_none() || pending.is_some() || prescripts.is_some() {
+                if base.is_none() {
                     return Err(refusal(TransformErrorKind::InvalidStructure, child, &path));
+                }
+                // The corpora carry repeated boundaries and odd slots before
+                // them (MathJax's own error-handling tests). The lenient
+                // reading: an unpaired slot closes with an empty mate, and
+                // each boundary restarts prescript pairing - the pairs since
+                // the previous boundary stay in the postscripts.
+                if let Some(subscript) = pending.take() {
+                    let pair = ScriptPair {
+                        subscript,
+                        superscript: None,
+                    };
+                    if let Some(prescripts) = &mut prescripts {
+                        prescripts.push(pair);
+                    } else {
+                        postscripts.push(pair);
+                    }
                 }
                 prescripts = Some(Vec::new());
                 continue;
