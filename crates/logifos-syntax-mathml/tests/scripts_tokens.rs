@@ -312,7 +312,15 @@ fn markers_and_empty_spaces_never_discard_content() {
             kind,
             "/root/children/0/children/0",
         );
-        if content != "private" {
+        // ms is a literal: a comment annotates and drops, the characters
+        // stay exact; any element child still refuses.
+        if content == "<!--private-->" {
+            roundtrip(
+                &format!("<ms>{content}</ms>"),
+                Formula::StringLiteral(String::new()),
+                "<ms></ms>",
+            );
+        } else if content != "private" {
             refused(
                 &format!("<ms>{content}</ms>"),
                 kind,
@@ -347,16 +355,39 @@ fn foreign_elements_and_unsupported_operands_still_refuse() {
             );
         }
     }
-    // menclose is supported now; it drops out of the foreign list.
-    for content in ["<annotation>x</annotation>", "<!--private-->"] {
-        for name in ["msubsup", "mmultiscripts"] {
-            let error = transform(
-                &parse(format!("<math><{name}><mi>x</mi>{content}</{name}></math>")).unwrap(),
-            )
-            .unwrap_err();
-            assert_eq!(error.location, "/root/children/0/children/1");
-            assert_eq!(error.code(), "UNSUPPORTED_SYNTAX");
-        }
+    // menclose is supported now; it drops out of the foreign list. A
+    // comment at the fallback arity annotates and drops; an annotation
+    // element still refuses.
+    for name in ["msubsup", "mmultiscripts"] {
+        // msubsup falls back to a row at this arity; mmultiscripts keeps
+        // its legal base-only shape.
+        let expected = if name == "msubsup" {
+            Formula::Sequence(vec![symbol("x")])
+        } else {
+            Formula::MultiScripts {
+                base: Box::new(symbol("x")),
+                postscripts: vec![],
+                prescripts: None,
+            }
+        };
+        roundtrip(
+            &format!("<{name}><mi>x</mi><!--private--></{name}>"),
+            expected,
+            if name == "msubsup" {
+                "<mrow><mi>x</mi></mrow>"
+            } else {
+                "<mmultiscripts><mi>x</mi></mmultiscripts>"
+            },
+        );
+        let error = transform(
+            &parse(format!(
+                "<math><{name}><mi>x</mi><annotation>x</annotation></{name}></math>"
+            ))
+            .unwrap(),
+        )
+        .unwrap_err();
+        assert_eq!(error.location, "/root/children/0/children/1");
+        assert_eq!(error.code(), "UNSUPPORTED_SYNTAX");
     }
 }
 

@@ -189,12 +189,11 @@ impl Transformer {
                     self.visit(element, &path, depth + 1)?;
                     children.push(Formula::Symbol(text.clone()));
                 }
+                // Authoring comments between operands annotate the source,
+                // not the formula; they drop like the comments around the
+                // root and inside tokens.
                 Node::Comment(_) => {
-                    return Err(refusal(
-                        TransformErrorKind::UnsupportedContent,
-                        element,
-                        &path,
-                    ));
+                    self.visit(element, &path, depth + 1)?;
                 }
             }
         }
@@ -329,7 +328,10 @@ impl Transformer {
                                     Node::Text(text) if text.chars().all(xml_whitespace) => {
                                         self.visit(row, &cell_path, depth + 2)?;
                                     }
-                                    Node::Text(_) | Node::Comment(_) => {
+                                    Node::Comment(_) => {
+                                        self.visit(row, &cell_path, depth + 2)?;
+                                    }
+                                    Node::Text(_) => {
                                         return Err(refusal(
                                             TransformErrorKind::UnsupportedContent,
                                             row,
@@ -354,7 +356,10 @@ impl Transformer {
                         Node::Text(text) if text.chars().all(xml_whitespace) => {
                             self.visit(element, &row_path, depth + 1)?;
                         }
-                        Node::Text(_) | Node::Comment(_) => {
+                        Node::Comment(_) => {
+                            self.visit(element, &row_path, depth + 1)?;
+                        }
+                        Node::Text(_) => {
                             return Err(refusal(
                                 TransformErrorKind::UnsupportedContent,
                                 element,
@@ -525,7 +530,10 @@ impl Transformer {
                         Node::Text(text) if text.chars().all(xml_whitespace) => {
                             self.visit(element, &child_path, depth + 1)?;
                         }
-                        Node::Text(_) | Node::Comment(_) => {
+                        Node::Comment(_) => {
+                            self.visit(element, &child_path, depth + 1)?;
+                        }
+                        Node::Text(_) => {
                             return Err(refusal(
                                 TransformErrorKind::UnsupportedContent,
                                 element,
@@ -714,11 +722,7 @@ impl Transformer {
                     });
                 }
                 Node::Comment(_) => {
-                    return Err(refusal(
-                        TransformErrorKind::UnsupportedContent,
-                        element,
-                        &child_path,
-                    ));
+                    self.visit(element, &child_path, depth + 1)?;
                 }
             }
         }
@@ -830,7 +834,10 @@ impl Transformer {
                 Node::Text(text) if text.chars().all(xml_whitespace) => {
                     self.visit(element, &path, depth + 1)?;
                 }
-                Node::Text(_) | Node::Comment(_) => {
+                Node::Comment(_) => {
+                    self.visit(element, &path, depth + 1)?;
+                }
+                Node::Text(_) => {
                     return Err(refusal(
                         TransformErrorKind::UnsupportedContent,
                         element,
@@ -1017,20 +1024,11 @@ impl Transformer {
                     return Err(refusal(TransformErrorKind::InvalidStructure, child, &path));
                 }
                 // Comments inside a text token annotate its characters and
-                // carry no Formula meaning; ms is a literal (its content must
-                // stay exact) and an element with no text content model
-                // refuses.
-                Node::Comment(_)
-                    if matches!(element.name.local.as_str(), "mi" | "mn" | "mo" | "mtext") =>
-                {
-                    self.visit(element, &path, depth + 1)?;
-                }
+                // carry no Formula meaning; ms stays a literal (the comment
+                // drops, the characters remain exact) and an element with
+                // no text content model refuses.
                 Node::Comment(_) => {
-                    return Err(refusal(
-                        TransformErrorKind::UnsupportedContent,
-                        element,
-                        &path,
-                    ));
+                    self.visit(element, &path, depth + 1)?;
                 }
             }
         }

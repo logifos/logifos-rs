@@ -55,6 +55,12 @@ impl Transformer {
                     self.visit(element, &path, depth + 1)?;
                     continue;
                 }
+                // Authoring comments annotate the source; they drop and the
+                // slot pairing ignores them.
+                Node::Comment(_) => {
+                    self.visit(element, &path, depth + 1)?;
+                    continue;
+                }
                 _ => {
                     return Err(refusal(
                         TransformErrorKind::UnsupportedContent,
