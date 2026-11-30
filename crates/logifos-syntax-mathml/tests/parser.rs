@@ -1,6 +1,6 @@
 use logifos_syntax_mathml::{
-    parse, parse_with_limits, Element, Node, ParseErrorKind, ParseLimits, MATHML_NAMESPACE,
-    XML_NAMESPACE,
+    parse, parse_with_limits, transform, write, Element, Node, ParseErrorKind, ParseLimits,
+    MATHML_NAMESPACE, XML_NAMESPACE,
 };
 
 fn element(node: &Node) -> &Element {
@@ -207,7 +207,9 @@ fn unsafe_facilities_are_refused() {
         "<!DOCTYPE math [<!ENTITY a 'expanded'>]><math>&a;</math>",
         "<!DOCTYPE math [<!ENTITY a SYSTEM 'file:///missing'>]><math>&a;</math>",
         "<!DOCTYPE math [<!ENTITY % a SYSTEM 'https://invalid.example/e'>%a;]><math/>",
-        "<math>&alpha;</math>", "<math a='&custom;'/>",
+        // The HTML5 named references resolve now; a name outside the
+        // vocabulary still refuses, in content and in attributes alike.
+        "<math>&nosuchentity;</math>", "<math a='&custom;'/>",
         "<?xml-stylesheet href='https://invalid.example/style'?><math/>",
         "<math><?work ignore?></math>",
         "<math xmlns:i='http://www.w3.org/2001/XInclude'><i:include href='file:///missing'/></math>",
@@ -484,4 +486,35 @@ fn namespace_storage_does_not_amplify_long_uri_references() {
     }
     source.push_str("/>");
     assert_eq!(parse(source).unwrap().root.attributes.len(), 2_000);
+}
+
+#[test]
+fn html5_named_references_resolve_across_tokens_and_attributes() {
+    // The HTML5 table carries the MathML 3 dictionaries: operators,
+    // Greek letters, the invisible operators, and two-character ligatures.
+    for (source, text) in [
+        ("<math><mo>&sum;</mo></math>", "\u{2211}"),
+        ("<math><mi>&psi;</mi></math>", "\u{3c8}"),
+        ("<math><mi>a&InvisibleTimes;b</mi></math>", "a\u{2062}b"),
+        ("<math><mi>&NotEqualTilde;</mi></math>", "\u{2242}\u{338}"),
+        (
+            "<math><mo>&InvisibleComma;</mo><mn>1</mn></math>",
+            "\u{2063}",
+        ),
+    ] {
+        let formula = transform(&parse(source).unwrap()).unwrap();
+        let rendered = write(&formula).unwrap();
+        assert!(
+            rendered.contains(text),
+            "{source} did not carry {text:?}: {rendered}"
+        );
+    }
+    // Named references resolve in attribute values too.
+    let document = parse("<math><mi x='&Sigma;'/>x</math>").unwrap();
+    let child = match document.root.children.first().unwrap() {
+        Node::Element(child) => child,
+        other => panic!("expected element, found {other:?}"),
+    };
+    let attribute = child.attributes.first().unwrap().value.clone();
+    assert_eq!(attribute, "\u{3a3}");
 }
