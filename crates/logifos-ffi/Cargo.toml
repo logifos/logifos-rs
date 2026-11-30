@@ -9,7 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 logifos-facade = { path = "../logifos-facade" }
