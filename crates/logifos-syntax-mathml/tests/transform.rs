@@ -77,7 +77,9 @@ fn implicit_row_retains_token_order_and_symbol_identity() {
             symbol("q"),
             Formula::Operator("+".into()),
             symbol("17"),
-            symbol(" units "),
+            // Token whitespace collapses per MathML Core: the mtext's
+            // boundary spaces drop before the glyph gate ever runs.
+            symbol("units"),
             symbol("+"),
         ])
     );
@@ -156,11 +158,13 @@ fn nested_fraction_and_scripts_keep_each_operand() {
 }
 
 #[test]
-fn decoded_text_and_cdata_keep_unicode_and_whitespace() {
+fn decoded_text_and_cdata_keep_unicode_and_collapse_whitespace() {
     assert_eq!(
         converted("<math>\n<mi> α&#x301; </mi><mn>007.00</mn><mtext>a<![CDATA[<&]]>&amp;&#xA0;b</mtext><mi/></math>"),
         Formula::Sequence(vec![
-            symbol(" α\u{301} "),
+            // References decode first, then token whitespace collapses —
+            // NBSP survives as non-whitespace, the boundary spaces drop.
+            symbol("α\u{301}"),
             symbol("007.00"),
             symbol("a<&&\u{a0}b"),
             symbol(""),

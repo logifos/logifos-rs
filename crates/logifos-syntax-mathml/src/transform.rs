@@ -184,10 +184,10 @@ impl Transformer {
                     self.visit(element, &path, depth + 1)?;
                 }
                 // Core 3.2: character data in a container element is an
-                // implied token; it converts verbatim like an mi.
+                // implied token; it converts like an mi, whitespace and all.
                 Node::Text(text) => {
                     self.visit(element, &path, depth + 1)?;
-                    children.push(Formula::Symbol(text.clone()));
+                    children.push(Formula::Symbol(collapse_token_text(text)));
                 }
                 // Authoring comments between operands annotate the source,
                 // not the formula; they drop like the comments around the
@@ -1047,12 +1047,13 @@ impl Transformer {
         if element.name.local == "ms" {
             return Ok(Formula::StringLiteral(text));
         }
+        // Token text collapses per MathML Core before anything consults a
+        // glyph: `ms` above is the one literal exception.
+        let collapsed = collapse_token_text(&text);
         if element.name.local != "mo" {
-            return Ok(Formula::Symbol(text));
+            return Ok(Formula::Symbol(collapsed));
         }
-        // MathML Core strips the token's boundary whitespace before the
-        // operator lookup; inner whitespace stays significant.
-        let trimmed = text.trim_matches(xml_whitespace);
+        let trimmed = collapsed.trim_matches(xml_whitespace);
         // MathML 3 linebreaking: an mo carrying linebreak="newline" splits
         // the row, whether or not it also carries operator content.
         if attribute_value(element, "linebreak").as_deref() == Some("newline") {
@@ -1082,6 +1083,32 @@ impl Transformer {
 
 fn xml_whitespace(character: char) -> bool {
     matches!(character, ' ' | '\t' | '\r' | '\n')
+}
+
+/// MathML Core's token-element whitespace processing: every whitespace run
+/// collapses to one space and boundary whitespace drops, so a newline in
+/// token text never reaches the glyph gate (no face carries a U+000A
+/// glyph). Variation selectors ride along as styling hints the engine
+/// cannot act on and drop with the base character kept.
+fn collapse_token_text(text: &str) -> String {
+    let stripped: String = text
+        .chars()
+        .filter(|character| !matches!(character, '\u{fe00}'..='\u{fe0f}'))
+        .collect();
+    let mut collapsed = String::with_capacity(stripped.len());
+    let mut pending_space = false;
+    for character in stripped.chars() {
+        if xml_whitespace(character) {
+            pending_space = !collapsed.is_empty();
+        } else {
+            if pending_space {
+                collapsed.push(' ');
+                pending_space = false;
+            }
+            collapsed.push(character);
+        }
+    }
+    collapsed
 }
 
 /// The `linebreakstyle` spelling an explicit break carries; the MathML 3
