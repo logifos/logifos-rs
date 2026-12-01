@@ -49,8 +49,8 @@ fn audit_fonts() -> Vec<AuditFont> {
     for font in listing["fonts"].as_array().expect("fonts array") {
         let id = font["id"].as_str().expect("font id").to_owned();
         let sha = font["sha256"].as_str().expect("pinned sha256").to_owned();
-        let face_index = u16::try_from(font["face_index"].as_u64().unwrap_or(0))
-            .expect("valid face_index");
+        let face_index =
+            u16::try_from(font["face_index"].as_u64().unwrap_or(0)).expect("valid face_index");
         let file = font["path"]
             .as_str()
             .and_then(|p| Path::new(p).file_name())
@@ -61,7 +61,11 @@ fn audit_fonts() -> Vec<AuditFont> {
         if let Some(revision) = font["revision"].as_str() {
             let recorded =
                 std::fs::read_to_string(dir.join(".fetched")).expect("fetched grading font");
-            assert_eq!(recorded.trim(), revision, "{id} is not at the pinned revision");
+            assert_eq!(
+                recorded.trim(),
+                revision,
+                "{id} is not at the pinned revision"
+            );
         }
         let bytes = std::fs::read(dir.join(&file)).expect("readable grading font");
         assert_eq!(
@@ -121,7 +125,11 @@ fn missing_glyph_inventory() {
         for (id, revision) in &corpora {
             let dir = reference.join(id);
             let recorded = std::fs::read_to_string(dir.join(".fetched")).expect("fetched corpus");
-            assert_eq!(recorded.trim(), *revision, "{id} is not at the pinned revision");
+            assert_eq!(
+                recorded.trim(),
+                *revision,
+                "{id} is not at the pinned revision"
+            );
             let cases = extract(id, &dir).expect("extractable corpus");
             let manifest = serde_json::json!({
                 "format_version": 1,
@@ -152,8 +160,7 @@ fn missing_glyph_inventory() {
                     .as_array()
                     .map(|stages| {
                         stages.iter().any(|stage| {
-                            stage["stage"] == "layout"
-                                && stage["category"] == "MISSING_GLYPH"
+                            stage["stage"] == "layout" && stage["category"] == "MISSING_GLYPH"
                         })
                     })
                     .unwrap_or(false);
@@ -163,8 +170,7 @@ fn missing_glyph_inventory() {
                 refused += 1;
                 let case_id = case["id"].as_str().expect("case id");
                 let extracted = cases.iter().find(|c| c.id == case_id).expect("known case");
-                let bytes =
-                    std::fs::read(dir.join(&extracted.path)).expect("readable case input");
+                let bytes = std::fs::read(dir.join(&extracted.path)).expect("readable case input");
                 let mut provider = audit_provider(&font);
                 if let Some(c) = missing_char_for(&bytes, &mut provider) {
                     named += 1;
@@ -204,7 +210,8 @@ fn missing_glyph_inventory() {
             out.push('\n');
         }
     }
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/missing-glyph-audit.txt");
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/missing-glyph-audit.txt");
     std::fs::create_dir_all(path.parent().expect("target parent")).expect("target dir");
     std::fs::write(&path, &out).expect("writable audit report");
     println!("{out}");
