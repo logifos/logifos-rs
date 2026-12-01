@@ -151,7 +151,7 @@ fn missing_glyph_inventory() {
             std::fs::write(&manifest_path, report_json(&manifest)).expect("writable manifest");
 
             let mut captures = BTreeMap::new();
-            let mut provider = audit_provider(&font);
+            let mut provider = audit_provider(font);
             let report = grade_with_captures(&manifest_path, Some(&mut provider), &mut captures)
                 .expect("graceful grade");
 
@@ -171,7 +171,7 @@ fn missing_glyph_inventory() {
                 let case_id = case["id"].as_str().expect("case id");
                 let extracted = cases.iter().find(|c| c.id == case_id).expect("known case");
                 let bytes = std::fs::read(dir.join(&extracted.path)).expect("readable case input");
-                let mut provider = audit_provider(&font);
+                let mut provider = audit_provider(font);
                 if let Some(c) = missing_char_for(&bytes, &mut provider) {
                     named += 1;
                     inventory
