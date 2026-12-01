@@ -4,6 +4,8 @@
 mod pipeline;
 mod reference;
 
+pub use reference::{extract, grading_fonts, listed_corpora};
+
 use logifos_layout::font::FontProvider;
 use pipeline::{Observation, Outcome};
 use serde_json::{json, Value};

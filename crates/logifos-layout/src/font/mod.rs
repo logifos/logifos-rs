@@ -284,6 +284,7 @@ fn missing(tag: &'static str) -> FontError {
         kind: FontErrorKind::MissingTable,
         table: Some(tag),
         offset: None,
+        missing_char: None,
     }
 }
 fn required<'a>(font: &'a Font<'_>, tag: &'static str) -> Result<Reader<'a>> {
@@ -464,7 +465,7 @@ impl FontProvider {
                 return Ok(result);
             }
         }
-        Err(FontError::new(FontErrorKind::MissingGlyph))
+        Err(FontError::new(FontErrorKind::MissingGlyph).with_char(character))
     }
 
     /// Select the first font with a sufficient variant or an assembly description.
@@ -517,7 +518,7 @@ impl FontProvider {
             self.mark_used(i);
             return Ok(result);
         }
-        Err(FontError::new(FontErrorKind::MissingGlyph))
+        Err(FontError::new(FontErrorKind::MissingGlyph).with_char(character))
     }
 
     /// Actually selected file/face identities, deduplicated in first-use order.
