@@ -81,8 +81,13 @@ fn deterministic_serialization_choices_are_explicit() {
         format!("<math xmlns=\"{MATHML_NAMESPACE}\"><mi>&lt;&amp;&gt;&#xD;\n\t\"'</mi><mrow></mrow></math>")
     );
     assert_eq!(
-        roundtrip(&Formula::Sequence(vec![symbol("<&> \"'"), Formula::Sequence(vec![])])),
-        format!("<math xmlns=\"{MATHML_NAMESPACE}\"><mi>&lt;&amp;&gt; \"'</mi><mrow></mrow></math>")
+        roundtrip(&Formula::Sequence(vec![
+            symbol("<&> \"'"),
+            Formula::Sequence(vec![])
+        ])),
+        format!(
+            "<math xmlns=\"{MATHML_NAMESPACE}\"><mi>&lt;&amp;&gt; \"'</mi><mrow></mrow></math>"
+        )
     );
     assert_eq!(
         roundtrip(&Formula::Sequence(vec![])),
