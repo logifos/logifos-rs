@@ -75,13 +75,17 @@ fn nested_limits_preserve_empty_singleton_and_multi_child_rows() {
 
 #[test]
 fn namespaces_indentation_and_escaped_token_text_roundtrip() {
+    // Referenced whitespace collapses like literal whitespace (token text
+    // is DOM text; CSS processing makes no distinction), so the decoded
+    // &#xD; drops with the boundary whitespace and the canonical roundtrip
+    // carries only the surviving α&.
     roundtrip(
         &format!("<m:math xmlns:m='{MATHML_NAMESPACE}'>\n<m:munder>\t<m:mi>α&amp;&#xD;</m:mi>\n<m:mi><![CDATA[<&]]></m:mi> </m:munder>\n</m:math>"),
         Formula::Sequence(vec![Formula::Under(
-            Box::new(symbol("α&\r")),
+            Box::new(symbol("α&")),
             Box::new(symbol("<&")),
         )]),
-        "<munder><mi>α&amp;&#xD;</mi><mi>&lt;&amp;</mi></munder>",
+        "<munder><mi>α&amp;</mi><mi>&lt;&amp;</mi></munder>",
     );
 }
 

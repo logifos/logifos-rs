@@ -71,10 +71,18 @@ fn fresh_constructs_roundtrip_with_exact_formula_equality() {
 
 #[test]
 fn deterministic_serialization_choices_are_explicit() {
+    // The writer escapes control whitespace deterministically even in
+    // trees no parser produces anymore (parse collapses token text per
+    // MathML Core); the canonical re-read of that output is the collapsed
+    // form, so the roundtrip below runs on the collapsed spelling.
     let formula = Formula::Sequence(vec![symbol("<&>\r\n\t\"'"), Formula::Sequence(vec![])]);
     assert_eq!(
-        roundtrip(&formula),
+        write(&formula).unwrap(),
         format!("<math xmlns=\"{MATHML_NAMESPACE}\"><mi>&lt;&amp;&gt;&#xD;\n\t\"'</mi><mrow></mrow></math>")
+    );
+    assert_eq!(
+        roundtrip(&Formula::Sequence(vec![symbol("<&> \"'"), Formula::Sequence(vec![])])),
+        format!("<math xmlns=\"{MATHML_NAMESPACE}\"><mi>&lt;&amp;&gt; \"'</mi><mrow></mrow></math>")
     );
     assert_eq!(
         roundtrip(&Formula::Sequence(vec![])),
@@ -227,8 +235,10 @@ fn output_byte_limit_counts_escaping_and_utf8() {
         let padding = available % serialized_width;
         let value = text.repeat(count) + &"z".repeat(padding);
         let formula = Formula::Sequence(vec![symbol(&value)]);
+        // The ceiling counts escaping at the writer, independent of what a
+        // re-parse would collapse the text to.
         assert_eq!(
-            roundtrip(&formula).len(),
+            write(&formula).unwrap().len(),
             ParseLimits::default().source_bytes
         );
         let error = write(&Formula::Sequence(vec![symbol(&(value + "a"))])).unwrap_err();
