@@ -15,11 +15,11 @@ use crate::{read_bounded, report_json};
 
 /// One extracted replayable case. `path` is corpus-dir relative; the hash
 /// pins the whole source file, which may hold several cases.
-struct ExtractedCase {
-    id: String,
-    kind: &'static str,
-    path: String,
-    sha256: String,
+pub struct ExtractedCase {
+    pub id: String,
+    pub kind: &'static str,
+    pub path: String,
+    pub sha256: String,
 }
 
 fn file_hash(bytes: &[u8]) -> String {
@@ -232,7 +232,7 @@ fn testsuite_cases(dir: &Path) -> Result<Vec<ExtractedCase>, String> {
 }
 
 /// One corpus adapter: from the fetched corpus directory to replayable cases.
-fn extract(id: &str, dir: &Path) -> Result<Vec<ExtractedCase>, String> {
+pub fn extract(id: &str, dir: &Path) -> Result<Vec<ExtractedCase>, String> {
     match id {
         "katex" => katex_cases(dir),
         "plurimath-testsuite" => testsuite_cases(dir),
@@ -257,10 +257,10 @@ fn extract(id: &str, dir: &Path) -> Result<Vec<ExtractedCase>, String> {
 }
 
 /// One verified, fetched grading font: its provider plus its pinned hash.
-struct GradingFont {
-    id: String,
-    sha256: String,
-    provider: FontProvider,
+pub struct GradingFont {
+    pub id: String,
+    pub sha256: String,
+    pub provider: FontProvider,
 }
 
 /// Builds one verified provider per fetched `corpus/fonts.json` entry: the
@@ -269,7 +269,7 @@ struct GradingFont {
 /// faces have no fetch marker; their hash is the pin. No fetched font
 /// grades without verification; an empty list keeps cases at the layout
 /// gate exactly as before.
-fn grading_fonts(parent: &Path) -> Result<Vec<GradingFont>, String> {
+pub fn grading_fonts(parent: &Path) -> Result<Vec<GradingFont>, String> {
     let Some(parent) = parent.parent() else {
         return Ok(Vec::new());
     };
@@ -375,7 +375,7 @@ pub fn replay_reference(reference: &Path) -> Result<Value, String> {
 }
 
 /// The pinned corpus id/revision pairs from `sources.json`, sorted by id.
-fn listed_corpora(reference: &Path) -> Result<BTreeMap<String, String>, String> {
+pub fn listed_corpora(reference: &Path) -> Result<BTreeMap<String, String>, String> {
     let sources = read_bounded(&reference.join("sources.json"))?;
     let manifest_source = logifos_json::decode(&sources)?;
     let mut listed = BTreeMap::new();

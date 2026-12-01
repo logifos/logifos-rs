@@ -22,6 +22,7 @@ pub struct FontError {
     pub kind: FontErrorKind,
     pub table: Option<&'static str>,
     pub offset: Option<usize>,
+    pub missing_char: Option<char>,
 }
 
 impl FontError {
@@ -30,7 +31,14 @@ impl FontError {
             kind,
             table: None,
             offset: None,
+            missing_char: None,
         }
+    }
+
+    /// Names the character a stack-wide glyph search exhausted on.
+    pub fn with_char(mut self, character: char) -> Self {
+        self.missing_char = Some(character);
+        self
     }
 
     pub(super) fn malformed(table: &'static str, offset: usize) -> Self {
@@ -38,6 +46,7 @@ impl FontError {
             kind: FontErrorKind::MalformedTable,
             table: Some(table),
             offset: Some(offset),
+            missing_char: None,
         }
     }
 
@@ -60,6 +69,9 @@ impl fmt::Display for FontError {
         write!(f, "{}: {:?}", self.code(), self.kind)?;
         if let Some(table) = self.table {
             write!(f, " in {table} at byte {}", self.offset.unwrap_or(0))?;
+        }
+        if let Some(c) = self.missing_char {
+            write!(f, " for U+{:04X} {:?}", c as u32, c)?;
         }
         Ok(())
     }

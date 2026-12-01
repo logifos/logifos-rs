@@ -1,0 +1,218 @@
+// The MISSING_GLYPH coverage audit (#107): replays every fetched reference
+// corpus through one verified grading font at a time, and for each case the
+// engine refuses at the glyph gate, re-drives parse/transform/layout to name
+// the exact character the face lacks. Run with:
+//   cargo test -p logifos-corpus --test coverage_audit -- --ignored --nocapture
+
+use logifos_corpus::{extract, grade_with_captures, listed_corpora, report_json};
+use logifos_layout::{
+    font::FontProvider,
+    layout::{layout, LayoutOptions},
+};
+use logifos_syntax_mathml::{parse, transform};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+
+fn corpus_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus")
+}
+
+struct AuditFont {
+    id: String,
+    sha: String,
+    bytes: Vec<u8>,
+    face_index: u16,
+}
+
+fn audit_provider(font: &AuditFont) -> FontProvider {
+    FontProvider::new(
+        &[logifos_layout::font::FontResource {
+            id: &font.id,
+            sha256: &font.sha,
+            bytes: &font.bytes,
+            face_index: font.face_index,
+        }],
+        &[&font.id],
+    )
+    .expect("a hash-verified font always builds a provider")
+}
+
+fn audit_fonts() -> Vec<AuditFont> {
+    let root = corpus_root();
+    let listing = std::fs::read_to_string(root.join("fonts.json")).expect("corpus/fonts.json");
+    let listing = logifos_json::decode(listing.as_bytes()).expect("valid fonts.json");
+    let mut fonts = Vec::new();
+    for font in listing["fonts"].as_array().expect("fonts array") {
+        let id = font["id"].as_str().expect("font id").to_owned();
+        let sha = font["sha256"].as_str().expect("pinned sha256").to_owned();
+        let face_index =
+            u16::try_from(font["face_index"].as_u64().unwrap_or(0)).expect("valid face_index");
+        let file = font["path"]
+            .as_str()
+            .and_then(|p| Path::new(p).file_name())
+            .expect("font file name")
+            .to_string_lossy()
+            .into_owned();
+        let dir = root.join("fonts").join(&id);
+        if let Some(revision) = font["revision"].as_str() {
+            let recorded =
+                std::fs::read_to_string(dir.join(".fetched")).expect("fetched grading font");
+            assert_eq!(
+                recorded.trim(),
+                revision,
+                "{id} is not at the pinned revision"
+            );
+        }
+        let bytes = std::fs::read(dir.join(&file)).expect("readable grading font");
+        assert_eq!(
+            format!("{:x}", Sha256::digest(&bytes)),
+            sha,
+            "{id} bytes do not match the pinned hash"
+        );
+        fonts.push(AuditFont {
+            id,
+            sha,
+            bytes,
+            face_index,
+        });
+    }
+    fonts.sort_by(|a, b| a.id.cmp(&b.id));
+    fonts
+}
+
+fn missing_char_for(bytes: &[u8], fonts: &mut FontProvider) -> Option<char> {
+    let document = match parse(bytes) {
+        Ok(document) => document,
+        Err(_) => return None,
+    };
+    let formula = match transform(&document) {
+        Ok(formula) => formula,
+        Err(_) => return None,
+    };
+    match layout(
+        &formula,
+        fonts,
+        LayoutOptions {
+            font_size_px: 18.0,
+            script_level: 0,
+            display: false,
+        },
+    ) {
+        Err(logifos_layout::layout::LayoutError::Font(error)) => error.missing_char,
+        _ => None,
+    }
+}
+
+#[test]
+#[ignore = "the MISSING_GLYPH audit: run with --ignored --nocapture"]
+fn missing_glyph_inventory() {
+    let reference = corpus_root().join("reference");
+    let corpora = listed_corpora(&reference).expect("listed corpora");
+    let fonts = audit_fonts();
+    assert!(!fonts.is_empty(), "fetch the grading fonts first");
+
+    // corpus id -> font id -> char -> case count
+    let mut inventory: BTreeMap<String, BTreeMap<String, BTreeMap<char, Vec<String>>>> =
+        BTreeMap::new();
+    let mut refused: usize = 0;
+    let mut named: usize = 0;
+
+    for font in &fonts {
+        for (id, revision) in &corpora {
+            let dir = reference.join(id);
+            let recorded = std::fs::read_to_string(dir.join(".fetched")).expect("fetched corpus");
+            assert_eq!(
+                recorded.trim(),
+                *revision,
+                "{id} is not at the pinned revision"
+            );
+            let cases = extract(id, &dir).expect("extractable corpus");
+            let manifest = serde_json::json!({
+                "format_version": 1,
+                "cases": cases
+                    .iter()
+                    .map(|case| serde_json::json!({
+                        "id": case.id,
+                        "input_kind": case.kind,
+                        "path": case.path,
+                        "sha256": case.sha256,
+                        "font_sha256": Value::Null,
+                    }))
+                    .collect::<Vec<_>>(),
+            });
+            // Grade resolves case inputs relative to the manifest's own
+            // directory, so the manifest lives in the corpus dir (as the
+            // replay pipeline writes it).
+            let manifest_path = dir.join("manifest.json");
+            std::fs::write(&manifest_path, report_json(&manifest)).expect("writable manifest");
+
+            let mut captures = BTreeMap::new();
+            let mut provider = audit_provider(font);
+            let report = grade_with_captures(&manifest_path, Some(&mut provider), &mut captures)
+                .expect("graceful grade");
+
+            for case in report["cases"].as_array().expect("report cases") {
+                let layout_refusal = case["stages"]
+                    .as_array()
+                    .map(|stages| {
+                        stages.iter().any(|stage| {
+                            stage["stage"] == "layout" && stage["category"] == "MISSING_GLYPH"
+                        })
+                    })
+                    .unwrap_or(false);
+                if !layout_refusal {
+                    continue;
+                }
+                refused += 1;
+                let case_id = case["id"].as_str().expect("case id");
+                let extracted = cases.iter().find(|c| c.id == case_id).expect("known case");
+                let bytes = std::fs::read(dir.join(&extracted.path)).expect("readable case input");
+                let mut provider = audit_provider(font);
+                if let Some(c) = missing_char_for(&bytes, &mut provider) {
+                    named += 1;
+                    inventory
+                        .entry(id.to_owned())
+                        .or_default()
+                        .entry(font.id.clone())
+                        .or_default()
+                        .entry(c)
+                        .or_default()
+                        .push(case_id.to_owned());
+                }
+            }
+        }
+    }
+
+    let mut out = String::new();
+    out.push_str(&format!(
+        "\n=== MISSING_GLYPH audit: {named} of {refused} glyph refusals named a character\n\n"
+    ));
+    for (corpus, per_font) in &inventory {
+        for (font, per_char) in per_font {
+            let mass: usize = per_char.values().map(Vec::len).sum();
+            out.push_str(&format!(
+                "--- {corpus} / {font}: {mass} refusals across {} characters\n",
+                per_char.len()
+            ));
+            for (c, case_ids) in per_char {
+                out.push_str(&format!(
+                    "  U+{:04X} {:?} x{}: {}\n",
+                    *c as u32,
+                    c,
+                    case_ids.len(),
+                    case_ids.join(", ")
+                ));
+            }
+            out.push('\n');
+        }
+    }
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/missing-glyph-audit.txt");
+    std::fs::create_dir_all(path.parent().expect("target parent")).expect("target dir");
+    std::fs::write(&path, &out).expect("writable audit report");
+    println!("{out}");
+}
