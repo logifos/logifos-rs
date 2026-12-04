@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+A multiscript empty slot now crosses the wire: a pair with a missing
+subscript or superscript encodes as a null entry in its parallel script list
+(a lone real node still unwraps to the bare node, and a lone null stays a
+list so the pair survives), and the decoder pairs the null back to the
+MathML `<none/>` marker. This closes the postscript-slot wire refusals in
+#106; the pairing grammar itself stays the lenient reading from #111.
+
 A single-character `mi` with no explicit `mathvariant` now transforms as an
 italic-styled symbol, the MathML Core 3.2.1 default: bare identifiers resolve
 through the plane-1 italic characters, so a bare Greek letter no longer

@@ -548,6 +548,45 @@ fn font_style_and_multiscript_round_trip() {
 }
 
 #[test]
+fn multiscript_empty_slots_cross_as_nulls() {
+    // An empty slot is a null entry in the parallel list; a lone real node
+    // still unwraps to the bare node, while a lone null stays a list so the
+    // pair survives.
+    let hole = json!({
+        "class": "Math::Function::Multiscript",
+        "fields": {
+            "parameter_one": {
+                "class": "Math::Function::PowerBase",
+                "fields": {
+                    "parameter_one": symbol("x"),
+                    "parameter_two": [Value::Null],
+                    "parameter_three": symbol("b")
+                }
+            },
+            "parameter_two": symbol("c"),
+            "parameter_three": [Value::Null]
+        }
+    });
+    round_trips(&hole);
+    let empty_pair = json!({
+        "class": "Math::Function::Multiscript",
+        "fields": {
+            "parameter_one": {
+                "class": "Math::Function::PowerBase",
+                "fields": {
+                    "parameter_one": symbol("x"),
+                    "parameter_two": [Value::Null],
+                    "parameter_three": [Value::Null]
+                }
+            },
+            "parameter_two": Value::Null,
+            "parameter_three": Value::Null
+        }
+    });
+    round_trips(&empty_pair);
+}
+
+#[test]
 fn color_and_accent_round_trip() {
     // Color wraps the content innermost as a Color over a Text carrying the
     // name (plurimath's own wrapping order).
