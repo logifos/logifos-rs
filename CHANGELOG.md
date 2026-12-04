@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+An `ms` string literal now lays out (Core 3.2.3): the exact text renders
+between its quote characters — the quotation mark by default, the authored
+`lquote`/`rquote` when present, the empty string included. The literal
+crosses the wire as plurimath's Ms class carrying its text; an authored
+quote has no slot there and refuses typed. Writing keeps the default bare
+and emits the authored quotes as attributes, so parse, write and reparse
+remain the identical tree.
+
 An elementary stack's geometry now crosses the wire: the Stackrel chain
 carries an extension map per level with the row `position`, the rule
 `position` and `length`, the group `shift`, and the outermost

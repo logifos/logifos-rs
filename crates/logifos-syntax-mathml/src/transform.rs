@@ -1139,7 +1139,13 @@ impl Transformer {
             }
         }
         if element.name.local == "ms" {
-            return Ok(Formula::StringLiteral(text));
+            // Core 3.2.3: lquote/rquote are the literal's quote
+            // characters; the default is the quotation mark.
+            return Ok(Formula::StringLiteral {
+                text,
+                left_quote: attribute_value(element, "lquote"),
+                right_quote: attribute_value(element, "rquote"),
+            });
         }
         // Token text collapses per MathML Core before anything consults a
         // glyph: `ms` above is the one literal exception.

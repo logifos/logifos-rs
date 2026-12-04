@@ -359,6 +359,38 @@ fn render_carries_a_multiscript_empty_slot_through_the_wire() {
     assert!(svg.starts_with("<svg"), "svg root missing: {svg}");
 }
 
+/// Core 3.2.3: a string literal lays out with its quote characters and
+/// renders through the wire; the envelope carries the text only, so an
+/// authored quote refuses typed.
+#[test]
+fn render_lays_out_a_string_literal_through_the_wire() {
+    let request = json!({
+        "abi_version": 1, "schema_version": 1,
+        "op": "parse", "format": "mathml",
+        "source": "<math><ms>x</ms></math>",
+    });
+    let reply = request_json(request.to_string().as_bytes());
+    assert_eq!(reply["ok"], true, "parse failed: {reply}");
+    let model = reply["result"]["model"].clone();
+    assert!(
+        model.to_string().contains("Math::Function::Ms"),
+        "the literal must cross as the Ms class: {model}"
+    );
+    let font = support::FontBuilder::new(&[('"', 1), ('x', 2)], 250, true).finish();
+    let rendered = request_json(&render_request(&model, Some(&font)));
+    assert_eq!(rendered["ok"], true, "render failed: {rendered}");
+    let svg = rendered["result"]["svg"].as_str().expect("svg string");
+    assert_eq!(svg.matches("<path").count(), 3, "quote, text, quote: {svg}");
+
+    let authored = json!({
+        "abi_version": 1, "schema_version": 1,
+        "op": "parse", "format": "mathml",
+        "source": "<math><ms lquote=\"'\">x</ms></math>",
+    });
+    let refused = request_json(authored.to_string().as_bytes());
+    assert_eq!(refused["error"]["code"], "WIRE_FAILED", "{refused}");
+}
+
 #[test]
 fn render_refuses_a_corrupt_font() {
     let model = parse_model();

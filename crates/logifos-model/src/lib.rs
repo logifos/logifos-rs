@@ -119,8 +119,13 @@ pub enum Formula {
     /// A blank space of authored extents; `None` is an absent attribute,
     /// which Core resolves to zero (Core 3.2.5).
     Space(Option<Length>, Option<Length>, Option<Length>),
-    /// A string literal, distinct from identifier text and with default quotes.
-    StringLiteral(String),
+    /// A string literal (`ms`, Core 3.2.3): the text plus its authored
+    /// quote characters; `None` is the MathML default (U+0022).
+    StringLiteral {
+        text: String,
+        left_quote: Option<String>,
+        right_quote: Option<String>,
+    },
     /// A MathML-3 enclosure around one content child; the notation is the
     /// element's verbatim attribute value (space-separated spellings),
     /// interpreted at layout.

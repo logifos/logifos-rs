@@ -199,7 +199,43 @@ impl SyntaxBuilder {
                     _ => "mrow",
                 }
             }
-            Formula::Symbol(text) | Formula::Operator(text) | Formula::StringLiteral(text) => {
+            Formula::StringLiteral {
+                text,
+                left_quote,
+                right_quote,
+            } => {
+                // Core 3.2.3: the literal's text stays exact; an authored
+                // quote rides its attribute and the default writes bare.
+                if text.len() > ParseLimits::default().source_bytes - self.text_bytes {
+                    return Err(refusal(WriteErrorKind::ResourceLimit, location));
+                }
+                self.text_bytes += text.len();
+                if !text.chars().all(xml_char) {
+                    return Err(refusal(WriteErrorKind::InvalidCharacter, location));
+                }
+                if !text.is_empty() {
+                    self.visit(location, depth + 1)?;
+                    children.push(Node::Text(text.clone()));
+                }
+                let quote = |name: &str, value: &Option<String>| {
+                    value.as_ref().map(|value| crate::Attribute {
+                        name: QualifiedName {
+                            prefix: None,
+                            local: name.into(),
+                            namespace: None,
+                        },
+                        value: value.clone(),
+                    })
+                };
+                if let Some(attribute) = quote("lquote", left_quote) {
+                    attributes_elem.push(attribute);
+                }
+                if let Some(attribute) = quote("rquote", right_quote) {
+                    attributes_elem.push(attribute);
+                }
+                "ms"
+            }
+            Formula::Symbol(text) | Formula::Operator(text) => {
                 // Core 3.2.4: the operator dictionary tunes spacing but does
                 // not gate acceptance, so any operator text writes back.
                 let operator = matches!(formula, Formula::Operator(_));
@@ -216,8 +252,6 @@ impl SyntaxBuilder {
                 }
                 if operator {
                     "mo"
-                } else if matches!(formula, Formula::StringLiteral(_)) {
-                    "ms"
                 } else if matches!(formula, Formula::Symbol(_)) && text.chars().count() == 1 {
                     // Core 3.2.1: a single-character mi is italic by default,
                     // so an unstyled single character writes as the token that

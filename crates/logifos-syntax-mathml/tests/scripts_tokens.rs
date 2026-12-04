@@ -71,11 +71,19 @@ fn tables_preserve_combined_scripts_multiscripts_and_distinct_tokens() {
             vec![vec![
                 Formula::Sequence(vec![Formula::SubSup(
                     Box::new(identifier("x")),
-                    Box::new(Formula::StringLiteral("sub".into())),
+                    Box::new(Formula::StringLiteral {
+                        text: "sub".into(),
+                        left_quote: None,
+                        right_quote: None,
+                    }),
                     Box::new(Formula::Space(None, None, None)),
                 )]),
                 Formula::Sequence(vec![Formula::MultiScripts {
-                    base: Box::new(Formula::StringLiteral("base".into())),
+                    base: Box::new(Formula::StringLiteral {
+                        text: "base".into(),
+                        left_quote: None,
+                        right_quote: None,
+                    }),
                     postscripts: vec![pair(None, Some(symbol("post")))],
                     prescripts: Some(vec![pair(Some(Formula::Space(None, None, None)), None)]),
                 }]),
@@ -192,7 +200,14 @@ fn nested_multiscripts_and_combined_scripts_preserve_rows() {
 fn namespaced_indented_scripts_and_markers_roundtrip() {
     let source = format!("<m:math xmlns:m='{MATHML_NAMESPACE}'><m:mmultiscripts>\n<m:mi>x</m:mi> <m:none>\t</m:none><m:ms><![CDATA[<&]]>&#xD;α</m:ms> <m:mprescripts> </m:mprescripts></m:mmultiscripts></m:math>");
     let formula = Formula::Sequence(vec![multi(
-        vec![pair(None, Some(Formula::StringLiteral("<&\rα".into())))],
+        vec![pair(
+            None,
+            Some(Formula::StringLiteral {
+                text: "<&\rα".into(),
+                left_quote: None,
+                right_quote: None,
+            }),
+        )],
         Some(vec![]),
     )]);
     assert_eq!(transform(&parse(source).unwrap()).unwrap(), formula);
@@ -211,7 +226,15 @@ fn strings_and_default_spaces_keep_their_distinct_kinds() {
             "<ms> \tα&amp;&lt;&#xD;\" </ms>",
         ),
     ] {
-        roundtrip(body, Formula::StringLiteral(text.into()), canonical);
+        roundtrip(
+            body,
+            Formula::StringLiteral {
+                text: text.into(),
+                left_quote: None,
+                right_quote: None,
+            },
+            canonical,
+        );
     }
     roundtrip(
         "<mspace>\n\t</mspace>",
@@ -250,11 +273,10 @@ fn strings_and_default_spaces_keep_their_distinct_kinds() {
 
 #[test]
 fn dimensions_quotes_and_presentation_attributes_refuse() {
-    // mspace's width/height/depth are authored extents (Core 3.2.5), not
-    // refusals; ms and the script shifts keep refusing.
+    // mspace's width/height/depth are authored extents (Core 3.2.5) and
+    // ms's lquote/rquote are its quote characters (Core 3.2.3), not
+    // refusals; the script shifts keep refusing.
     for (name, attribute) in [
-        ("ms", "lquote"),
-        ("ms", "rquote"),
         ("msubsup", "subscriptshift"),
         ("mmultiscripts", "mathcolor"),
     ] {
@@ -271,6 +293,30 @@ fn dimensions_quotes_and_presentation_attributes_refuse() {
             "/root/children/0/children/1/attributes/0",
         );
     }
+}
+
+#[test]
+fn ms_quote_characters_roundtrip() {
+    // Core 3.2.3: lquote/rquote are the literal's quote characters; the
+    // default writes bare and the authored spellings ride their attributes.
+    roundtrip(
+        "<ms>quoted</ms>",
+        Formula::StringLiteral {
+            text: "quoted".into(),
+            left_quote: None,
+            right_quote: None,
+        },
+        "<ms>quoted</ms>",
+    );
+    roundtrip(
+        "<ms lquote=\"'\" rquote=\"\">quoted</ms>",
+        Formula::StringLiteral {
+            text: "quoted".into(),
+            left_quote: Some("'".into()),
+            right_quote: Some(String::new()),
+        },
+        "<ms lquote=\"'\" rquote=\"\">quoted</ms>",
+    );
 }
 
 #[test]
@@ -341,7 +387,11 @@ fn markers_and_empty_spaces_never_discard_content() {
         if content == "<!--private-->" {
             roundtrip(
                 &format!("<ms>{content}</ms>"),
-                Formula::StringLiteral(String::new()),
+                Formula::StringLiteral {
+                    text: String::new(),
+                    left_quote: None,
+                    right_quote: None,
+                },
                 "<ms></ms>",
             );
         } else if content != "private" {
@@ -463,9 +513,11 @@ fn writer_refusals_name_each_script_operand() {
         assert_eq!(error.location, format!("/children/0/{field}"));
         assert!(!error.to_string().contains("pri"));
     }
-    let error = write(&Formula::Sequence(vec![Formula::StringLiteral(
-        "private\0".into(),
-    )]))
+    let error = write(&Formula::Sequence(vec![Formula::StringLiteral {
+        text: "private\0".into(),
+        left_quote: None,
+        right_quote: None,
+    }]))
     .unwrap_err();
     assert_eq!(error.kind, WriteErrorKind::InvalidCharacter);
     assert_eq!(error.location, "/children/0");
