@@ -2,9 +2,10 @@ use logifos_model::{Formula, PresentationStyle, TableStyle, WireErrorCode};
 
 #[test]
 fn unmapped_syntax_nodes_refuse_wire_output_without_losing_content() {
-    // Space has no source-class mapping (plurimath drops plain mspace) and
-    // a MultiScripts pair with an empty slot has no aligned plurimath
-    // representation — both refuse rather than losing their placement.
+    // Space has no source-class mapping (plurimath drops plain mspace), so
+    // it refuses rather than losing its placement. A MultiScripts empty slot
+    // is not in that category: it crosses as a null entry in the parallel
+    // script list and decodes back to the same pair.
     let child = Box::new(Formula::Symbol("private".into()));
     let hole = Formula::MultiScripts {
         base: Box::new(Formula::Symbol("base".into())),
@@ -14,9 +15,9 @@ fn unmapped_syntax_nodes_refuse_wire_output_without_losing_content() {
         }],
         prescripts: None,
     };
-    let error = hole.to_wire().unwrap_err();
-    assert_eq!(error.code, WireErrorCode::UnsupportedClass);
-    assert_eq!(error.path, "/fields/parameter_one~1postscripts/0");
+    let wire = hole.to_wire().expect("the empty slot crosses as a null");
+    assert!(wire.to_string().contains("null"), "{wire}");
+    assert_eq!(Formula::from_wire(wire.as_object().unwrap()).unwrap(), hole);
     let node = Formula::Space(None, None, None);
     let error = node.to_wire().unwrap_err();
     assert_eq!(error.code, WireErrorCode::UnsupportedClass);

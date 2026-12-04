@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+A multiscript empty slot now crosses the wire: a pair with a missing
+subscript or superscript encodes as a null entry in its parallel script list
+(a lone real node still unwraps to the bare node, and a lone null stays a
+list so the pair survives), and the decoder pairs the null back to the
+MathML `<none/>` marker. This closes the postscript-slot wire refusals in
+#106; the pairing grammar itself stays the lenient reading from #111.
+
 An `mtable` now carries its Core 3.5 styling vocabulary: `rowlines`
 (`none`/`solid`), `columnalign` and `rowalign` lists, `rowspacing` and
 `columnspacing` length lists, an authored `width`, and the labeled-row
