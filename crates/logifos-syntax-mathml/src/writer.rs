@@ -649,6 +649,15 @@ impl SyntaxBuilder {
         if style.column_align.is_some() {
             attribute("columnalign", "center".into());
         }
+        if let Some(align) = style.numerator_align {
+            attribute("numalign", align.as_str().into());
+        }
+        if let Some(align) = style.denominator_align {
+            attribute("denomalign", align.as_str().into());
+        }
+        if let Some(align) = style.indent_align {
+            attribute("indentalign", align.as_str().into());
+        }
     }
 
     fn script_pairs(

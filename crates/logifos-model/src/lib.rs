@@ -9,7 +9,8 @@ pub mod operator;
 
 mod presentation;
 pub use presentation::{
-    ColumnAlign, MathColor, MathDisplay, MathSpace, MathVariant, PresentationStyle, ScriptLevel,
+    ColumnAlign, IndentAlign, MathColor, MathDisplay, MathSpace, MathVariant, PresentationStyle,
+    ScriptLevel,
 };
 
 mod operator_wire;

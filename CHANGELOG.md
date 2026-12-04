@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+An `mfrac` `numalign` and `denomalign` now place the numerator and
+denominator on the fraction's grid (Core 3.3.2): left, center or right, with
+the absent attribute centering as before. A `math` `indentalign` is admitted
+and written back; the value belongs to the embedding page, so the formula's
+own box does not move. Both refuse typed at the wire, whose envelope has no
+slot for them. `dir` still refuses: the engine has no bidi model, and `ms`
+`lquote` waits for the string-literal layout.
+
 An `mstyle` `mathsize` now sets the size its content inherits (Core 3.1.4):
 absolute length-percentages resolve as CSS sizes, a percentage resolves
 against the inherited size, and `normal` carries nothing. An `mstyle`

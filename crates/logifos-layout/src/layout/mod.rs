@@ -211,6 +211,8 @@ fn build<'a>(
     let mut max_size_percent = None;
     let mut background: Option<MathColor> = None;
     let mut movable_limits: Option<bool> = None;
+    let mut numerator_align: Option<logifos_model::ColumnAlign> = None;
+    let mut denominator_align: Option<logifos_model::ColumnAlign> = None;
     let (formula, style) = if let Formula::Styled {
         style: hints,
         content,
@@ -223,10 +225,20 @@ fn build<'a>(
         style = style.presentation(*hints, fonts)?;
         background = hints.math_background;
         movable_limits = hints.movable_limits;
+        numerator_align = hints.numerator_align;
+        denominator_align = hints.denominator_align;
         if hints.right_space.is_some() || hints.left_space.is_some() {
             // Core 3.2.4: lspace/rspace in 1/18 em of the operator's own
             // size.
-            let mut node = build_construct(content, fonts, style, budget, depth, false)?;
+            let mut node = build_construct(
+                content,
+                fonts,
+                style,
+                budget,
+                depth,
+                false,
+                FractionAlign::default(),
+            )?;
             let size = node.operator_font_size_px.unwrap_or(style.font_size_px);
             if let Some(right) = hints.right_space {
                 node.right_space = Some(size * right.units() / 18.0);
@@ -239,7 +251,15 @@ fn build<'a>(
             return Ok(node);
         }
         if hints.stretchy == Some(false) {
-            let mut node = build_construct(content, fonts, style, budget, depth, false)?;
+            let mut node = build_construct(
+                content,
+                fonts,
+                style,
+                budget,
+                depth,
+                false,
+                FractionAlign::default(),
+            )?;
             node.stretchy_fixed = true;
             node.movable_limits = movable_limits;
             return Ok(node);
@@ -317,7 +337,18 @@ fn build<'a>(
             Ok(node)
         }
         _ => {
-            let mut node = build_construct(formula, fonts, style, budget, depth, accent)?;
+            let mut node = build_construct(
+                formula,
+                fonts,
+                style,
+                budget,
+                depth,
+                accent,
+                FractionAlign {
+                    numerator: numerator_align,
+                    denominator: denominator_align,
+                },
+            )?;
             node.max_size_percent = max_size_percent;
             Ok(node)
         }
@@ -397,6 +428,13 @@ fn scripted_pair<'a>(
     )
 }
 
+/// The mfrac child alignments carried from the styled wrapper.
+#[derive(Clone, Copy, Default)]
+struct FractionAlign {
+    numerator: Option<logifos_model::ColumnAlign>,
+    denominator: Option<logifos_model::ColumnAlign>,
+}
+
 fn build_construct<'a>(
     formula: &'a Formula,
     fonts: &mut FontProvider,
@@ -404,6 +442,7 @@ fn build_construct<'a>(
     budget: &mut Budget,
     depth: usize,
     accent: bool,
+    fraction_align: FractionAlign,
 ) -> Result<Node<'a>, LayoutError> {
     match formula {
         Formula::Styled { .. }
@@ -469,7 +508,14 @@ fn build_construct<'a>(
                 budget,
                 depth + 1,
             )?;
-            fraction::fraction(numerator, denominator, fonts, style)
+            fraction::fraction(
+                numerator,
+                denominator,
+                fraction_align.numerator,
+                fraction_align.denominator,
+                fonts,
+                style,
+            )
         }
         Formula::Bevelled(numerator, denominator) => {
             let child_style = style.raise(fonts, u8::from(!style.display), style.cramped)?;

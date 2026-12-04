@@ -22,6 +22,8 @@ struct Metrics {
 pub(super) fn fraction<'a>(
     numerator: Node<'a>,
     denominator: Node<'a>,
+    numerator_align: Option<logifos_model::ColumnAlign>,
+    denominator_align: Option<logifos_model::ColumnAlign>,
     fonts: &mut FontProvider,
     style: ResolvedStyle,
 ) -> Result<Node<'a>, LayoutError> {
@@ -49,10 +51,10 @@ pub(super) fn fraction<'a>(
 
     let numerator_gap_kern = shift_up - numerator_depth - metrics.rule / 2.0;
     let denominator_gap_kern = shift_down - denominator_height - metrics.rule / 2.0;
-    let numerator_top = centered(numerator_tree, width)?;
-    let denominator_top = centered(denominator_tree, width)?;
+    let numerator_top = aligned(numerator_tree, width, numerator_align)?;
+    let denominator_top = aligned(denominator_tree, width, denominator_align)?;
     let denominator_offset = Point::new(
-        (width - denominator_width) / 2.0,
+        aligned_offset(denominator_width, width, denominator_align),
         numerator_height
             + numerator_depth
             + numerator_gap_kern
@@ -72,7 +74,7 @@ pub(super) fn fraction<'a>(
     )?;
 
     let mut glyphs = numerator.glyphs;
-    let offset = Point::new((width - numerator_width) / 2.0, 0.0)?;
+    let offset = Point::new(aligned_offset(numerator_width, width, numerator_align), 0.0)?;
     for glyph in &mut glyphs {
         glyph.origin = glyph.origin.translated(offset)?;
     }
@@ -221,5 +223,31 @@ pub(super) fn centered(tree: BoxTree, width: f64) -> Result<BoxTree, crate::Geom
         StackItem::Kern(Kern::new(pad)?),
         StackItem::Box(tree),
         StackItem::Kern(Kern::new(pad)?),
+    ])
+}
+
+/// The leading pad an aligned fraction child takes inside the fraction's
+/// grid width.
+fn aligned_offset(child_width: f64, width: f64, align: Option<logifos_model::ColumnAlign>) -> f64 {
+    match align {
+        Some(logifos_model::ColumnAlign::Left) => 0.0,
+        Some(logifos_model::ColumnAlign::Right) => width - child_width,
+        None | Some(logifos_model::ColumnAlign::Center) => (width - child_width) / 2.0,
+    }
+}
+
+/// Places a fraction child on the grid width per its numalign/denomalign;
+/// the absent attribute centers, Core's default.
+fn aligned(
+    tree: BoxTree,
+    width: f64,
+    align: Option<logifos_model::ColumnAlign>,
+) -> Result<BoxTree, crate::GeometryError> {
+    let child_width = tree.metrics().width();
+    let pad = aligned_offset(child_width, width, align);
+    BoxTree::hbox(vec![
+        StackItem::Kern(Kern::new(pad)?),
+        StackItem::Box(tree),
+        StackItem::Kern(Kern::new(width - child_width - pad)?),
     ])
 }

@@ -59,6 +59,14 @@ pub struct PresentationStyle {
     /// each scriptlevel step multiplies the size by this factor instead of
     /// the face's MATH constants.
     pub script_size_multiplier: Option<f64>,
+    /// The mfrac numerator alignment (Core 3.3.2 numalign).
+    pub numerator_align: Option<ColumnAlign>,
+    /// The mfrac denominator alignment (Core 3.3.2 denomalign).
+    pub denominator_align: Option<ColumnAlign>,
+    /// The math element display indentation (Core 3.5 indentalign): the
+    /// value belongs to the embedding page, so the formula's own box does
+    /// not move.
+    pub indent_align: Option<IndentAlign>,
 }
 
 /// A supported MathML mathvariant spelling, retained for font selection.
@@ -255,7 +263,63 @@ impl MathSpace {
 /// Explicit centered cell alignment; other alignments remain unsupported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColumnAlign {
+    Left,
     Center,
+    Right,
+}
+
+impl ColumnAlign {
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "left" => Self::Left,
+            "center" => Self::Center,
+            "right" => Self::Right,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Center => "center",
+            Self::Right => "right",
+        }
+    }
+}
+
+/// The math element's display indentation (Core 3.5 indentalign). The
+/// value belongs to the embedding page, so layout carries it without
+/// moving the formula's own box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IndentAlign {
+    Auto,
+    Left,
+    Center,
+    Right,
+    Id,
+}
+
+impl IndentAlign {
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "auto" => Self::Auto,
+            "left" => Self::Left,
+            "center" => Self::Center,
+            "right" => Self::Right,
+            "id" => Self::Id,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Left => "left",
+            Self::Center => "center",
+            Self::Right => "right",
+            Self::Id => "id",
+        }
+    }
 }
 
 impl PresentationStyle {
@@ -282,7 +346,9 @@ impl PresentationStyle {
                 || matches!(
                     content,
                     Formula::Operator(_) | Formula::Over(..) | Formula::UnderOver(..)
-                ))
+                )
+                || ((self.numerator_align.is_some() || self.denominator_align.is_some())
+                    && matches!(content, Formula::Fraction(..) | Formula::Bevelled(..))))
             && (self.display.is_none() || (root && matches!(content, Formula::Sequence(_))))
             && ((self.displaystyle.is_none()
                 && self.script_level.is_none()
@@ -301,6 +367,11 @@ impl PresentationStyle {
             && (self.symmetric.is_none() || matches!(content, Formula::Operator(_)))
             && (self.math_size.is_none() || grouping)
             && (self.script_size_multiplier.is_none() || grouping)
+            && (self.numerator_align.is_none()
+                || matches!(content, Formula::Fraction(..) | Formula::Bevelled(..)))
+            && (self.denominator_align.is_none()
+                || matches!(content, Formula::Fraction(..) | Formula::Bevelled(..)))
+            && (self.indent_align.is_none() || (root && matches!(content, Formula::Sequence(_))))
             && (self.accent.is_none()
                 || matches!(content, Formula::Over(..) | Formula::UnderOver(..)))
             && (self.column_align.is_none() || (cell && matches!(content, Formula::Sequence(_))))

@@ -1,7 +1,8 @@
 //! Validate every attribute before traversing a presentation subtree.
 
 use logifos_model::{
-    ColumnAlign, MathColor, MathDisplay, MathSpace, MathVariant, PresentationStyle, ScriptLevel,
+    ColumnAlign, IndentAlign, MathColor, MathDisplay, MathSpace, MathVariant, PresentationStyle,
+    ScriptLevel,
 };
 
 use super::{parse_length, refusal, Element, TransformError, TransformErrorKind};
@@ -178,6 +179,23 @@ pub(super) fn attributes(
                 "columnalign" if element.name.local == "mtd" => {
                     style.column_align = (value == "center").then_some(ColumnAlign::Center);
                     style.column_align.is_some()
+                }
+                // The fraction child alignments (Core 3.3.2): the fraction
+                // layout places each child on the grid accordingly.
+                "numalign" if element.name.local == "mfrac" => {
+                    style.numerator_align = ColumnAlign::parse(value);
+                    style.numerator_align.is_some()
+                }
+                "denomalign" if element.name.local == "mfrac" => {
+                    style.denominator_align = ColumnAlign::parse(value);
+                    style.denominator_align.is_some()
+                }
+                // The display-math indentation (Core 3.5): the value belongs
+                // to the embedding page, so it is carried and written back;
+                // the formula's own box does not move.
+                "indentalign" if element.name.local == "math" => {
+                    style.indent_align = IndentAlign::parse(value);
+                    style.indent_align.is_some()
                 }
                 // The script-size floor rides mstyle into layout (Core
                 // 3.1.4); a length-percentage resolves against the size.
