@@ -265,7 +265,7 @@ fn build<'a>(
         vertical_offset,
     } = formula
     {
-        return padded_box(
+        let node = padded_box(
             content,
             PaddedExtents {
                 width,
@@ -278,7 +278,11 @@ fn build<'a>(
             style,
             budget,
             depth,
-        );
+        )?;
+        return match background {
+            Some(color) => backgrounded(node, color),
+            None => Ok(node),
+        };
     }
     let node = match formula {
         Formula::Sequence(children)

@@ -61,9 +61,14 @@ fn a_mathbackground_panel_paints_through_the_pipeline() {
     // Core 3.3.6.2: the panel rides the internal pipeline even though the
     // wire keeps a typed refusal for it (plurimath's envelope has no slot).
     let laid = render("<mstyle mathbackground='red'><mi>x</mi></mstyle>").unwrap();
-    let svg = svg(&laid);
-    assert!(svg.contains("fill=\"red\""), "{svg}");
-    assert!(svg.matches("<path").count() >= 1, "{svg}");
+    let mstyle_svg = svg(&laid);
+    assert!(mstyle_svg.contains("fill=\"red\""), "{mstyle_svg}");
+    assert!(mstyle_svg.matches("<path").count() >= 1, "{mstyle_svg}");
+    // An mpadded with authored metrics takes the padded-box path; the panel
+    // still wraps it.
+    let padded = render("<mpadded width='2em' mathbackground='red'><mi>x</mi></mpadded>").unwrap();
+    let padded_svg = svg(&padded);
+    assert!(padded_svg.contains("fill=\"red\""), "{padded_svg}");
 }
 
 #[test]
