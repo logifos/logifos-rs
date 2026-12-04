@@ -105,6 +105,15 @@ impl Budget {
     }
 }
 
+/// The authored mpadded extents, borrowed from the formula.
+struct PaddedExtents<'a> {
+    width: &'a Option<Length>,
+    height: &'a Option<Length>,
+    depth: &'a Option<Length>,
+    left_space: &'a Option<Length>,
+    vertical_offset: &'a Option<Length>,
+}
+
 /// mpadded (Core 3.3.6.2): the content lays out exactly as it would alone,
 /// and the box reports the authored metrics. An absent extent resolves to
 /// the content's own; a percentage resolves against that extent, unlike an
@@ -114,11 +123,7 @@ impl Budget {
 /// the emitter's viewport unions the ink bounds.
 fn padded_box<'a>(
     content: &'a [Formula],
-    width: &Option<Length>,
-    height: &Option<Length>,
-    depth: &Option<Length>,
-    left_space: &Option<Length>,
-    vertical_offset: &Option<Length>,
+    extents: PaddedExtents<'a>,
     fonts: &mut FontProvider,
     style: ResolvedStyle,
     budget: &mut Budget,
@@ -140,8 +145,8 @@ fn padded_box<'a>(
         Some(length) if length.unit == LengthUnit::Percent => length.value / 100.0 * content_extent,
         Some(length) => length.px(size, ex),
     };
-    let leading = resolve(left_space, 0.0).max(0.0);
-    let offset = resolve(vertical_offset, 0.0);
+    let leading = resolve(extents.left_space, 0.0).max(0.0);
+    let offset = resolve(extents.vertical_offset, 0.0);
     let mut items = Vec::new();
     if leading != 0.0 {
         items.push(StackItem::Kern(Kern::new(leading)?));
@@ -149,16 +154,16 @@ fn padded_box<'a>(
     items.push(StackItem::Box(node.tree));
     let content_box = BoxTree::hbox(items)?;
     let content_height = content_box.metrics().height();
-    let box_height = resolve(height, content_height);
+    let box_height = resolve(extents.height, content_height);
     // The content keeps its baseline: an authored height moves it down by the
     // difference, and a vertical offset moves it up again.
     let shift_y = box_height - content_height - offset;
     node.tree = BoxTree::composed(
         crate::BoxKind::HBox,
         crate::Metrics::new(
-            resolve(width, metrics.width() + leading),
+            resolve(extents.width, metrics.width() + leading),
             box_height,
-            resolve(depth, content_box.metrics().depth()),
+            resolve(extents.depth, content_box.metrics().depth()),
         )?,
         vec![crate::PositionedBox::place(
             Point::new(0.0, shift_y)?,
@@ -262,11 +267,13 @@ fn build<'a>(
     {
         return padded_box(
             content,
-            width,
-            height,
-            box_depth,
-            left_space,
-            vertical_offset,
+            PaddedExtents {
+                width,
+                height,
+                depth: box_depth,
+                left_space,
+                vertical_offset,
+            },
             fonts,
             style,
             budget,

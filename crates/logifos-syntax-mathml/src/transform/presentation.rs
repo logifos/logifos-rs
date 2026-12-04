@@ -185,7 +185,7 @@ pub(super) fn attributes(
                 // mspace's extents are content, consumed by the mspace arm
                 // (Core 3.2.5); presentation just admits them here.
                 "width" | "height" | "depth" if element.name.local == "mspace" => true,
-                // The same extents on mpadded are box metrics the mpadded arm
+                // mpadded's five extents are box metrics the mpadded arm
                 // parses; the walk only admits them (Core 3.3.6.2).
                 "width" | "height" | "depth" if element.name.local == "mpadded" => true,
                 "lspace" | "voffset" if element.name.local == "mpadded" => true,
