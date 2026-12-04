@@ -300,15 +300,13 @@ fn presentation_containers_complete_the_grading_pipeline() {
         ("hidden-missing-glyph", b"<math><mphantom><mi>q</mi></mphantom></math>"),
     ]);
     let report = grade(&corpus.path(), Some(&mut fonts)).unwrap();
-    assert_eq!(report["counts"], json!({"pass":5,"refusal":4,"failure":0}));
-    assert_eq!(report["stage_counts"]["emit:pass:complete"], 5);
+    // The mpadded width is an authored metric now (Core 3.3.6.2), so the
+    // case that used to refuse at the attribute completes the pipeline.
+    assert_eq!(report["counts"], json!({"pass":6,"refusal":3,"failure":0}));
+    assert_eq!(report["stage_counts"]["emit:pass:complete"], 6);
     assert_eq!(
         report["categories"]["refusal:transform:invalid_structure"],
         2
-    );
-    assert_eq!(
-        report["categories"]["refusal:transform:unsupported_attribute"],
-        1
     );
     assert_eq!(report["categories"]["refusal:layout:MISSING_GLYPH"], 1);
 }

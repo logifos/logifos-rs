@@ -179,6 +179,10 @@ pub(super) fn attributes(
                 // mspace's extents are content, consumed by the mspace arm
                 // (Core 3.2.5); presentation just admits them here.
                 "width" | "height" | "depth" if element.name.local == "mspace" => true,
+                // mpadded's five extents are content, consumed by the
+                // mpadded arm (Core 3.3.6.2); presentation just admits them.
+                "width" | "height" | "depth" if element.name.local == "mpadded" => true,
+                "lspace" | "voffset" if element.name.local == "mpadded" => true,
                 // A layout-owned hint: the model keeps the fraction's
                 // structure, the thickness stays with the layout batch.
                 "linethickness" if element.name.local == "mfrac" => true,
@@ -246,7 +250,7 @@ pub(super) fn attributes(
     Ok(style)
 }
 
-fn attribute_error(element: &Element, location: &str, index: usize) -> TransformError {
+pub(super) fn attribute_error(element: &Element, location: &str, index: usize) -> TransformError {
     let mut error = refusal(
         TransformErrorKind::UnsupportedAttribute,
         element,

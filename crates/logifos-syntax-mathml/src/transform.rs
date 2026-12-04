@@ -247,6 +247,46 @@ impl Transformer {
         }
     }
 
+    /// mpadded (Core 3.3.6.2): the content lays out unchanged and the box
+    /// reports the authored metrics. An absent attribute resolves to the
+    /// content's own extent, so an mpadded without metrics stays the plain
+    /// padded group. A pseudo-unit (`width="2"`) is not a length and stays a
+    /// refusal, as every other unparsed attribute does.
+    fn mpadded(
+        &mut self,
+        element: &Element,
+        content: Vec<Formula>,
+        location: &str,
+    ) -> Result<Formula, TransformError> {
+        let mut extents = [None; 5];
+        for (index, attribute) in element.attributes.iter().enumerate() {
+            let slot = match attribute.name.local.as_str() {
+                "width" => 0,
+                "height" => 1,
+                "depth" => 2,
+                "lspace" => 3,
+                "voffset" => 4,
+                _ => continue,
+            };
+            let length = parse_length(&attribute.value)
+                .ok_or_else(|| presentation::attribute_error(element, location, index))?;
+            extents[slot] = Some(length);
+        }
+        let [width, height, depth, left_space, vertical_offset] = extents;
+        Ok(if extents.iter().all(Option::is_none) {
+            Formula::Padded(content)
+        } else {
+            Formula::PaddedBox {
+                content,
+                width,
+                height,
+                depth,
+                left_space,
+                vertical_offset,
+            }
+        })
+    }
+
     /// MathML-3 `<menclose>`: the notation attribute carries verbatim
     /// (space-separated spellings; the MathML-3 default is a box) and the
     /// single visible child wraps. Layout interprets the notation.
@@ -281,10 +321,12 @@ impl Transformer {
             "menclose" => self.menclose(element, location, depth),
             "mstyle" | "merror" | "mpadded" | "mphantom" => {
                 let children = self.row_like(element, location, depth)?;
+                if element.name.local == "mpadded" {
+                    return self.mpadded(element, children, location);
+                }
                 Ok(match element.name.local.as_str() {
                     "mstyle" => Formula::Style(children),
                     "merror" => Formula::ErrorGroup(children),
-                    "mpadded" => Formula::Padded(children),
                     _ => Formula::Phantom(children),
                 })
             }

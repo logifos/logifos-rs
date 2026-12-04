@@ -252,6 +252,7 @@ impl PresentationStyle {
                 | Formula::Style(_)
                 | Formula::ErrorGroup(_)
                 | Formula::Padded(_)
+                | Formula::PaddedBox { .. }
                 | Formula::Phantom(_)
         );
         let variant_symbol = (self.math_variant.is_some() || self.math_color.is_some())

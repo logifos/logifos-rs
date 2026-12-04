@@ -21,8 +21,8 @@ pub use logifos_model::MathColor;
 pub use style::{LayoutOptions, ResolvedStyle};
 
 use crate::font::{FontProvider, ResolvedGlyph};
-use crate::{BoxTree, Point};
-use logifos_model::{Formula, LengthUnit, MAX_DEPTH, MAX_NODES};
+use crate::{BoxTree, Kern, Point, StackItem};
+use logifos_model::{Formula, Length, LengthUnit, MAX_DEPTH, MAX_NODES};
 
 /// One selected glyph, in input order, with its pen on the result's baseline.
 #[derive(Debug, Clone, PartialEq)]
@@ -105,6 +105,77 @@ impl Budget {
     }
 }
 
+/// The authored mpadded extents, borrowed from the formula.
+struct PaddedExtents<'a> {
+    width: &'a Option<Length>,
+    height: &'a Option<Length>,
+    depth: &'a Option<Length>,
+    left_space: &'a Option<Length>,
+    vertical_offset: &'a Option<Length>,
+}
+
+/// mpadded (Core 3.3.6.2): the content lays out exactly as it would alone,
+/// and the box reports the authored metrics. An absent extent resolves to
+/// the content's own; a percentage resolves against that extent, unlike an
+/// mspace percentage, which resolves to zero. The content keeps its
+/// baseline, so a vertical offset shifts it inside the box and the left
+/// space inserts before it. Content that overflows the box stays visible:
+/// the emitter's viewport unions the ink bounds.
+fn padded_box<'a>(
+    content: &'a [Formula],
+    extents: PaddedExtents<'a>,
+    fonts: &mut FontProvider,
+    style: ResolvedStyle,
+    budget: &mut Budget,
+    depth_index: usize,
+) -> Result<Node<'a>, LayoutError> {
+    let children = content
+        .iter()
+        .map(|child| build(child, fonts, style, budget, depth_index + 1))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut node = rows::row(children, fonts, style)?;
+    let size = style.font_size_px;
+    let font = fonts.primary();
+    let ex = font.x_height.map_or(size * 0.5, |units| {
+        f64::from(units) * size / f64::from(font.metrics.units_per_em)
+    });
+    let metrics = node.tree.metrics();
+    let resolve = |length: &Option<Length>, content_extent: f64| match length {
+        None => content_extent,
+        Some(length) if length.unit == LengthUnit::Percent => length.value / 100.0 * content_extent,
+        Some(length) => length.px(size, ex),
+    };
+    let leading = resolve(extents.left_space, 0.0).max(0.0);
+    let offset = resolve(extents.vertical_offset, 0.0);
+    let mut items = Vec::new();
+    if leading != 0.0 {
+        items.push(StackItem::Kern(Kern::new(leading)?));
+    }
+    items.push(StackItem::Box(node.tree));
+    let content_box = BoxTree::hbox(items)?;
+    let content_height = content_box.metrics().height();
+    let box_height = resolve(extents.height, content_height);
+    // The content keeps its baseline: an authored height moves it down by the
+    // difference, and a vertical offset moves it up again.
+    let shift_y = box_height - content_height - offset;
+    node.tree = BoxTree::composed(
+        crate::BoxKind::HBox,
+        crate::Metrics::new(
+            resolve(extents.width, metrics.width() + leading),
+            box_height,
+            resolve(extents.depth, content_box.metrics().depth()),
+        )?,
+        vec![crate::PositionedBox::place(
+            Point::new(0.0, shift_y)?,
+            content_box,
+        )],
+    )?;
+    for glyph in &mut node.glyphs {
+        glyph.origin = glyph.origin.translated(Point::new(leading, shift_y)?)?;
+    }
+    Ok(node)
+}
+
 fn build<'a>(
     formula: &'a Formula,
     fonts: &mut FontProvider,
@@ -165,6 +236,30 @@ fn build<'a>(
     }
     if let Formula::LongDivision(division) = formula {
         return longdiv::long_division(division, fonts, style, budget, depth);
+    }
+    if let Formula::PaddedBox {
+        content,
+        width,
+        height,
+        depth: box_depth,
+        left_space,
+        vertical_offset,
+    } = formula
+    {
+        return padded_box(
+            content,
+            PaddedExtents {
+                width,
+                height,
+                depth: box_depth,
+                left_space,
+                vertical_offset,
+            },
+            fonts,
+            style,
+            budget,
+            depth,
+        );
     }
     match formula {
         Formula::Sequence(children)
@@ -270,6 +365,7 @@ fn build_construct<'a>(
         | Formula::Style(_)
         | Formula::ErrorGroup(_)
         | Formula::Padded(_)
+        | Formula::PaddedBox { .. }
         | Formula::Phantom(_)
         | Formula::Menclose { .. }
         | Formula::Stack(..) => unreachable!("handled by build"),

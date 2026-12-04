@@ -47,6 +47,18 @@ impl Length {
             LengthUnit::Percent => 0.0,
         }
     }
+
+    /// The CSS spelling the wire and the writer carry.
+    pub fn to_css(self) -> String {
+        let unit = match self.unit {
+            LengthUnit::Em => "em",
+            LengthUnit::Ex => "ex",
+            LengthUnit::Px => "px",
+            LengthUnit::Pt => "pt",
+            LengthUnit::Percent => "%",
+        };
+        format!("{}{unit}", self.value)
+    }
 }
 
 /// The typed formula node shared by syntax, layout and wire conversion.
@@ -67,6 +79,23 @@ pub enum Formula {
     ErrorGroup(Vec<Formula>),
     /// An attribute-free MathML padded group with unchanged dimensions.
     Padded(Vec<Formula>),
+    /// An mpadded group whose content keeps its own layout while the box
+    /// reports adjusted metrics (Core 3.3.6.2). Each extent is `None` when
+    /// the attribute is absent, which resolves to the content's own extent.
+    PaddedBox {
+        /// The content, laid out as a row.
+        content: Vec<Formula>,
+        /// The box width; a percentage resolves against the content width.
+        width: Option<Length>,
+        /// The box height above the content baseline.
+        height: Option<Length>,
+        /// The box depth below the content baseline.
+        depth: Option<Length>,
+        /// The space inserted before the content.
+        left_space: Option<Length>,
+        /// The content's shift relative to the box baseline, positive up.
+        vertical_offset: Option<Length>,
+    },
     /// A row whose contents contribute dimensions but no painted output.
     Phantom(Vec<Formula>),
     /// A fraction: numerator over denominator.

@@ -123,12 +123,24 @@ fn presentation_names_accept_mathml_namespaces_and_refuse_foreign_ones() {
 #[test]
 fn unsupported_attributes_on_presentation_containers_still_refuse() {
     for name in CONTAINERS.into_iter().chain(["semantics"]) {
-        for attribute in [
-            "mathcolor='chartreuse'",
-            "width='2em'",
-            "data-note='keep'",
-            "f:flag='yes' xmlns:f='urn:foreign'",
-        ] {
+        // width is an mpadded metric (Core 3.3.6.2), not a refusal there.
+        let attributes = if name == "mpadded" {
+            [
+                "mathcolor='chartreuse'",
+                "data-note='keep'",
+                "f:flag='yes' xmlns:f='urn:foreign'",
+            ]
+            .as_slice()
+        } else {
+            [
+                "mathcolor='chartreuse'",
+                "width='2em'",
+                "data-note='keep'",
+                "f:flag='yes' xmlns:f='urn:foreign'",
+            ]
+            .as_slice()
+        };
+        for attribute in attributes {
             let error = transform(
                 &parse(format!(
                     "<math><{name} {attribute}><mi>x</mi></{name}></math>"
