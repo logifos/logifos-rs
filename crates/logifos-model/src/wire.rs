@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 use crate::{
     Formula, LineBreakStyle, MathColor, MathDisplay, MathVariant, PresentationStyle, StackAlign,
-    StackRow, TableLines,
+    StackRow, TableLines, TableStyle,
 };
 
 /// Immutable upstream definition identity; this is Rust source, not a JSON schema.
@@ -961,8 +961,7 @@ fn decode_node(
                     ));
                 }
             }
-            let mut columnlines = TableLines::None;
-            let mut frame = TableLines::None;
+            let mut style = TableStyle::default();
             if let Some(options) = fields.get("options") {
                 let map = match options.as_object() {
                     Some(map) => map,
@@ -976,10 +975,10 @@ fn decode_node(
                 for (key, value) in map {
                     let key_path = pointer(&pointer(&fields_path, "options"), key);
                     match (key.as_str(), value.as_str()) {
-                        ("columnlines", Some("none")) => columnlines = TableLines::None,
-                        ("columnlines", Some("solid")) => columnlines = TableLines::Solid,
-                        ("frame", Some("none")) => frame = TableLines::None,
-                        ("frame", Some("solid")) => frame = TableLines::Solid,
+                        ("columnlines", Some("none")) => style.column_lines = TableLines::None,
+                        ("columnlines", Some("solid")) => style.column_lines = TableLines::Solid,
+                        ("frame", Some("none")) => style.frame = TableLines::None,
+                        ("frame", Some("solid")) => style.frame = TableLines::Solid,
                         _ => {
                             return Err(refusal(WireErrorCode::UnsupportedField, &key_path));
                         }
@@ -996,7 +995,7 @@ fn decode_node(
                 let row = decode_tr(row, &row_path, depth + 1, budget)?;
                 table.push(row);
             }
-            Ok(Formula::Table(table, columnlines, frame))
+            Ok(Formula::Table(table, style))
         }
         "Math::Function::Stackrel" => {
             closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
@@ -1500,7 +1499,12 @@ fn encode_node(
             )?;
             ("Math::Function::Sqrt", json!({"parameter_one": first}))
         }
-        Formula::Table(rows, columnlines, frame) => {
+        Formula::Table(rows, style) => {
+            // The envelope carries only the two rule spellings; any other
+            // styled field refuses rather than dropping.
+            if style.exceeds_wire() {
+                return Err(refusal(WireErrorCode::UnsupportedField, &fields_path));
+            }
             let value_path = pointer(&fields_path, "value");
             let mut encoded = Vec::with_capacity(rows.len());
             for (index, row) in rows.iter().enumerate() {
@@ -1536,10 +1540,10 @@ fn encode_node(
             // carries rules; the defaults decode from its absence.
             let mut fields = json!({"value": encoded});
             let mut options = json!({});
-            if *columnlines == TableLines::Solid {
+            if style.column_lines == TableLines::Solid {
                 options["columnlines"] = json!("solid");
             }
-            if *frame == TableLines::Solid {
+            if style.frame == TableLines::Solid {
                 options["frame"] = json!("solid");
             }
             if !options.as_object().unwrap().is_empty() {

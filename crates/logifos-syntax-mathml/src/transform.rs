@@ -6,8 +6,9 @@ mod scripts;
 use std::fmt;
 
 use logifos_model::{
-    CarryCell, CarryLocation, Crossout, Formula, Length, LengthUnit, LineBreakStyle, LongDivStyle,
-    LongDivision, StackAlign, StackRow, TableLines, MAX_DEPTH, MAX_NODES,
+    CarryCell, CarryLocation, ColumnAlign, Crossout, Formula, LabelSide, Length, LengthUnit,
+    LineBreakStyle, LongDivStyle, LongDivision, RowAlign, StackAlign, StackRow, TableLines,
+    TableStyle, MAX_DEPTH, MAX_NODES,
 };
 
 use crate::{Element, MathmlDocument, Node, QualifiedName, MATHML_NAMESPACE};
@@ -440,16 +441,58 @@ impl Transformer {
                         }
                     }
                 }
-                let lines = |name: &str| {
-                    // "none" is the default and "solid" the only other
-                    // spelling the tree models; the attribute walk has
-                    // already refused everything else.
-                    match attribute_value(element, name).as_deref() {
-                        Some("solid") => TableLines::Solid,
-                        _ => TableLines::None,
+                let mut style = TableStyle::default();
+                for attribute in &element.attributes {
+                    match attribute.name.local.as_str() {
+                        "columnlines" | "rowlines" | "frame" => {
+                            // "none" is the default and "solid" the only
+                            // other spelling the tree models; the attribute
+                            // walk has already refused everything else.
+                            let lines = if attribute.value == "solid" {
+                                TableLines::Solid
+                            } else {
+                                TableLines::None
+                            };
+                            match attribute.name.local.as_str() {
+                                "columnlines" => style.column_lines = lines,
+                                "rowlines" => style.row_lines = lines,
+                                _ => style.frame = lines,
+                            }
+                        }
+                        "columnalign" => {
+                            style.column_align = attribute
+                                .value
+                                .split_whitespace()
+                                .filter_map(ColumnAlign::parse)
+                                .collect();
+                        }
+                        "rowalign" => {
+                            style.row_align = attribute
+                                .value
+                                .split_whitespace()
+                                .filter_map(RowAlign::parse)
+                                .collect();
+                        }
+                        "rowspacing" => {
+                            style.row_spacing = attribute
+                                .value
+                                .split_whitespace()
+                                .filter_map(parse_length)
+                                .collect();
+                        }
+                        "columnspacing" => {
+                            style.column_spacing = attribute
+                                .value
+                                .split_whitespace()
+                                .filter_map(parse_length)
+                                .collect();
+                        }
+                        "width" => style.width = parse_length(&attribute.value),
+                        "side" => style.side = LabelSide::parse(&attribute.value),
+                        _ => {}
                     }
-                };
-                Ok(Formula::Table(rows, lines("columnlines"), lines("frame")))
+                }
+                Ok(Formula::Table(rows, style))
             }
             "mstack" => {
                 let align = match attribute_value(element, "stackalign").as_deref() {

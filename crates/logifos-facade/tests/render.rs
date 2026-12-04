@@ -177,6 +177,24 @@ fn authored_alignment_hints_refuse_typed_at_the_wire() {
     }
 }
 
+/// Core 3.5: table styling beyond the two rule spellings has no slot in
+/// plurimath's envelope; the wire refuses it typed.
+#[test]
+fn authored_table_styling_refuses_typed_at_the_wire() {
+    for source in [
+        "<math><mtable columnalign='left'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
+        "<math><mtable rowlines='solid'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
+    ] {
+        let request = json!({
+            "abi_version": 1, "schema_version": 1,
+            "op": "parse", "format": "mathml",
+            "source": source,
+        });
+        let reply = request_json(request.to_string().as_bytes());
+        assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{source}: {reply}");
+    }
+}
+
 /// Core 3.3.6.2: mpadded lays its content out unchanged and reports the
 /// authored metrics. The width grows the box, the left space shifts the
 /// content inside it, and a percentage resolves against the content's own
