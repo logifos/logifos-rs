@@ -3,6 +3,9 @@
 #[cfg(panic = "abort")]
 compile_error!("the native transport requires panic=unwind for containment");
 
+#[cfg(feature = "ruby")]
+pub mod ruby;
+
 use std::alloc::{alloc, dealloc, Layout};
 use std::ffi::{c_char, CStr};
 use std::panic::{catch_unwind, AssertUnwindSafe};
