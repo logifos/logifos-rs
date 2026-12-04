@@ -38,10 +38,15 @@ fn provider() -> (Vec<u8>, FontProvider) {
     (bytes, fonts)
 }
 
+fn close(actual: f64, expected: f64) -> bool {
+    (actual - expected).abs() < 1e-9
+}
+
 /// Core 3.3.6.2: the content lays out unchanged and the box reports the
 /// authored metrics; the left space inserts before the content and the
 /// vertical offset moves it relative to the box baseline. The fixture glyph
-/// is 9px wide with a 12.6px ascent and a 3.6px descent at 18px.
+/// advances 10.8px, ascends 12.6px, descends 3.6px and carries a 0.45px
+/// italic correction at 18px.
 #[test]
 fn mpadded_metrics_adjust_the_box_and_keep_the_content() {
     let (_bytes, mut fonts) = provider();
@@ -55,14 +60,16 @@ fn mpadded_metrics_adjust_the_box_and_keep_the_content() {
     }]);
     let laid = layout(&formula, &mut fonts, options()).unwrap();
     let metrics = laid.tree.metrics();
-    assert_eq!(
-        (metrics.width(), metrics.height(), metrics.depth()),
-        (36.0, 18.0, 18.0)
-    );
+    // The 36px authored width plus the trailing italic correction the root
+    // row appends after the box.
+    assert!(close(metrics.width(), 36.45), "width {}", metrics.width());
+    assert!(close(metrics.height(), 18.0));
+    assert!(close(metrics.depth(), 18.0));
     assert_eq!(laid.tree.kind(), BoxKind::HBox);
     let glyph = &laid.glyphs[0];
     // 18px of left space, and the baseline 18px below the box baseline.
-    assert_eq!((glyph.origin.x(), glyph.origin.y()), (18.0, 36.0));
+    assert!(close(glyph.origin.x(), 18.0));
+    assert!(close(glyph.origin.y(), 36.0));
 }
 
 /// An authored extent shorter than the content keeps the baseline on the box
@@ -81,9 +88,10 @@ fn an_authored_height_shorter_than_the_content_keeps_the_baseline() {
     }]);
     let laid = layout(&formula, &mut fonts, options()).unwrap();
     let metrics = laid.tree.metrics();
-    assert_eq!((metrics.height(), metrics.depth()), (9.0, 3.6));
+    assert!(close(metrics.height(), 9.0));
+    assert!(close(metrics.depth(), 3.6));
     // The glyph baseline sits on the 9px box baseline.
-    assert_eq!(laid.glyphs[0].origin.y(), 9.0);
+    assert!(close(laid.glyphs[0].origin.y(), 9.0));
 }
 
 /// A percentage resolves against the content's own extent, unlike an mspace
@@ -101,6 +109,8 @@ fn percentages_resolve_against_the_content_extent() {
     }]);
     let laid = layout(&formula, &mut fonts, options()).unwrap();
     let metrics = laid.tree.metrics();
-    assert_eq!(metrics.width(), 18.0);
-    assert_eq!((metrics.height(), metrics.depth()), (12.6, 3.6));
+    // 200% of the 10.8px glyph advance, plus the trailing italic correction.
+    assert!(close(metrics.width(), 22.05), "width {}", metrics.width());
+    assert!(close(metrics.height(), 12.6));
+    assert!(close(metrics.depth(), 3.6));
 }
