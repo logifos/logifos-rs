@@ -1,3 +1,4 @@
+#[allow(dead_code)]
 mod support;
 
 use logifos_layout::font::{FontProvider, FontResource};
