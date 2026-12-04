@@ -1,5 +1,5 @@
 use logifos_model::{
-    Formula, MathColor, MathVariant, PresentationStyle, TableLines, MAX_DEPTH, MAX_NODES,
+    Formula, MathColor, MathVariant, PresentationStyle, TableStyle, MAX_DEPTH, MAX_NODES,
 };
 use logifos_syntax_mathml::{
     parse, transform, write, MathmlDocument, Node, TransformErrorKind, WriteErrorKind,
@@ -88,8 +88,7 @@ fn nested_containers_roundtrip_in_tables_and_scripts() {
                 Box::new(Formula::Phantom(vec![])),
                 Box::new(Formula::Padded(vec![identifier("y")])),
             )])]],
-            TableLines::None,
-            TableLines::None,
+            TableStyle::default(),
         ),
         body,
     );

@@ -645,7 +645,7 @@ fn build_construct<'a>(
             let index = build(index, fonts, raised, budget, depth + 1)?;
             radical::root(radicand, index, fonts, style)
         }
-        Formula::Table(rows, columnlines, frame) => {
+        Formula::Table(rows, table_style) => {
             // mtable sets math-style compact (Core 3.5 stylesheet rules).
             let style = ResolvedStyle {
                 display: false,
@@ -672,7 +672,7 @@ fn build_construct<'a>(
                 }
                 built.push(cells);
             }
-            table::table(built, *columnlines, *frame, fonts, style)
+            table::table(built, table_style, fonts, style)
         }
     }
 }

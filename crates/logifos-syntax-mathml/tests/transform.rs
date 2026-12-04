@@ -1,5 +1,6 @@
 use logifos_model::{
-    Formula, LineBreakStyle, MathVariant, PresentationStyle, TableLines, MAX_DEPTH, MAX_NODES,
+    Formula, LineBreakStyle, MathVariant, PresentationStyle, TableLines, TableStyle, MAX_DEPTH,
+    MAX_NODES,
 };
 use logifos_syntax_mathml::{
     parse, transform, write, MathmlDocument, Node, TransformError, TransformErrorKind,
@@ -327,15 +328,11 @@ fn tables_map_rows_of_anonymous_row_cells() {
                 Formula::Sequence(vec![symbol("2")]),
             ],
             vec![Formula::Sequence(vec![identifier("a"), operator("+")])],
-        ], TableLines::None, TableLines::None)])
+        ], TableStyle::default())])
     );
     assert_eq!(
         converted("<math><mtable/></math>"),
-        Formula::Sequence(vec![Formula::Table(
-            vec![],
-            TableLines::None,
-            TableLines::None
-        )])
+        Formula::Sequence(vec![Formula::Table(vec![], TableStyle::default())])
     );
     // The outer frame: solid rides the tree's third field, none is the
     // default; any other spelling refuses at the attribute walk.
@@ -343,8 +340,10 @@ fn tables_map_rows_of_anonymous_row_cells() {
         converted("<math><mtable frame='solid'><mtr><mtd><mn>1</mn></mtd></mtr></mtable></math>"),
         Formula::Sequence(vec![Formula::Table(
             vec![vec![Formula::Sequence(vec![symbol("1")])]],
-            TableLines::None,
-            TableLines::Solid,
+            TableStyle {
+                frame: TableLines::Solid,
+                ..TableStyle::default()
+            }
         )])
     );
     let dashed =
@@ -360,7 +359,7 @@ fn tables_map_rows_of_anonymous_row_cells() {
         Formula::Sequence(vec![Formula::Table(vec![vec![
             Formula::Sequence(vec![symbol("0")]),
             Formula::Sequence(vec![identifier("x")]),
-        ]], TableLines::None, TableLines::None)])
+        ]], TableStyle::default())])
     );
 }
 

@@ -260,7 +260,8 @@ impl MathSpace {
     }
 }
 
-/// Explicit centered cell alignment; other alignments remain unsupported.
+/// A horizontal alignment: the mfrac child alignments (numalign/denomalign)
+/// and the table cell alignment (columnalign).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColumnAlign {
     Left,

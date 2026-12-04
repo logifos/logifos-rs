@@ -1,6 +1,6 @@
 use logifos_model::{
-    ColumnAlign, Formula, IndentAlign, Length, LengthUnit, MathDisplay, PresentationStyle,
-    ScriptLevel,
+    ColumnAlign, Formula, IndentAlign, LabelSide, Length, LengthUnit, MathDisplay,
+    PresentationStyle, RowAlign, ScriptLevel, TableLines,
 };
 use logifos_syntax_mathml::{parse, transform, write, TransformErrorKind, WriteErrorKind};
 
@@ -398,6 +398,65 @@ fn invalid_alignment_values_and_owners_refuse() {
             error.kind,
             TransformErrorKind::UnsupportedAttribute,
             "{source}"
+        );
+    }
+}
+
+#[test]
+fn table_styling_roundtrips_and_refuses_the_wire() {
+    let source = "<math><mtable rowlines='solid' columnalign='left right' rowalign='top bottom' rowspacing='1em 2em' columnspacing='3pt' width='4em' side='left'><mtr><mtd><mi>x</mi></mtd><mtd><mi>y</mi></mtd></mtr><mtr><mtd><mi>x</mi></mtd><mtd><mi>y</mi></mtd></mtr></mtable></math>";
+    let formula = transform(&parse(source).unwrap()).unwrap();
+    let Formula::Sequence(children) = &formula else {
+        panic!("missing root row: {formula:?}")
+    };
+    let [Formula::Table(_, style)] = children.as_slice() else {
+        panic!("missing table: {formula:?}")
+    };
+    assert_eq!(style.row_lines, TableLines::Solid);
+    assert_eq!(
+        style.column_align,
+        vec![ColumnAlign::Left, ColumnAlign::Right]
+    );
+    assert_eq!(style.row_align, vec![RowAlign::Top, RowAlign::Bottom]);
+    assert_eq!(style.row_spacing.len(), 2);
+    assert_eq!(style.column_spacing.len(), 1);
+    assert!(style.width.is_some());
+    assert_eq!(style.side, Some(LabelSide::Left));
+    let output = write(&formula).unwrap();
+    for attribute in [
+        "rowlines=\"solid\"",
+        "columnalign=\"left right\"",
+        "rowalign=\"top bottom\"",
+        "rowspacing=\"1em 2em\"",
+        "columnspacing=\"3pt\"",
+        "width=\"4em\"",
+        "side=\"left\"",
+    ] {
+        assert!(output.contains(attribute), "{attribute}: {output}");
+    }
+    assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
+    // The envelope carries only the two rule spellings; the rest refuses.
+    assert!(formula.to_wire().is_err());
+}
+
+#[test]
+fn invalid_table_styling_values_refuse() {
+    for attribute in [
+        "rowlines='dashed'",
+        "columnalign='left middle'",
+        "rowalign='under'",
+        "rowspacing='wide'",
+        "columnspacing='2px 3'",
+        "width='50%'",
+        "side='center'",
+    ] {
+        let source =
+            format!("<math><mtable {attribute}><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>");
+        let error = transform(&parse(&source).unwrap()).unwrap_err();
+        assert_eq!(
+            error.kind,
+            TransformErrorKind::UnsupportedAttribute,
+            "{attribute}"
         );
     }
 }

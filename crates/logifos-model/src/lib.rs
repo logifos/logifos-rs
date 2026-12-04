@@ -139,9 +139,9 @@ pub enum Formula {
     /// A radicand with an explicit index child.
     Root(Box<Formula>, Box<Formula>),
     /// Rows of cells (each an anonymous row) in a table or matrix, with the
-    /// table's vertical rules between columns (`columnlines`) and the rules
-    /// around the table's outer edge (`frame`).
-    Table(Vec<Vec<Formula>>, TableLines, TableLines),
+    /// table's styling vocabulary (the rule spellings, alignments, spacings,
+    /// authored width and labeled-row side).
+    Table(Vec<Vec<Formula>>, TableStyle),
     /// A bevelled fraction (MathML 3 `mfrac@bevelled`): the children sit on
     /// a diagonal with a slanted divider instead of the axis-aligned rule.
     Bevelled(Box<Formula>, Box<Formula>),
@@ -174,12 +174,108 @@ pub enum StackAlign {
 }
 
 /// The table's vertical rules between its columns (`columnlines`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TableLines {
     /// The MathML default: no rules.
+    #[default]
     None,
     /// A solid rule at every column boundary.
     Solid,
+}
+
+/// A cell's vertical alignment inside its table row (Core 3.5 `rowalign`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowAlign {
+    Top,
+    Center,
+    Bottom,
+    /// The MathML default: rows align on their baselines.
+    Baseline,
+}
+
+impl RowAlign {
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "top" => Self::Top,
+            "center" => Self::Center,
+            "bottom" => Self::Bottom,
+            "baseline" => Self::Baseline,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Center => "center",
+            Self::Bottom => "bottom",
+            Self::Baseline => "baseline",
+        }
+    }
+}
+
+/// The side of the `mlabeledtr` labels (`mtable@side`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelSide {
+    Left,
+    Right,
+}
+
+impl LabelSide {
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "left" => Self::Left,
+            "right" => Self::Right,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+}
+
+/// The table's styling vocabulary (Core 3.5). An empty alignment or spacing
+/// list leaves the layout's defaults in place; the wire envelope carries
+/// only `columnlines` and `frame`, so any other populated field refuses
+/// there rather than dropping.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TableStyle {
+    /// The vertical rules between columns.
+    pub column_lines: TableLines,
+    /// The rules around the outer edge.
+    pub frame: TableLines,
+    /// The horizontal rules between rows.
+    pub row_lines: TableLines,
+    /// Per-column horizontal alignment; a short list repeats its last value.
+    pub column_align: Vec<ColumnAlign>,
+    /// Per-row vertical alignment; a short list repeats its last value.
+    pub row_align: Vec<RowAlign>,
+    /// Gaps between rows.
+    pub row_spacing: Vec<Length>,
+    /// Gaps between columns.
+    pub column_spacing: Vec<Length>,
+    /// The authored table width. A percentage stays refused: the renderer
+    /// has no containing block to resolve it against.
+    pub width: Option<Length>,
+    /// The side of `mlabeledtr` labels; carried until the label model lands.
+    pub side: Option<LabelSide>,
+}
+
+impl TableStyle {
+    /// True when a field extends beyond the two options the wire carries.
+    pub fn exceeds_wire(&self) -> bool {
+        self.row_lines != TableLines::None
+            || !self.column_align.is_empty()
+            || !self.row_align.is_empty()
+            || !self.row_spacing.is_empty()
+            || !self.column_spacing.is_empty()
+            || self.width.is_some()
+            || self.side.is_some()
+    }
 }
 
 /// The side of an explicit line break its operator content sits on
@@ -444,8 +540,7 @@ mod tests {
                     vec![expected_cell("1"), expected_cell("2")],
                     vec![expected_cell("3"), expected_cell("4")],
                 ],
-                TableLines::None,
-                TableLines::None,
+                TableStyle::default(),
             )
         );
         // The minimal emitted shape reparses to the same tree.
@@ -519,8 +614,10 @@ mod tests {
         });
         let expected = Formula::Table(
             vec![vec![Formula::Sequence(vec![Formula::Symbol("x".into())])]],
-            TableLines::Solid,
-            TableLines::None,
+            TableStyle {
+                column_lines: TableLines::Solid,
+                ..TableStyle::default()
+            },
         );
         assert_eq!(
             Formula::from_wire(solid.as_object().unwrap()).unwrap(),
@@ -545,8 +642,7 @@ mod tests {
         );
         let plain = Formula::Table(
             vec![vec![Formula::Sequence(vec![Formula::Symbol("x".into())])]],
-            TableLines::None,
-            TableLines::None,
+            TableStyle::default(),
         );
         assert_eq!(
             Formula::from_wire(plain.to_wire().unwrap().as_object().unwrap()).unwrap(),

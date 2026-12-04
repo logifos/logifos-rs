@@ -2,7 +2,7 @@
 
 use logifos_model::{
     ColumnAlign, IndentAlign, MathColor, MathDisplay, MathSpace, MathVariant, PresentationStyle,
-    ScriptLevel,
+    RowAlign, ScriptLevel,
 };
 
 use super::{parse_length, refusal, Element, TransformError, TransformErrorKind};
@@ -228,6 +228,48 @@ pub(super) fn attributes(
                 // spelling (dashed, per-column lists) stays a refusal.
                 "columnlines" if element.name.local == "mtable" => {
                     matches!(value.as_str(), "none" | "solid")
+                }
+                // The horizontal rules take the same two spellings; an
+                // empty list carries nothing.
+                "rowlines" if element.name.local == "mtable" => {
+                    value.is_empty() || matches!(value.as_str(), "none" | "solid")
+                }
+                // The table's per-column/row alignment lists (Core 3.5):
+                // every token must be a known spelling; the mtable arm
+                // carries the values, and an empty list carries nothing.
+                "columnalign" if element.name.local == "mtable" => {
+                    value.is_empty()
+                        || value
+                            .split_whitespace()
+                            .all(|token| ColumnAlign::parse(token).is_some())
+                }
+                "rowalign" if element.name.local == "mtable" => {
+                    value.is_empty()
+                        || value
+                            .split_whitespace()
+                            .all(|token| RowAlign::parse(token).is_some())
+                }
+                // The table's row and column gaps: length lists, and an
+                // empty list carries nothing.
+                "rowspacing" | "columnspacing" if element.name.local == "mtable" => {
+                    value.is_empty()
+                        || value
+                            .split_whitespace()
+                            .all(|token| parse_length(token).is_some())
+                }
+                // The authored width: a nonnegative length. A percentage
+                // stays a refusal, since the renderer has no containing
+                // block to resolve it against.
+                "width" if element.name.local == "mtable" => {
+                    parse_length(value).is_some_and(|length| {
+                        length.value.is_finite()
+                            && length.value >= 0.0
+                            && length.unit != logifos_model::LengthUnit::Percent
+                    })
+                }
+                // The labeled-row side (Core 3.5.6).
+                "side" if element.name.local == "mtable" => {
+                    matches!(value.as_str(), "left" | "right")
                 }
                 // frame="none" is the table default and carries nothing;
                 // "solid" rides the tree's outer-edge rules. Any other

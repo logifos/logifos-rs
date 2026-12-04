@@ -1,5 +1,5 @@
 use logifos_model::{
-    Formula, MathVariant, PresentationStyle, ScriptPair, TableLines, MAX_DEPTH, MAX_NODES,
+    Formula, MathVariant, PresentationStyle, ScriptPair, TableStyle, MAX_DEPTH, MAX_NODES,
 };
 use logifos_syntax_mathml::{
     parse, transform, write, MathmlDocument, Node, TransformErrorKind, WriteErrorKind,
@@ -80,8 +80,7 @@ fn tables_preserve_combined_scripts_multiscripts_and_distinct_tokens() {
                     prescripts: Some(vec![pair(Some(Formula::Space(None, None, None)), None)]),
                 }]),
             ]],
-            TableLines::None,
-            TableLines::None,
+            TableStyle::default(),
         ),
         body,
     );
@@ -92,8 +91,7 @@ fn tables_remain_distinct_in_combined_and_multiscript_operands() {
     let table = "<mtable><mtr><mtd><mi>x</mi></mtd></mtr></mtable>";
     let node = Formula::Table(
         vec![vec![Formula::Sequence(vec![identifier("x")])]],
-        TableLines::None,
-        TableLines::None,
+        TableStyle::default(),
     );
     let body = format!("<msubsup>{table}<mi>sub</mi><mmultiscripts><mi>x</mi>{table}<none></none></mmultiscripts></msubsup>");
     roundtrip(

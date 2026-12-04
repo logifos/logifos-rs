@@ -426,28 +426,69 @@ impl SyntaxBuilder {
                 }
                 "msqrt"
             }
-            Formula::Table(rows, columnlines, frame) => {
-                // The defaults ride their absence; solid is the only spelling
-                // the tree models.
-                if *columnlines == logifos_model::TableLines::Solid {
+            Formula::Table(rows, style) => {
+                // The defaults ride their absence; solid is the only rule
+                // spelling the tree models.
+                let mut attribute = |name: &str, value: String| {
                     attributes_elem.push(crate::Attribute {
                         name: QualifiedName {
                             prefix: None,
-                            local: "columnlines".into(),
+                            local: name.into(),
                             namespace: None,
                         },
-                        value: "solid".into(),
+                        value,
                     });
+                };
+                if style.column_lines == logifos_model::TableLines::Solid {
+                    attribute("columnlines", "solid".into());
                 }
-                if *frame == logifos_model::TableLines::Solid {
-                    attributes_elem.push(crate::Attribute {
-                        name: QualifiedName {
-                            prefix: None,
-                            local: "frame".into(),
-                            namespace: None,
-                        },
-                        value: "solid".into(),
-                    });
+                if style.row_lines == logifos_model::TableLines::Solid {
+                    attribute("rowlines", "solid".into());
+                }
+                if style.frame == logifos_model::TableLines::Solid {
+                    attribute("frame", "solid".into());
+                }
+                if !style.column_align.is_empty() {
+                    let aligns = style
+                        .column_align
+                        .iter()
+                        .map(|align| align.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    attribute("columnalign", aligns);
+                }
+                if !style.row_align.is_empty() {
+                    let aligns = style
+                        .row_align
+                        .iter()
+                        .map(|align| align.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    attribute("rowalign", aligns);
+                }
+                if !style.row_spacing.is_empty() {
+                    let spaces = style
+                        .row_spacing
+                        .iter()
+                        .map(|length| length.to_css())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    attribute("rowspacing", spaces);
+                }
+                if !style.column_spacing.is_empty() {
+                    let spaces = style
+                        .column_spacing
+                        .iter()
+                        .map(|length| length.to_css())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    attribute("columnspacing", spaces);
+                }
+                if let Some(width) = style.width {
+                    attribute("width", width.to_css());
+                }
+                if let Some(side) = style.side {
+                    attribute("side", side.as_str().into());
                 }
                 for (row_index, row) in rows.iter().enumerate() {
                     let row_path = format!("{location}/rows/{row_index}");

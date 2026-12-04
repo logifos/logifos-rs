@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+An `mtable` now carries its Core 3.5 styling vocabulary: `rowlines`
+(`none`/`solid`), `columnalign` and `rowalign` lists, `rowspacing` and
+`columnspacing` length lists, an authored `width`, and the labeled-row
+`side`. The layout places each cell per its column alignment and row
+alignment, inserts the authored row and column gaps, draws solid rules at
+the interior row boundaries, and reports the authored table width. The
+labeled-row side is carried and written back until the label model lands,
+and a percentage width stays a refusal (the renderer has no containing
+block). Values outside the vocabulary refuse at their attribute, and the
+wire envelope carries only `columnlines` and `frame`: any other populated
+table field refuses typed rather than dropping.
+
 An `mfrac` `numalign` and `denomalign` now place the numerator and
 denominator on the fraction's grid (Core 3.3.2): left, center or right, with
 the absent attribute centering as before. A `math` `indentalign` is admitted
