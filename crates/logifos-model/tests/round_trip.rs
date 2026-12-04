@@ -678,3 +678,46 @@ fn menclose_round_trips_with_its_verbatim_notation() {
     });
     round_trips(&menclose);
 }
+
+#[test]
+fn stack_geometry_round_trips_in_the_extension_map() {
+    // The Stackrel chain has no upstream slot for the stack geometry, so
+    // each level's options map carries its row's position, rule length or
+    // group shift; the outermost also carries the stack alignment.
+    let stack = json!({
+        "class": "Math::Function::Stackrel",
+        "fields": {
+            "parameter_one": {
+                "class": "Math::Function::Stackrel",
+                "fields": {
+                    "parameter_one": {
+                        "class": "Math::Function::Stackrel",
+                        "fields": {
+                            "parameter_two": Value::Null,
+                            "parameter_one": Value::Null
+                        }
+                    },
+                    "parameter_two": {
+                        "class": "Math::Function::Msline",
+                        "fields": {"parameter_one": Value::Null}
+                    },
+                    "options": {"length": 2}
+                }
+            },
+            "parameter_two": {
+                "class": "Math::Formula",
+                "fields": {"value": [symbol("1")]}
+            },
+            "options": {"position": 1, "stackalign": "right"}
+        }
+    });
+    round_trips(&stack);
+    // An unknown geometry key refuses instead of dropping.
+    let mut unknown = stack.clone();
+    unknown["fields"]["options"]["shift"] = json!(3);
+    refused(
+        &unknown,
+        WireErrorCode::UnsupportedField,
+        "/fields/parameter_two/options/shift",
+    );
+}

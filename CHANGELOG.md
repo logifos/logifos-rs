@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+An elementary stack's geometry now crosses the wire: the Stackrel chain
+carries an extension map per level with the row `position`, the rule
+`position` and `length`, the group `shift`, and the outermost
+`stackalign`, mirroring the Table options map. The decoder reads the same
+keys and refuses unknown ones; a carries row still has no upstream class and
+refuses typed. This closes the stack position, shift and rule-length wire
+refusals in #120.
+
 A multiscript empty slot now crosses the wire: a pair with a missing
 subscript or superscript encodes as a null entry in its parallel script list
 (a lone real node still unwraps to the bare node, and a lone null stays a

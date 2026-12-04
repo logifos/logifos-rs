@@ -436,23 +436,32 @@ mod tests {
     }
 
     #[test]
-    fn stack_align_and_positions_refuse_on_the_wire() {
+    fn stack_align_and_positions_cross_in_the_extension_map() {
         let aligned = Formula::Stack(
             StackAlign::Right,
-            vec![StackRow::Cells {
-                position: None,
-                cells: vec![Formula::Symbol("1".into())],
-            }],
-        );
-        assert!(aligned.to_wire().is_err());
-        let positioned = Formula::Stack(
-            StackAlign::DecimalPoint,
             vec![StackRow::Cells {
                 position: Some(1),
                 cells: vec![Formula::Symbol("1".into())],
             }],
         );
-        assert!(positioned.to_wire().is_err());
+        let wire = aligned.to_wire().unwrap();
+        assert_eq!(wire["fields"]["options"]["position"], 1);
+        assert_eq!(wire["fields"]["options"]["stackalign"], "right");
+        assert_eq!(
+            Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+            aligned
+        );
+        let rule = Formula::Stack(
+            StackAlign::DecimalPoint,
+            vec![StackRow::Line {
+                position: Some(2),
+                length: Some(3),
+            }],
+        );
+        let wire = rule.to_wire().unwrap();
+        assert_eq!(wire["fields"]["options"]["position"], 2);
+        assert_eq!(wire["fields"]["options"]["length"], 3);
+        assert_eq!(Formula::from_wire(wire.as_object().unwrap()).unwrap(), rule);
     }
 
     #[test]
