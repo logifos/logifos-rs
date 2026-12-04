@@ -634,6 +634,12 @@ impl SyntaxBuilder {
         if let Some(min) = style.script_min_size {
             attribute("scriptminsize", Self::format_length(min));
         }
+        if let Some(size) = style.math_size {
+            attribute("mathsize", Self::format_length(size));
+        }
+        if let Some(multiplier) = style.script_size_multiplier {
+            attribute("scriptsizemultiplier", multiplier.to_string());
+        }
         if let Some(max) = style.max_size {
             attribute("maxsize", Self::format_length(max));
         }

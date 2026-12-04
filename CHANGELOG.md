@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+An `mstyle` `mathsize` now sets the size its content inherits (Core 3.1.4):
+absolute length-percentages resolve as CSS sizes, a percentage resolves
+against the inherited size, and `normal` carries nothing. An `mstyle`
+`scriptsizemultiplier` replaces the face's MATH constants for each
+scriptlevel step, so a printed multiplier scales subscripts and superscripts
+exactly as authored; `scriptminsize` still floors the result. Zero, negative
+and non-length values refuse at their attribute, and both hints refuse typed
+at the wire, whose envelope has no slot for them.
+
 An authored `movablelimits` on `mo` now overrides the operator dictionary's
 property (Core 3.2.4): `movablelimits="false"` keeps underscripts and
 overscripts beneath or above an inline operator, and `movablelimits="true"`

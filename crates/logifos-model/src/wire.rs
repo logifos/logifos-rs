@@ -1242,6 +1242,8 @@ fn encode_node(
                 || style.stretchy.is_some()
                 || style.movable_limits.is_some()
                 || style.symmetric.is_some()
+                || style.math_size.is_some()
+                || style.script_size_multiplier.is_some()
                 || style.math_background.is_some()
                 || style.column_align.is_some();
             let derived = match style.display {

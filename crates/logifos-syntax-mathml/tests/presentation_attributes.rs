@@ -1,4 +1,4 @@
-use logifos_model::{Formula, MathDisplay, PresentationStyle, ScriptLevel};
+use logifos_model::{Formula, Length, LengthUnit, MathDisplay, PresentationStyle, ScriptLevel};
 use logifos_syntax_mathml::{parse, transform, write, TransformErrorKind, WriteErrorKind};
 
 #[test]
@@ -311,4 +311,49 @@ fn operator_limits_and_symmetry_hints_roundtrip() {
     assert!(output.contains("movablelimits=\"false\""), "{output}");
     assert!(output.contains("symmetric=\"true\""), "{output}");
     assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
+}
+
+#[test]
+fn mstyle_sizing_hints_roundtrip() {
+    let source = "<math><mstyle mathsize='2em' scriptsizemultiplier='2'><mi>x</mi></mstyle></math>";
+    let formula = transform(&parse(source).unwrap()).unwrap();
+    let Formula::Sequence(children) = &formula else {
+        panic!("missing root row: {formula:?}")
+    };
+    let [Formula::Styled { style, content }] = children.as_slice() else {
+        panic!("missing mstyle style: {formula:?}")
+    };
+    assert_eq!(
+        style.math_size,
+        Some(Length {
+            value: 2.0,
+            unit: LengthUnit::Em
+        })
+    );
+    assert_eq!(style.script_size_multiplier, Some(2.0));
+    assert!(matches!(content.as_ref(), Formula::Style(_)));
+    let output = write(&formula).unwrap();
+    assert!(output.contains("mathsize=\"2em\""), "{output}");
+    assert!(output.contains("scriptsizemultiplier=\"2\""), "{output}");
+    assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
+}
+
+#[test]
+fn invalid_sizing_values_refuse() {
+    for attribute in [
+        "mathsize='-1em'",
+        "mathsize='0'",
+        "mathsize='small'",
+        "scriptsizemultiplier='0'",
+        "scriptsizemultiplier='-2'",
+        "scriptsizemultiplier='2em'",
+    ] {
+        let source = format!("<math><mstyle {attribute}><mi>x</mi></mstyle></math>");
+        let error = transform(&parse(&source).unwrap()).unwrap_err();
+        assert_eq!(
+            error.kind,
+            TransformErrorKind::UnsupportedAttribute,
+            "{attribute}"
+        );
+    }
 }
