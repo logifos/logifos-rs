@@ -1,4 +1,4 @@
-use logifos_model::{Formula, PresentationStyle, TableLines, WireErrorCode};
+use logifos_model::{Formula, PresentationStyle, TableStyle, WireErrorCode};
 
 #[test]
 fn unmapped_syntax_nodes_refuse_wire_output_without_losing_content() {
@@ -24,8 +24,7 @@ fn unmapped_syntax_nodes_refuse_wire_output_without_losing_content() {
     assert_eq!(error.path, "");
     let error = Formula::Table(
         vec![vec![Formula::Sequence(vec![node.clone()])]],
-        TableLines::None,
-        TableLines::None,
+        TableStyle::default(),
     )
     .to_wire()
     .unwrap_err();

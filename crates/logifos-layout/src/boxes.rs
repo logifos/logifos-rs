@@ -47,6 +47,9 @@ pub enum BoxKind {
     Leaf,
     /// A filled rectangle covering the logical box.
     Rule,
+    /// A filled panel covering the logical box in its own paint: the
+    /// mathbackground panel behind a container's content.
+    Background(logifos_model::MathColor),
     /// A baseline-aligned horizontal stack.
     HBox,
     /// A left-aligned vertical stack with an explicit parent baseline.
@@ -207,6 +210,28 @@ impl BoxTree {
         };
         Ok(Self {
             kind: BoxKind::Rule,
+            ..Self::leaf(metrics, ink_bounds)
+        })
+    }
+
+    /// Constructs a background panel: ink covers the logical box, painted in
+    /// the panel's own color rather than the document's.
+    pub fn background(
+        metrics: Metrics,
+        color: logifos_model::MathColor,
+    ) -> Result<Self, GeometryError> {
+        let ink_bounds = if metrics.width() == 0.0 || metrics.total_height() == 0.0 {
+            None
+        } else {
+            Some(Bounds::new(
+                0.0,
+                0.0,
+                metrics.width(),
+                metrics.total_height(),
+            )?)
+        };
+        Ok(Self {
+            kind: BoxKind::Background(color),
             ..Self::leaf(metrics, ink_bounds)
         })
     }

@@ -9,6 +9,63 @@ list so the pair survives), and the decoder pairs the null back to the
 MathML `<none/>` marker. This closes the postscript-slot wire refusals in
 #106; the pairing grammar itself stays the lenient reading from #111.
 
+An `mtable` now carries its Core 3.5 styling vocabulary: `rowlines`
+(`none`/`solid`), `columnalign` and `rowalign` lists, `rowspacing` and
+`columnspacing` length lists, an authored `width`, and the labeled-row
+`side`. The layout places each cell per its column alignment and row
+alignment, inserts the authored row and column gaps, draws solid rules at
+the interior row boundaries, and reports the authored table width. The
+labeled-row side is carried and written back until the label model lands,
+and a percentage width stays a refusal (the renderer has no containing
+block). Values outside the vocabulary refuse at their attribute, and the
+wire envelope carries only `columnlines` and `frame`: any other populated
+table field refuses typed rather than dropping.
+
+An `mfrac` `numalign` and `denomalign` now place the numerator and
+denominator on the fraction's grid (Core 3.3.2): left, center or right, with
+the absent attribute centering as before. A `math` `indentalign` is admitted
+and written back; the value belongs to the embedding page, so the formula's
+own box does not move. Both refuse typed at the wire, whose envelope has no
+slot for them. `dir` still refuses: the engine has no bidi model, and `ms`
+`lquote` waits for the string-literal layout.
+
+An `mstyle` `mathsize` now sets the size its content inherits (Core 3.1.4):
+absolute length-percentages resolve as CSS sizes, a percentage resolves
+against the inherited size, and `normal` carries nothing. An `mstyle`
+`scriptsizemultiplier` replaces the face's MATH constants for each
+scriptlevel step, so a printed multiplier scales subscripts and superscripts
+exactly as authored; `scriptminsize` still floors the result. Zero, negative
+and non-length values refuse at their attribute, and both hints refuse typed
+at the wire, whose envelope has no slot for them.
+
+An authored `movablelimits` on `mo` now overrides the operator dictionary's
+property (Core 3.2.4): `movablelimits="false"` keeps underscripts and
+overscripts beneath or above an inline operator, and `movablelimits="true"`
+moves them into scripts where the dictionary keeps them fixed; display style
+keeps the limits either way. An authored `symmetric` is retained through
+write and reparse (the fence stretch already centers on the math axis, the
+symmetric placement). Both hints refuse typed at the wire, whose envelope has
+no slot for them.
+
+A `mathbackground` on the container family (mstyle, merror, mpadded,
+mphantom) or on mspace now paints a panel of the content's metrics behind it,
+in the same bounded color vocabulary the tokens carry (red, blue, a hex
+spelling). The content keeps its place and the panel paints before it, so the
+content stays legible over the panel; anything outside the vocabulary refuses
+at its own attribute. plurimath's envelope has no slot for the paint, so the
+wire keeps a typed refusal for it rather than dropping the panel.
+
+An mpadded element with authored metrics now adjusts its box instead of
+refusing. The content lays out exactly as it would alone, and the box
+reports the width, height, depth, left space and vertical offset of Core
+3.3.6.2: an absent extent resolves to the content's own, and a percentage
+resolves against that extent. The content keeps its baseline, so a vertical
+offset shifts it inside the box and the left space inserts before it;
+content that overflows the box stays visible. An mpadded without metrics
+stays the plain padded group, and a pseudo-unit such as `width="2"` stays a
+typed refusal. On the wire the metrics ride the Mpadded function's options
+hash, and writing emits them as attributes.
+
 A single-character `mi` with no explicit `mathvariant` now transforms as an
 italic-styled symbol, the MathML Core 3.2.1 default: bare identifiers resolve
 through the plane-1 italic characters, so a bare Greek letter no longer

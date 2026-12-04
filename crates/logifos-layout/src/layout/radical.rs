@@ -107,6 +107,7 @@ pub(super) fn root<'a>(
         right_space: None,
         left_space: None,
         stretchy_fixed: false,
+        movable_limits: None,
         max_size_percent: None,
     })
 }
@@ -177,6 +178,7 @@ fn surd_row<'a>(
             right_space: None,
             left_space: None,
             stretchy_fixed: false,
+            movable_limits: None,
             max_size_percent: None,
         },
         rule,

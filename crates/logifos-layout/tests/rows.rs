@@ -4,7 +4,7 @@ mod support;
 use logifos_layout::font::{FontErrorKind, FontFace, FontProvider, FontResource};
 use logifos_layout::layout::{layout, Layout, LayoutError, LayoutOptions};
 use logifos_layout::{BoxKind, BoxTree, Point};
-use logifos_model::{Formula, PresentationStyle, TableLines};
+use logifos_model::{Formula, PresentationStyle, TableLines, TableStyle};
 use support::{digest, put16, put32, words, FontBuilder};
 
 fn symbol(text: &str) -> Formula {
@@ -1137,8 +1137,7 @@ fn tables_center_cells_on_the_math_axis_with_mtd_padding() {
                 Formula::Sequence(vec![symbol("x")]),
             ],
         ],
-        TableLines::None,
-        TableLines::None,
+        TableStyle::default(),
     );
     let result = layout(&formula, &mut fonts, options(0)).unwrap();
     let metrics = result.tree.metrics();
@@ -1182,18 +1181,15 @@ fn tables_center_cells_on_the_math_axis_with_mtd_padding() {
     let inside = layout(
         &Formula::Table(
             vec![vec![Formula::Sequence(vec![fraction])]],
-            TableLines::None,
-            TableLines::None,
+            TableStyle::default(),
         ),
         &mut fonts,
         options(0),
     )
     .unwrap();
-    // finish hbox > table vbox > row hbox > padded wrapper > the cell's own
-    // row hbox > the fraction's own tree.
+    // finish hbox > table vbox > row box > the cell's own row hbox > the
+    // fraction's own tree.
     let cell_box = inside.tree.children()[0].node().children()[0]
-        .node()
-        .children()[0]
         .node()
         .children()[0]
         .node()
@@ -1229,8 +1225,10 @@ fn solid_columnlines_draw_a_rule_at_each_column_boundary() {
                 Formula::Sequence(vec![symbol("x")]),
             ],
         ],
-        TableLines::Solid,
-        TableLines::None,
+        TableStyle {
+            column_lines: TableLines::Solid,
+            ..TableStyle::default()
+        },
     );
     let result = layout(&formula, &mut fonts, options(0)).unwrap();
     // The composed table sits inside the finish wrapper's hbox; its children
@@ -1314,8 +1312,10 @@ fn solid_frame_draws_rules_on_the_four_outer_edges() {
     ) * scale;
     let formula = Formula::Table(
         vec![vec![Formula::Sequence(vec![symbol("x")])]],
-        TableLines::None,
-        TableLines::Solid,
+        TableStyle {
+            frame: TableLines::Solid,
+            ..TableStyle::default()
+        },
     );
     let result = layout(&formula, &mut fonts, options(0)).unwrap();
     // The composed table's children are the rows tree and the four edge
@@ -1498,16 +1498,14 @@ fn explicit_center_is_preserved_without_changing_default_table_geometry() {
             vec![sequence(vec![symbol("x")])],
             vec![sequence(vec![symbol("y"), symbol("z")])],
         ],
-        TableLines::None,
-        TableLines::None,
+        TableStyle::default(),
     );
     let explicit = Formula::Table(
         vec![
             vec![styled(sequence(vec![symbol("x")]), hints)],
             vec![sequence(vec![symbol("y"), symbol("z")])],
         ],
-        TableLines::None,
-        TableLines::None,
+        TableStyle::default(),
     );
     assert_eq!(render(&plain, 0), render(&explicit, 0));
     let invalid = sequence(vec![styled(sequence(vec![symbol("x")]), hints)]);

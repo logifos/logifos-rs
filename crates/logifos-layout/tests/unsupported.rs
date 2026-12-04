@@ -3,7 +3,7 @@ mod support;
 
 use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutError, LayoutOptions};
-use logifos_model::{Formula, TableLines};
+use logifos_model::{Formula, TableStyle};
 
 #[test]
 fn space_and_string_literal_refuse_layout_without_visiting_their_operands() {
@@ -25,8 +25,7 @@ fn space_and_string_literal_refuse_layout_without_visiting_their_operands() {
             Formula::Sequence(vec![node.clone()]),
             Formula::Table(
                 vec![vec![Formula::Sequence(vec![node])]],
-                TableLines::None,
-                TableLines::None,
+                TableStyle::default(),
             ),
         ] {
             let error = layout(

@@ -144,6 +144,40 @@ impl SyntaxBuilder {
         let mut attributes_elem: Vec<crate::Attribute> = Vec::new();
         let name = match formula {
             Formula::Styled { .. } => unreachable!("handled before syntax allocation"),
+            Formula::PaddedBox {
+                content,
+                width,
+                height,
+                depth: box_depth,
+                left_space,
+                vertical_offset,
+            } => {
+                for (index, child) in content.iter().enumerate() {
+                    children.push(Node::Element(self.element(
+                        child,
+                        &format!("{location}/children/{index}"),
+                        depth + 1,
+                    )?));
+                }
+                let mut attribute = |name: &str, length: &Option<logifos_model::Length>| {
+                    if let Some(length) = length {
+                        attributes_elem.push(crate::Attribute {
+                            name: QualifiedName {
+                                prefix: None,
+                                local: name.into(),
+                                namespace: None,
+                            },
+                            value: length.to_css(),
+                        });
+                    }
+                };
+                attribute("width", width);
+                attribute("height", height);
+                attribute("depth", box_depth);
+                attribute("lspace", left_space);
+                attribute("voffset", vertical_offset);
+                "mpadded"
+            }
             Formula::Sequence(items)
             | Formula::Style(items)
             | Formula::ErrorGroup(items)
@@ -392,28 +426,69 @@ impl SyntaxBuilder {
                 }
                 "msqrt"
             }
-            Formula::Table(rows, columnlines, frame) => {
-                // The defaults ride their absence; solid is the only spelling
-                // the tree models.
-                if *columnlines == logifos_model::TableLines::Solid {
+            Formula::Table(rows, style) => {
+                // The defaults ride their absence; solid is the only rule
+                // spelling the tree models.
+                let mut attribute = |name: &str, value: String| {
                     attributes_elem.push(crate::Attribute {
                         name: QualifiedName {
                             prefix: None,
-                            local: "columnlines".into(),
+                            local: name.into(),
                             namespace: None,
                         },
-                        value: "solid".into(),
+                        value,
                     });
+                };
+                if style.column_lines == logifos_model::TableLines::Solid {
+                    attribute("columnlines", "solid".into());
                 }
-                if *frame == logifos_model::TableLines::Solid {
-                    attributes_elem.push(crate::Attribute {
-                        name: QualifiedName {
-                            prefix: None,
-                            local: "frame".into(),
-                            namespace: None,
-                        },
-                        value: "solid".into(),
-                    });
+                if style.row_lines == logifos_model::TableLines::Solid {
+                    attribute("rowlines", "solid".into());
+                }
+                if style.frame == logifos_model::TableLines::Solid {
+                    attribute("frame", "solid".into());
+                }
+                if !style.column_align.is_empty() {
+                    let aligns = style
+                        .column_align
+                        .iter()
+                        .map(|align| align.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    attribute("columnalign", aligns);
+                }
+                if !style.row_align.is_empty() {
+                    let aligns = style
+                        .row_align
+                        .iter()
+                        .map(|align| align.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    attribute("rowalign", aligns);
+                }
+                if !style.row_spacing.is_empty() {
+                    let spaces = style
+                        .row_spacing
+                        .iter()
+                        .map(|length| length.to_css())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    attribute("rowspacing", spaces);
+                }
+                if !style.column_spacing.is_empty() {
+                    let spaces = style
+                        .column_spacing
+                        .iter()
+                        .map(|length| length.to_css())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    attribute("columnspacing", spaces);
+                }
+                if let Some(width) = style.width {
+                    attribute("width", width.to_css());
+                }
+                if let Some(side) = style.side {
+                    attribute("side", side.as_str().into());
                 }
                 for (row_index, row) in rows.iter().enumerate() {
                     let row_path = format!("{location}/rows/{row_index}");
@@ -579,6 +654,9 @@ impl SyntaxBuilder {
         if let Some(color) = style.math_color {
             attribute("mathcolor", color.spelling());
         }
+        if let Some(background) = style.math_background {
+            attribute("mathbackground", background.spelling());
+        }
         if let Some(space) = style.right_space {
             attribute("rspace", space.to_css());
         }
@@ -588,8 +666,20 @@ impl SyntaxBuilder {
         if let Some(stretchy) = style.stretchy {
             attribute("stretchy", stretchy.to_string());
         }
+        if let Some(movable) = style.movable_limits {
+            attribute("movablelimits", movable.to_string());
+        }
+        if let Some(symmetric) = style.symmetric {
+            attribute("symmetric", symmetric.to_string());
+        }
         if let Some(min) = style.script_min_size {
             attribute("scriptminsize", Self::format_length(min));
+        }
+        if let Some(size) = style.math_size {
+            attribute("mathsize", Self::format_length(size));
+        }
+        if let Some(multiplier) = style.script_size_multiplier {
+            attribute("scriptsizemultiplier", multiplier.to_string());
         }
         if let Some(max) = style.max_size {
             attribute("maxsize", Self::format_length(max));
@@ -599,6 +689,15 @@ impl SyntaxBuilder {
         }
         if style.column_align.is_some() {
             attribute("columnalign", "center".into());
+        }
+        if let Some(align) = style.numerator_align {
+            attribute("numalign", align.as_str().into());
+        }
+        if let Some(align) = style.denominator_align {
+            attribute("denomalign", align.as_str().into());
+        }
+        if let Some(align) = style.indent_align {
+            attribute("indentalign", align.as_str().into());
         }
     }
 

@@ -110,6 +110,152 @@ fn render_refuses_without_fonts() {
     assert_eq!(reply["error"]["code"], "MISSING_FONT");
 }
 
+/// Core 3.3.6.2 mathbackground: the panel has no slot in plurimath's
+/// envelope, so the wire refuses it typed rather than dropping the paint.
+#[test]
+fn a_mathbackground_refuses_typed_at_the_wire() {
+    let request = json!({
+        "abi_version": 1, "schema_version": 1,
+        "op": "parse", "format": "mathml",
+        "source": "<math><mstyle mathbackground='red'><mi>x</mi></mstyle></math>",
+    });
+    let reply = request_json(request.to_string().as_bytes());
+    assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{reply}");
+}
+
+/// Core 3.2.4: the authored operator hints have no slot in plurimath's
+/// envelope either; the wire refuses them typed rather than dropping them.
+#[test]
+fn authored_operator_hints_refuse_typed_at_the_wire() {
+    for source in [
+        "<math><mo movablelimits='false'>∑</mo></math>",
+        "<math><mo symmetric='false'>(</mo></math>",
+    ] {
+        let request = json!({
+            "abi_version": 1, "schema_version": 1,
+            "op": "parse", "format": "mathml",
+            "source": source,
+        });
+        let reply = request_json(request.to_string().as_bytes());
+        assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{source}: {reply}");
+    }
+}
+
+/// Core 3.1.4: the sizing hints have no slot in plurimath's envelope either;
+/// the wire refuses them typed rather than dropping the scale.
+#[test]
+fn authored_sizing_hints_refuse_typed_at_the_wire() {
+    for source in [
+        "<math><mstyle mathsize='2em'><mi>x</mi></mstyle></math>",
+        "<math><mstyle scriptsizemultiplier='2'><mi>x</mi></mstyle></math>",
+    ] {
+        let request = json!({
+            "abi_version": 1, "schema_version": 1,
+            "op": "parse", "format": "mathml",
+            "source": source,
+        });
+        let reply = request_json(request.to_string().as_bytes());
+        assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{source}: {reply}");
+    }
+}
+
+/// Core 3.3.2 and 3.5: the alignment hints have no slot in plurimath's
+/// envelope either; the wire refuses them typed.
+#[test]
+fn authored_alignment_hints_refuse_typed_at_the_wire() {
+    for source in [
+        "<math><mfrac numalign='left' denomalign='right'><mi>x</mi><mi>y</mi></mfrac></math>",
+        "<math indentalign='center'><mi>x</mi></math>",
+    ] {
+        let request = json!({
+            "abi_version": 1, "schema_version": 1,
+            "op": "parse", "format": "mathml",
+            "source": source,
+        });
+        let reply = request_json(request.to_string().as_bytes());
+        assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{source}: {reply}");
+    }
+}
+
+/// Core 3.5: table styling beyond the two rule spellings has no slot in
+/// plurimath's envelope; the wire refuses it typed.
+#[test]
+fn authored_table_styling_refuses_typed_at_the_wire() {
+    for source in [
+        "<math><mtable columnalign='left'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
+        "<math><mtable rowlines='solid'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
+    ] {
+        let request = json!({
+            "abi_version": 1, "schema_version": 1,
+            "op": "parse", "format": "mathml",
+            "source": source,
+        });
+        let reply = request_json(request.to_string().as_bytes());
+        assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{source}: {reply}");
+    }
+}
+
+/// Core 3.3.6.2: mpadded lays its content out unchanged and reports the
+/// authored metrics. The width grows the box, the left space shifts the
+/// content inside it, and a percentage resolves against the content's own
+/// extent. An mpadded without metrics is the plain padded group.
+#[test]
+fn render_applies_mpadded_metrics_through_the_wire() {
+    let font = font();
+    let plain = parse_mathml("<math><mpadded><mi>x</mi></mpadded></math>");
+    let padded =
+        parse_mathml("<math><mpadded width='2em' lspace='1em'><mi>x</mi></mpadded></math>");
+    assert!(
+        padded.to_string().contains("\"width\":\"2em\""),
+        "the metrics must ride the wire options: {padded}"
+    );
+
+    let rendered = |model: &Value| {
+        let reply = request_json(&render_request(model, Some(&font)));
+        assert_eq!(reply["ok"], true, "render failed: {reply}");
+        reply["result"]["svg"].as_str().unwrap().to_owned()
+    };
+    let plain_svg = rendered(&plain);
+    let padded_svg = rendered(&padded);
+    let width = |svg: &str| {
+        svg.split("width=\"")
+            .nth(1)
+            .unwrap()
+            .split("px\"")
+            .next()
+            .unwrap()
+            .parse::<f64>()
+            .unwrap()
+    };
+    let plain_width = width(&plain_svg);
+    // 2em at the 24px default is 48px, wider than the content's own advance.
+    assert!(
+        width(&padded_svg) > plain_width + 24.0,
+        "the authored width must widen the box: plain {plain_width}, padded {}",
+        width(&padded_svg)
+    );
+    // The left space shifts the content's glyph inside the box.
+    let glyph_x = |svg: &str| {
+        svg.split("M")
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .next()
+            .unwrap()
+            .parse::<f64>()
+            .unwrap()
+    };
+    assert!(
+        glyph_x(&padded_svg) > glyph_x(&plain_svg) + 12.0,
+        "the left space must shift the content"
+    );
+
+    // A percentage resolves against the content's own extent, and the
+    // spelling round-trips through the wire.
+    let percent = parse_mathml("<math><mpadded width='200%'><mi>x</mi></mpadded></math>");
+    assert!(width(&rendered(&percent)) > plain_width * 1.5);
+}
+
 /// Core 3.2.1: a single-character mi takes the italic mathvariant by
 /// default, so its glyph resolves through the plane-1 italic character. A
 /// face carrying only that character renders it; one carrying only the

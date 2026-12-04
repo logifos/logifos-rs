@@ -9,7 +9,7 @@
 use logifos_layout::font::math::MathConstant;
 use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutOptions};
-use logifos_model::{Formula, TableLines};
+use logifos_model::{Formula, TableLines, TableStyle};
 use std::time::{Duration, Instant};
 
 #[allow(dead_code)]
@@ -149,8 +149,10 @@ fn family_formula(family: usize, index: usize) -> Formula {
                             .collect()
                     })
                     .collect(),
-                TableLines::Solid,
-                TableLines::None,
+                TableStyle {
+                    column_lines: TableLines::Solid,
+                    ..TableStyle::default()
+                },
             )
         }
         4 => {

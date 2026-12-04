@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 use crate::{
     Formula, LineBreakStyle, MathColor, MathDisplay, MathVariant, PresentationStyle, StackAlign,
-    StackRow, TableLines,
+    StackRow, TableLines, TableStyle,
 };
 
 /// Immutable upstream definition identity; this is Rust source, not a JSON schema.
@@ -205,6 +205,26 @@ fn group_content(nodes: Vec<Formula>) -> Formula {
 
 fn pointer(parent: &str, key: &str) -> String {
     format!("{parent}/{}", key.replace('~', "~0").replace('/', "~1"))
+}
+
+/// A CSS length spelling as [`crate::Length::to_css`] emits it. A bare number
+/// is pixels, matching the transform's reading of authored extents.
+fn parse_css_length(text: &str) -> Option<crate::Length> {
+    let (number, unit) = if let Some(rest) = text.strip_suffix('%') {
+        (rest, crate::LengthUnit::Percent)
+    } else if let Some(rest) = text.strip_suffix("em") {
+        (rest, crate::LengthUnit::Em)
+    } else if let Some(rest) = text.strip_suffix("ex") {
+        (rest, crate::LengthUnit::Ex)
+    } else if let Some(rest) = text.strip_suffix("px") {
+        (rest, crate::LengthUnit::Px)
+    } else if let Some(rest) = text.strip_suffix("pt") {
+        (rest, crate::LengthUnit::Pt)
+    } else {
+        (text, crate::LengthUnit::Px)
+    };
+    let value: f64 = number.parse().ok()?;
+    value.is_finite().then_some(crate::Length { value, unit })
 }
 
 fn closed(object: &Map<String, Value>, allowed: &[&str], path: &str) -> Result<(), WireError> {
@@ -680,7 +700,7 @@ fn decode_node(
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(Formula::Style(nodes))
         }
-        "Math::Function::Merror" | "Math::Function::Mpadded" | "Math::Function::Phantom" => {
+        "Math::Function::Merror" | "Math::Function::Phantom" => {
             closed(fields, &["parameter_one"], &fields_path)?;
             let value_path = pointer(&fields_path, "parameter_one");
             let children = required(fields, "parameter_one", &fields_path)?
@@ -700,8 +720,66 @@ fn decode_node(
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(match class {
                 "Math::Function::Merror" => Formula::ErrorGroup(nodes),
-                "Math::Function::Mpadded" => Formula::Padded(nodes),
                 _ => Formula::Phantom(nodes),
+            })
+        }
+        "Math::Function::Mpadded" => {
+            closed(fields, &["parameter_one", "options"], &fields_path)?;
+            let value_path = pointer(&fields_path, "parameter_one");
+            let children = required(fields, "parameter_one", &fields_path)?
+                .as_array()
+                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &value_path))?;
+            let nodes = children
+                .iter()
+                .enumerate()
+                .map(|(index, child)| {
+                    decode_value(
+                        child,
+                        &pointer(&value_path, &index.to_string()),
+                        depth + 1,
+                        budget,
+                    )
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut extents = [None; 5];
+            if let Some(options) = fields.get("options") {
+                let map = options.as_object().ok_or_else(|| {
+                    refusal(
+                        WireErrorCode::InvalidValue,
+                        &pointer(&fields_path, "options"),
+                    )
+                })?;
+                for (key, value) in map {
+                    let key_path = pointer(&pointer(&fields_path, "options"), key);
+                    let slot = match key.as_str() {
+                        "width" => 0,
+                        "height" => 1,
+                        "depth" => 2,
+                        "lspace" => 3,
+                        "voffset" => 4,
+                        _ => return Err(refusal(WireErrorCode::UnsupportedField, &key_path)),
+                    };
+                    let text = value
+                        .as_str()
+                        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                    extents[slot] = Some(
+                        parse_css_length(text)
+                            .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
+                    );
+                }
+            }
+            let [width, height, depth, left_space, vertical_offset] = extents;
+            Ok(if extents.iter().all(Option::is_none) {
+                Formula::Padded(nodes)
+            } else {
+                Formula::PaddedBox {
+                    content: nodes,
+                    width,
+                    height,
+                    depth,
+                    left_space,
+                    vertical_offset,
+                }
             })
         }
         "Math::Function::Underset" | "Math::Function::Overset" => {
@@ -889,8 +967,7 @@ fn decode_node(
                     ));
                 }
             }
-            let mut columnlines = TableLines::None;
-            let mut frame = TableLines::None;
+            let mut style = TableStyle::default();
             if let Some(options) = fields.get("options") {
                 let map = match options.as_object() {
                     Some(map) => map,
@@ -904,10 +981,10 @@ fn decode_node(
                 for (key, value) in map {
                     let key_path = pointer(&pointer(&fields_path, "options"), key);
                     match (key.as_str(), value.as_str()) {
-                        ("columnlines", Some("none")) => columnlines = TableLines::None,
-                        ("columnlines", Some("solid")) => columnlines = TableLines::Solid,
-                        ("frame", Some("none")) => frame = TableLines::None,
-                        ("frame", Some("solid")) => frame = TableLines::Solid,
+                        ("columnlines", Some("none")) => style.column_lines = TableLines::None,
+                        ("columnlines", Some("solid")) => style.column_lines = TableLines::Solid,
+                        ("frame", Some("none")) => style.frame = TableLines::None,
+                        ("frame", Some("solid")) => style.frame = TableLines::Solid,
                         _ => {
                             return Err(refusal(WireErrorCode::UnsupportedField, &key_path));
                         }
@@ -924,7 +1001,7 @@ fn decode_node(
                 let row = decode_tr(row, &row_path, depth + 1, budget)?;
                 table.push(row);
             }
-            Ok(Formula::Table(table, columnlines, frame))
+            Ok(Formula::Table(table, style))
         }
         "Math::Function::Stackrel" => {
             closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
@@ -1165,6 +1242,14 @@ fn encode_node(
                 || style.right_space.is_some()
                 || style.left_space.is_some()
                 || style.stretchy.is_some()
+                || style.movable_limits.is_some()
+                || style.symmetric.is_some()
+                || style.math_size.is_some()
+                || style.script_size_multiplier.is_some()
+                || style.numerator_align.is_some()
+                || style.denominator_align.is_some()
+                || style.indent_align.is_some()
+                || style.math_background.is_some()
                 || style.column_align.is_some();
             let derived = match style.display {
                 Some(MathDisplay::Block) => Some(true),
@@ -1265,6 +1350,40 @@ fn encode_node(
                 )?);
             }
             (class, json!({"parameter_one": encoded}))
+        }
+        Formula::PaddedBox {
+            content,
+            width,
+            height,
+            depth: box_depth,
+            left_space,
+            vertical_offset,
+        } => {
+            let value_path = pointer(&fields_path, "parameter_one");
+            let mut encoded = Vec::with_capacity(content.len());
+            for (index, child) in content.iter().enumerate() {
+                encoded.push(encode_node(
+                    child,
+                    &pointer(&value_path, &index.to_string()),
+                    depth + 1,
+                    budget,
+                )?);
+            }
+            let mut options = serde_json::Map::new();
+            let mut extent = |name: &str, length: &Option<crate::Length>| {
+                if let Some(length) = length {
+                    options.insert(name.to_owned(), json!(length.to_css()));
+                }
+            };
+            extent("width", width);
+            extent("height", height);
+            extent("depth", box_depth);
+            extent("lspace", left_space);
+            extent("voffset", vertical_offset);
+            (
+                "Math::Function::Mpadded",
+                json!({"parameter_one": encoded, "options": options}),
+            )
         }
         Formula::Under(first, second) | Formula::Over(first, second) => {
             let class = match node {
@@ -1383,7 +1502,12 @@ fn encode_node(
             )?;
             ("Math::Function::Sqrt", json!({"parameter_one": first}))
         }
-        Formula::Table(rows, columnlines, frame) => {
+        Formula::Table(rows, style) => {
+            // The envelope carries only the two rule spellings; any other
+            // styled field refuses rather than dropping.
+            if style.exceeds_wire() {
+                return Err(refusal(WireErrorCode::UnsupportedField, &fields_path));
+            }
             let value_path = pointer(&fields_path, "value");
             let mut encoded = Vec::with_capacity(rows.len());
             for (index, row) in rows.iter().enumerate() {
@@ -1419,10 +1543,10 @@ fn encode_node(
             // carries rules; the defaults decode from its absence.
             let mut fields = json!({"value": encoded});
             let mut options = json!({});
-            if *columnlines == TableLines::Solid {
+            if style.column_lines == TableLines::Solid {
                 options["columnlines"] = json!("solid");
             }
-            if *frame == TableLines::Solid {
+            if style.frame == TableLines::Solid {
                 options["frame"] = json!("solid");
             }
             if !options.as_object().unwrap().is_empty() {

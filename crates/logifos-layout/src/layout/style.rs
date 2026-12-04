@@ -1,6 +1,8 @@
 use super::LayoutError;
 use crate::font::FontProvider;
-use logifos_model::{MathColor, MathDisplay, MathVariant, PresentationStyle, ScriptLevel};
+use logifos_model::{
+    LengthUnit, MathColor, MathDisplay, MathVariant, PresentationStyle, ScriptLevel,
+};
 
 /// Inherited options for this call, before explicit Formula hints.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,6 +31,9 @@ pub struct ResolvedStyle {
     pub color: Option<MathColor>,
     /// The mstyle floor the script-size scaling never drops below.
     pub script_min_size_px: Option<f64>,
+    /// The mstyle script-size multiplier (Core 3.1.4), replacing the face's
+    /// MATH constants for scriptlevel steps.
+    pub script_size_multiplier: Option<f64>,
     /// The inherited mathvariant, applied to symbol text.
     pub variant: Option<MathVariant>,
 }
@@ -55,6 +60,7 @@ impl LayoutOptions {
             color: None,
             variant: None,
             script_min_size_px: None,
+            script_size_multiplier: None,
         })
     }
 }
@@ -79,6 +85,27 @@ impl ResolvedStyle {
         }
         if let Some(displaystyle) = hints.displaystyle {
             style.display = displaystyle;
+        }
+        if let Some(multiplier) = hints.script_size_multiplier {
+            style.script_size_multiplier = Some(multiplier);
+        }
+        if let Some(size) = hints.math_size {
+            let font = fonts.primary();
+            let ex = match font.x_height {
+                Some(units) => {
+                    f64::from(units) * style.font_size_px / f64::from(font.metrics.units_per_em)
+                }
+                None => style.font_size_px * 0.5,
+            };
+            // Core 3.1.4: a percentage resolves against the inherited size.
+            let px = match size.unit {
+                LengthUnit::Percent => style.font_size_px * size.value / 100.0,
+                _ => size.px(style.font_size_px, ex),
+            };
+            if !px.is_finite() || px <= 0.0 || px > 4096.0 {
+                return Err(LayoutError::InvalidOptions);
+            }
+            style.font_size_px = px;
         }
         if let Some(min) = hints.script_min_size {
             let font = fonts.primary();
@@ -105,7 +132,8 @@ impl ResolvedStyle {
         if !(-255..=255).contains(&level) {
             return Err(LayoutError::InvalidOptions);
         }
-        let scaled = self.font_size_px * depth_scale(fonts, self.script_level, level)?;
+        let scaled = self.font_size_px
+            * depth_scale(fonts, self.script_level, level, self.script_size_multiplier)?;
         // Core 3.1.4: the script-size scaling stops at scriptminsize.
         let font_size_px = match self.script_min_size_px {
             Some(min) => scaled.max(min),
@@ -166,9 +194,22 @@ fn schedule(fonts: &mut FontProvider, level: u8) -> Result<f64, LayoutError> {
 
 /// Core 4.5 computes the scale between inherited and specified depths. Negative
 /// depths grow the font; they are not clamped to zero or treated as absolutes.
-fn depth_scale(fonts: &mut FontProvider, from: i16, to: i16) -> Result<f64, LayoutError> {
+fn depth_scale(
+    fonts: &mut FontProvider,
+    from: i16,
+    to: i16,
+    multiplier: Option<f64>,
+) -> Result<f64, LayoutError> {
     if from == to {
         return Ok(1.0);
+    }
+    // Core 3.1.4: an authored scriptsizemultiplier replaces the face's MATH
+    // constants for every scriptlevel step.
+    if let Some(multiplier) = multiplier {
+        if !multiplier.is_finite() || multiplier <= 0.0 {
+            return Err(LayoutError::InvalidOptions);
+        }
+        return Ok(multiplier.powi(i32::from(to) - i32::from(from)));
     }
     let (a, b) = (from.min(to), from.max(to));
     let mut exponent = b - a;

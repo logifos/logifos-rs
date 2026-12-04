@@ -1,7 +1,8 @@
 //! Validate every attribute before traversing a presentation subtree.
 
 use logifos_model::{
-    ColumnAlign, MathColor, MathDisplay, MathSpace, MathVariant, PresentationStyle, ScriptLevel,
+    ColumnAlign, IndentAlign, MathColor, MathDisplay, MathSpace, MathVariant, PresentationStyle,
+    RowAlign, ScriptLevel,
 };
 
 use super::{parse_length, refusal, Element, TransformError, TransformErrorKind};
@@ -65,6 +66,12 @@ pub(super) fn attributes(
                     style.math_color = MathColor::parse(value);
                     style.math_color.is_some()
                 }
+                // Core 3.3.6.2: the painted panel behind the content. The
+                // scoped vocabulary is the container family plus mspace.
+                "mathbackground" if grouping || element.name.local == "mspace" => {
+                    style.math_background = MathColor::parse(value);
+                    style.math_background.is_some()
+                }
                 // The legacy CSS aliases ride the same variant vocabulary:
                 // bold and italic map onto mathvariant; "normal" is the
                 // unstyled default and carries nothing.
@@ -117,6 +124,26 @@ pub(super) fn attributes(
                         style.left_space.is_some()
                     }
                 }
+                // The explicit limits posture (Core 3.2.4): overrides the
+                // operator dictionary's movablelimits property.
+                "movablelimits" if element.name.local == "mo" => {
+                    style.movable_limits = match value.as_str() {
+                        "true" => Some(true),
+                        "false" => Some(false),
+                        _ => None,
+                    };
+                    style.movable_limits.is_some()
+                }
+                // The explicit axis symmetry (Core 3.2.4): the stretch
+                // engine already centers on the math axis.
+                "symmetric" if element.name.local == "mo" => {
+                    style.symmetric = match value.as_str() {
+                        "true" => Some(true),
+                        "false" => Some(false),
+                        _ => None,
+                    };
+                    style.symmetric.is_some()
+                }
                 // The explicit stretch posture: false forces the fixed
                 // form at the fence re-lay.
                 "stretchy" if element.name.local == "mo" => {
@@ -153,11 +180,43 @@ pub(super) fn attributes(
                     style.column_align = (value == "center").then_some(ColumnAlign::Center);
                     style.column_align.is_some()
                 }
+                // The fraction child alignments (Core 3.3.2): the fraction
+                // layout places each child on the grid accordingly.
+                "numalign" if element.name.local == "mfrac" => {
+                    style.numerator_align = ColumnAlign::parse(value);
+                    style.numerator_align.is_some()
+                }
+                "denomalign" if element.name.local == "mfrac" => {
+                    style.denominator_align = ColumnAlign::parse(value);
+                    style.denominator_align.is_some()
+                }
+                // The display-math indentation (Core 3.5): the value belongs
+                // to the embedding page, so it is carried and written back;
+                // the formula's own box does not move.
+                "indentalign" if element.name.local == "math" => {
+                    style.indent_align = IndentAlign::parse(value);
+                    style.indent_align.is_some()
+                }
                 // The script-size floor rides mstyle into layout (Core
                 // 3.1.4); a length-percentage resolves against the size.
                 "scriptminsize" if element.name.local == "mstyle" => {
                     style.script_min_size = parse_length(value);
                     style.script_min_size.is_some()
+                }
+                // The mstyle absolute size (Core 3.1.4): a positive
+                // length-percentage; "normal" is the inherited size.
+                "mathsize" if element.name.local == "mstyle" => {
+                    if value.eq_ignore_ascii_case("normal") {
+                        true
+                    } else {
+                        style.math_size = positive_length(value);
+                        style.math_size.is_some()
+                    }
+                }
+                // The script-size multiplier (Core 3.1.4): a positive number.
+                "scriptsizemultiplier" if element.name.local == "mstyle" => {
+                    style.script_size_multiplier = positive_number(value);
+                    style.script_size_multiplier.is_some()
                 }
                 // The stretch ceiling rides mo into layout (Core 3.2.4).
                 "maxsize" if element.name.local == "mo" => {
@@ -170,6 +229,48 @@ pub(super) fn attributes(
                 "columnlines" if element.name.local == "mtable" => {
                     matches!(value.as_str(), "none" | "solid")
                 }
+                // The horizontal rules take the same two spellings; an
+                // empty list carries nothing.
+                "rowlines" if element.name.local == "mtable" => {
+                    value.is_empty() || matches!(value.as_str(), "none" | "solid")
+                }
+                // The table's per-column/row alignment lists (Core 3.5):
+                // every token must be a known spelling; the mtable arm
+                // carries the values, and an empty list carries nothing.
+                "columnalign" if element.name.local == "mtable" => {
+                    value.is_empty()
+                        || value
+                            .split_whitespace()
+                            .all(|token| ColumnAlign::parse(token).is_some())
+                }
+                "rowalign" if element.name.local == "mtable" => {
+                    value.is_empty()
+                        || value
+                            .split_whitespace()
+                            .all(|token| RowAlign::parse(token).is_some())
+                }
+                // The table's row and column gaps: length lists, and an
+                // empty list carries nothing.
+                "rowspacing" | "columnspacing" if element.name.local == "mtable" => {
+                    value.is_empty()
+                        || value
+                            .split_whitespace()
+                            .all(|token| parse_length(token).is_some())
+                }
+                // The authored width: a nonnegative length. A percentage
+                // stays a refusal, since the renderer has no containing
+                // block to resolve it against.
+                "width" if element.name.local == "mtable" => {
+                    parse_length(value).is_some_and(|length| {
+                        length.value.is_finite()
+                            && length.value >= 0.0
+                            && length.unit != logifos_model::LengthUnit::Percent
+                    })
+                }
+                // The labeled-row side (Core 3.5.6).
+                "side" if element.name.local == "mtable" => {
+                    matches!(value.as_str(), "left" | "right")
+                }
                 // frame="none" is the table default and carries nothing;
                 // "solid" rides the tree's outer-edge rules. Any other
                 // spelling stays a refusal.
@@ -179,6 +280,10 @@ pub(super) fn attributes(
                 // mspace's extents are content, consumed by the mspace arm
                 // (Core 3.2.5); presentation just admits them here.
                 "width" | "height" | "depth" if element.name.local == "mspace" => true,
+                // mpadded's five extents are box metrics the mpadded arm
+                // parses; the walk only admits them (Core 3.3.6.2).
+                "width" | "height" | "depth" if element.name.local == "mpadded" => true,
+                "lspace" | "voffset" if element.name.local == "mpadded" => true,
                 // A layout-owned hint: the model keeps the fraction's
                 // structure, the thickness stays with the layout batch.
                 "linethickness" if element.name.local == "mfrac" => true,
@@ -246,7 +351,7 @@ pub(super) fn attributes(
     Ok(style)
 }
 
-fn attribute_error(element: &Element, location: &str, index: usize) -> TransformError {
+pub(super) fn attribute_error(element: &Element, location: &str, index: usize) -> TransformError {
     let mut error = refusal(
         TransformErrorKind::UnsupportedAttribute,
         element,
@@ -264,6 +369,19 @@ fn is_medium_space_stamp(value: &str) -> bool {
         .strip_suffix("em")
         .and_then(|number| number.parse::<f64>().ok())
         .is_some_and(|em| (em - 5.0 / 18.0).abs() < 1e-4)
+}
+
+/// A CSS length-percentage a font size can take: zero and negative sizes
+/// are invalid.
+fn positive_length(value: &str) -> Option<logifos_model::Length> {
+    let length = parse_length(value)?;
+    (length.value.is_finite() && length.value > 0.0).then_some(length)
+}
+
+/// A positive, finite number: the scriptsizemultiplier grammar.
+fn positive_number(value: &str) -> Option<f64> {
+    let number = value.trim().parse::<f64>().ok()?;
+    (number.is_finite() && number > 0.0).then_some(number)
 }
 
 fn script_level(value: &str) -> Option<ScriptLevel> {

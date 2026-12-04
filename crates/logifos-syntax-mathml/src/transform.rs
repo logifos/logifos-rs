@@ -6,8 +6,9 @@ mod scripts;
 use std::fmt;
 
 use logifos_model::{
-    CarryCell, CarryLocation, Crossout, Formula, Length, LengthUnit, LineBreakStyle, LongDivStyle,
-    LongDivision, StackAlign, StackRow, TableLines, MAX_DEPTH, MAX_NODES,
+    CarryCell, CarryLocation, ColumnAlign, Crossout, Formula, LabelSide, Length, LengthUnit,
+    LineBreakStyle, LongDivStyle, LongDivision, RowAlign, StackAlign, StackRow, TableLines,
+    TableStyle, MAX_DEPTH, MAX_NODES,
 };
 
 use crate::{Element, MathmlDocument, Node, QualifiedName, MATHML_NAMESPACE};
@@ -228,6 +229,8 @@ impl Transformer {
             style.left_space = None;
             style.stretchy = None;
             style.max_size = None;
+            style.movable_limits = None;
+            style.symmetric = None;
             style.accent = None;
         }
         // Core 3.2.1: a single-character mi is italic unless mathvariant says
@@ -245,6 +248,46 @@ impl Transformer {
                 content: Box::new(formula),
             })
         }
+    }
+
+    /// mpadded (Core 3.3.6.2): the content lays out unchanged and the box
+    /// reports the authored metrics. An absent attribute resolves to the
+    /// content's own extent, so an mpadded without metrics stays the plain
+    /// padded group. A pseudo-unit (`width="2"`) is not a length and stays a
+    /// refusal, as every other unparsed attribute does.
+    fn mpadded(
+        &mut self,
+        element: &Element,
+        content: Vec<Formula>,
+        location: &str,
+    ) -> Result<Formula, TransformError> {
+        let mut extents = [None; 5];
+        for (index, attribute) in element.attributes.iter().enumerate() {
+            let slot = match attribute.name.local.as_str() {
+                "width" => 0,
+                "height" => 1,
+                "depth" => 2,
+                "lspace" => 3,
+                "voffset" => 4,
+                _ => continue,
+            };
+            let length = parse_length(&attribute.value)
+                .ok_or_else(|| presentation::attribute_error(element, location, index))?;
+            extents[slot] = Some(length);
+        }
+        let [width, height, depth, left_space, vertical_offset] = extents;
+        Ok(if extents.iter().all(Option::is_none) {
+            Formula::Padded(content)
+        } else {
+            Formula::PaddedBox {
+                content,
+                width,
+                height,
+                depth,
+                left_space,
+                vertical_offset,
+            }
+        })
     }
 
     /// MathML-3 `<menclose>`: the notation attribute carries verbatim
@@ -281,10 +324,12 @@ impl Transformer {
             "menclose" => self.menclose(element, location, depth),
             "mstyle" | "merror" | "mpadded" | "mphantom" => {
                 let children = self.row_like(element, location, depth)?;
+                if element.name.local == "mpadded" {
+                    return self.mpadded(element, children, location);
+                }
                 Ok(match element.name.local.as_str() {
                     "mstyle" => Formula::Style(children),
                     "merror" => Formula::ErrorGroup(children),
-                    "mpadded" => Formula::Padded(children),
                     _ => Formula::Phantom(children),
                 })
             }
@@ -396,16 +441,58 @@ impl Transformer {
                         }
                     }
                 }
-                let lines = |name: &str| {
-                    // "none" is the default and "solid" the only other
-                    // spelling the tree models; the attribute walk has
-                    // already refused everything else.
-                    match attribute_value(element, name).as_deref() {
-                        Some("solid") => TableLines::Solid,
-                        _ => TableLines::None,
+                let mut style = TableStyle::default();
+                for attribute in &element.attributes {
+                    match attribute.name.local.as_str() {
+                        "columnlines" | "rowlines" | "frame" => {
+                            // "none" is the default and "solid" the only
+                            // other spelling the tree models; the attribute
+                            // walk has already refused everything else.
+                            let lines = if attribute.value == "solid" {
+                                TableLines::Solid
+                            } else {
+                                TableLines::None
+                            };
+                            match attribute.name.local.as_str() {
+                                "columnlines" => style.column_lines = lines,
+                                "rowlines" => style.row_lines = lines,
+                                _ => style.frame = lines,
+                            }
+                        }
+                        "columnalign" => {
+                            style.column_align = attribute
+                                .value
+                                .split_whitespace()
+                                .filter_map(ColumnAlign::parse)
+                                .collect();
+                        }
+                        "rowalign" => {
+                            style.row_align = attribute
+                                .value
+                                .split_whitespace()
+                                .filter_map(RowAlign::parse)
+                                .collect();
+                        }
+                        "rowspacing" => {
+                            style.row_spacing = attribute
+                                .value
+                                .split_whitespace()
+                                .filter_map(parse_length)
+                                .collect();
+                        }
+                        "columnspacing" => {
+                            style.column_spacing = attribute
+                                .value
+                                .split_whitespace()
+                                .filter_map(parse_length)
+                                .collect();
+                        }
+                        "width" => style.width = parse_length(&attribute.value),
+                        "side" => style.side = LabelSide::parse(&attribute.value),
+                        _ => {}
                     }
-                };
-                Ok(Formula::Table(rows, lines("columnlines"), lines("frame")))
+                }
+                Ok(Formula::Table(rows, style))
             }
             "mstack" => {
                 let align = match attribute_value(element, "stackalign").as_deref() {

@@ -53,6 +53,7 @@ fn children(formula: &Formula) -> Vec<&Formula> {
         | Formula::ErrorGroup(items)
         | Formula::Padded(items)
         | Formula::Phantom(items) => items.iter().collect(),
+        Formula::PaddedBox { content, .. } => content.iter().collect(),
         Formula::Styled { content, .. }
         | Formula::Fraction(content, _)
         | Formula::Bevelled(content, _)
@@ -103,7 +104,7 @@ fn children(formula: &Formula) -> Vec<&Formula> {
             }
             out
         }
-        Formula::Table(rows, _, _) => rows
+        Formula::Table(rows, _) => rows
             .iter()
             .flat_map(|row| row.iter())
             .flat_map(|cell| match cell {

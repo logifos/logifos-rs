@@ -21,8 +21,8 @@ pub use logifos_model::MathColor;
 pub use style::{LayoutOptions, ResolvedStyle};
 
 use crate::font::{FontProvider, ResolvedGlyph};
-use crate::{BoxTree, Point};
-use logifos_model::{Formula, LengthUnit, MAX_DEPTH, MAX_NODES};
+use crate::{BoxTree, Kern, Point, StackItem};
+use logifos_model::{Formula, Length, LengthUnit, MAX_DEPTH, MAX_NODES};
 
 /// One selected glyph, in input order, with its pen on the result's baseline.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,6 +86,9 @@ struct Node<'a> {
     /// The operator's explicit `stretchy="false"`: the fence re-lay must
     /// keep its fixed form.
     stretchy_fixed: bool,
+    /// The operator's authored `movablelimits` (Core 3.2.4), overriding the
+    /// dictionary property for under/over layout.
+    movable_limits: Option<bool>,
     /// The operator's stretch ceiling as a fraction of its natural extent.
     max_size_percent: Option<f64>,
 }
@@ -105,6 +108,94 @@ impl Budget {
     }
 }
 
+/// The authored mpadded extents, borrowed from the formula.
+struct PaddedExtents<'a> {
+    width: &'a Option<Length>,
+    height: &'a Option<Length>,
+    depth: &'a Option<Length>,
+    left_space: &'a Option<Length>,
+    vertical_offset: &'a Option<Length>,
+}
+
+/// mpadded (Core 3.3.6.2): the content lays out exactly as it would alone,
+/// and the box reports the authored metrics. An absent extent resolves to
+/// the content's own; a percentage resolves against that extent, unlike an
+/// mspace percentage, which resolves to zero. The content keeps its
+/// baseline, so a vertical offset shifts it inside the box and the left
+/// space inserts before it. Content that overflows the box stays visible:
+/// the emitter's viewport unions the ink bounds.
+fn padded_box<'a>(
+    content: &'a [Formula],
+    extents: PaddedExtents<'a>,
+    fonts: &mut FontProvider,
+    style: ResolvedStyle,
+    budget: &mut Budget,
+    depth_index: usize,
+) -> Result<Node<'a>, LayoutError> {
+    let children = content
+        .iter()
+        .map(|child| build(child, fonts, style, budget, depth_index + 1))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut node = rows::row(children, fonts, style)?;
+    let size = style.font_size_px;
+    let font = fonts.primary();
+    let ex = font.x_height.map_or(size * 0.5, |units| {
+        f64::from(units) * size / f64::from(font.metrics.units_per_em)
+    });
+    let metrics = node.tree.metrics();
+    let resolve = |length: &Option<Length>, content_extent: f64| match length {
+        None => content_extent,
+        Some(length) if length.unit == LengthUnit::Percent => length.value / 100.0 * content_extent,
+        Some(length) => length.px(size, ex),
+    };
+    let leading = resolve(extents.left_space, 0.0).max(0.0);
+    let offset = resolve(extents.vertical_offset, 0.0);
+    let mut items = Vec::new();
+    if leading != 0.0 {
+        items.push(StackItem::Kern(Kern::new(leading)?));
+    }
+    items.push(StackItem::Box(node.tree));
+    let content_box = BoxTree::hbox(items)?;
+    let content_height = content_box.metrics().height();
+    let box_height = resolve(extents.height, content_height);
+    // The content keeps its baseline: an authored height moves it down by the
+    // difference, and a vertical offset moves it up again.
+    let shift_y = box_height - content_height - offset;
+    node.tree = BoxTree::composed(
+        crate::BoxKind::HBox,
+        crate::Metrics::new(
+            resolve(extents.width, metrics.width() + leading),
+            box_height,
+            resolve(extents.depth, content_box.metrics().depth()),
+        )?,
+        vec![crate::PositionedBox::place(
+            Point::new(0.0, shift_y)?,
+            content_box,
+        )],
+    )?;
+    for glyph in &mut node.glyphs {
+        glyph.origin = glyph.origin.translated(Point::new(leading, shift_y)?)?;
+    }
+    Ok(node)
+}
+
+/// Core 3.3.6.2 mathbackground: a painted panel of the node's own metrics
+/// behind it, emitted first so the content paints over it. The content keeps
+/// its place.
+fn backgrounded<'a>(mut node: Node<'a>, color: MathColor) -> Result<Node<'a>, LayoutError> {
+    let metrics = node.tree.metrics();
+    let panel = BoxTree::background(metrics, color)?;
+    node.tree = BoxTree::composed(
+        crate::BoxKind::HBox,
+        metrics,
+        vec![
+            crate::PositionedBox::place(Point::new(0.0, 0.0)?, panel),
+            crate::PositionedBox::place(Point::new(0.0, 0.0)?, node.tree),
+        ],
+    )?;
+    Ok(node)
+}
+
 fn build<'a>(
     formula: &'a Formula,
     fonts: &mut FontProvider,
@@ -118,6 +209,10 @@ fn build<'a>(
     }
     let mut accent = false;
     let mut max_size_percent = None;
+    let mut background: Option<MathColor> = None;
+    let mut movable_limits: Option<bool> = None;
+    let mut numerator_align: Option<logifos_model::ColumnAlign> = None;
+    let mut denominator_align: Option<logifos_model::ColumnAlign> = None;
     let (formula, style) = if let Formula::Styled {
         style: hints,
         content,
@@ -128,10 +223,22 @@ fn build<'a>(
             return Err(LayoutError::InvalidOptions);
         }
         style = style.presentation(*hints, fonts)?;
+        background = hints.math_background;
+        movable_limits = hints.movable_limits;
+        numerator_align = hints.numerator_align;
+        denominator_align = hints.denominator_align;
         if hints.right_space.is_some() || hints.left_space.is_some() {
             // Core 3.2.4: lspace/rspace in 1/18 em of the operator's own
             // size.
-            let mut node = build_construct(content, fonts, style, budget, depth, false)?;
+            let mut node = build_construct(
+                content,
+                fonts,
+                style,
+                budget,
+                depth,
+                false,
+                FractionAlign::default(),
+            )?;
             let size = node.operator_font_size_px.unwrap_or(style.font_size_px);
             if let Some(right) = hints.right_space {
                 node.right_space = Some(size * right.units() / 18.0);
@@ -140,11 +247,21 @@ fn build<'a>(
                 node.left_space = Some(size * left.units() / 18.0);
             }
             node.stretchy_fixed = hints.stretchy == Some(false);
+            node.movable_limits = movable_limits;
             return Ok(node);
         }
         if hints.stretchy == Some(false) {
-            let mut node = build_construct(content, fonts, style, budget, depth, false)?;
+            let mut node = build_construct(
+                content,
+                fonts,
+                style,
+                budget,
+                depth,
+                false,
+                FractionAlign::default(),
+            )?;
             node.stretchy_fixed = true;
+            node.movable_limits = movable_limits;
             return Ok(node);
         }
         accent = hints.accent == Some(true);
@@ -166,7 +283,35 @@ fn build<'a>(
     if let Formula::LongDivision(division) = formula {
         return longdiv::long_division(division, fonts, style, budget, depth);
     }
-    match formula {
+    if let Formula::PaddedBox {
+        content,
+        width,
+        height,
+        depth: box_depth,
+        left_space,
+        vertical_offset,
+    } = formula
+    {
+        let node = padded_box(
+            content,
+            PaddedExtents {
+                width,
+                height,
+                depth: box_depth,
+                left_space,
+                vertical_offset,
+            },
+            fonts,
+            style,
+            budget,
+            depth,
+        )?;
+        return match background {
+            Some(color) => backgrounded(node, color),
+            None => Ok(node),
+        };
+    }
+    let node = match formula {
         Formula::Sequence(children)
         | Formula::Style(children)
         | Formula::ErrorGroup(children)
@@ -174,7 +319,10 @@ fn build<'a>(
         | Formula::Phantom(children) => {
             // An explicit line break splits the row into stacked lines.
             if let Some(node) = rows::lined(children, fonts, style, budget, depth)? {
-                return Ok(node);
+                return match background {
+                    Some(color) => backgrounded(node, color),
+                    None => Ok(node),
+                };
             }
             let children = children
                 .iter()
@@ -189,11 +337,30 @@ fn build<'a>(
             Ok(node)
         }
         _ => {
-            let mut node = build_construct(formula, fonts, style, budget, depth, accent)?;
+            let mut node = build_construct(
+                formula,
+                fonts,
+                style,
+                budget,
+                depth,
+                accent,
+                FractionAlign {
+                    numerator: numerator_align,
+                    denominator: denominator_align,
+                },
+            )?;
             node.max_size_percent = max_size_percent;
             Ok(node)
         }
-    }
+    };
+    let node = match background {
+        Some(color) => node.and_then(|node| backgrounded(node, color)),
+        None => node,
+    };
+    node.map(|mut node| {
+        node.movable_limits = movable_limits;
+        node
+    })
 }
 
 /// Core 3.4.4: a script gains a math-depth level and compact displaystyle;
@@ -228,7 +395,12 @@ fn over_style(
 /// Core 3.4.2.1: compact limits over an embellished operator with
 /// `movablelimits` lay out as scripts.
 fn movable(base: &Node<'_>, style: ResolvedStyle) -> bool {
-    !style.display && base.operator.is_some_and(operator::movable_limits)
+    // Core 3.2.4: an authored movablelimits overrides the dictionary
+    // property; display style keeps the limits either way.
+    let limits = base
+        .movable_limits
+        .unwrap_or_else(|| base.operator.is_some_and(operator::movable_limits));
+    !style.display && limits
 }
 
 fn scripted_pair<'a>(
@@ -256,6 +428,13 @@ fn scripted_pair<'a>(
     )
 }
 
+/// The mfrac child alignments carried from the styled wrapper.
+#[derive(Clone, Copy, Default)]
+struct FractionAlign {
+    numerator: Option<logifos_model::ColumnAlign>,
+    denominator: Option<logifos_model::ColumnAlign>,
+}
+
 fn build_construct<'a>(
     formula: &'a Formula,
     fonts: &mut FontProvider,
@@ -263,6 +442,7 @@ fn build_construct<'a>(
     budget: &mut Budget,
     depth: usize,
     accent: bool,
+    fraction_align: FractionAlign,
 ) -> Result<Node<'a>, LayoutError> {
     match formula {
         Formula::Styled { .. }
@@ -270,6 +450,7 @@ fn build_construct<'a>(
         | Formula::Style(_)
         | Formula::ErrorGroup(_)
         | Formula::Padded(_)
+        | Formula::PaddedBox { .. }
         | Formula::Phantom(_)
         | Formula::Menclose { .. }
         | Formula::Stack(..) => unreachable!("handled by build"),
@@ -288,6 +469,7 @@ fn build_construct<'a>(
                 right_space: None,
                 left_space: None,
                 stretchy_fixed: false,
+                movable_limits: None,
                 max_size_percent: None,
                 tree: BoxTree::space(crate::Metrics::new(px(width), px(height), px(depth))?),
                 glyphs: Vec::new(),
@@ -326,7 +508,14 @@ fn build_construct<'a>(
                 budget,
                 depth + 1,
             )?;
-            fraction::fraction(numerator, denominator, fonts, style)
+            fraction::fraction(
+                numerator,
+                denominator,
+                fraction_align.numerator,
+                fraction_align.denominator,
+                fonts,
+                style,
+            )
         }
         Formula::Bevelled(numerator, denominator) => {
             let child_style = style.raise(fonts, u8::from(!style.display), style.cramped)?;
@@ -456,7 +645,7 @@ fn build_construct<'a>(
             let index = build(index, fonts, raised, budget, depth + 1)?;
             radical::root(radicand, index, fonts, style)
         }
-        Formula::Table(rows, columnlines, frame) => {
+        Formula::Table(rows, table_style) => {
             // mtable sets math-style compact (Core 3.5 stylesheet rules).
             let style = ResolvedStyle {
                 display: false,
@@ -483,7 +672,7 @@ fn build_construct<'a>(
                 }
                 built.push(cells);
             }
-            table::table(built, *columnlines, *frame, fonts, style)
+            table::table(built, table_style, fonts, style)
         }
     }
 }

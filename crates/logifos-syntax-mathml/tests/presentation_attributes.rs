@@ -1,4 +1,7 @@
-use logifos_model::{Formula, MathDisplay, PresentationStyle, ScriptLevel};
+use logifos_model::{
+    ColumnAlign, Formula, IndentAlign, LabelSide, Length, LengthUnit, MathDisplay,
+    PresentationStyle, RowAlign, ScriptLevel, TableLines,
+};
 use logifos_syntax_mathml::{parse, transform, write, TransformErrorKind, WriteErrorKind};
 
 #[test]
@@ -288,5 +291,172 @@ fn plurimath_rspace_stamp_drops_and_other_lengths_refuse() {
         );
         let outcome = transform(&parse(&source).unwrap()).is_ok();
         assert_eq!(outcome, accepted, "rspace={rspace}");
+    }
+}
+
+#[test]
+fn operator_limits_and_symmetry_hints_roundtrip() {
+    let source = "<math><mo movablelimits='false' symmetric='true'>∑</mo></math>";
+    let formula = transform(&parse(source).unwrap()).unwrap();
+    let Formula::Sequence(children) = &formula else {
+        panic!("missing root row: {formula:?}")
+    };
+    let [Formula::Styled { style, content }] = children.as_slice() else {
+        panic!("missing operator style: {formula:?}")
+    };
+    assert_eq!(style.movable_limits, Some(false));
+    assert_eq!(style.symmetric, Some(true));
+    assert!(
+        matches!(content.as_ref(), Formula::Operator(_)),
+        "content: {content:?}"
+    );
+    let output = write(&formula).unwrap();
+    assert!(output.contains("movablelimits=\"false\""), "{output}");
+    assert!(output.contains("symmetric=\"true\""), "{output}");
+    assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
+}
+
+#[test]
+fn mstyle_sizing_hints_roundtrip() {
+    let source = "<math><mstyle mathsize='2em' scriptsizemultiplier='2'><mi>x</mi></mstyle></math>";
+    let formula = transform(&parse(source).unwrap()).unwrap();
+    let Formula::Sequence(children) = &formula else {
+        panic!("missing root row: {formula:?}")
+    };
+    let [Formula::Styled { style, content }] = children.as_slice() else {
+        panic!("missing mstyle style: {formula:?}")
+    };
+    assert_eq!(
+        style.math_size,
+        Some(Length {
+            value: 2.0,
+            unit: LengthUnit::Em
+        })
+    );
+    assert_eq!(style.script_size_multiplier, Some(2.0));
+    assert!(matches!(content.as_ref(), Formula::Style(_)));
+    let output = write(&formula).unwrap();
+    assert!(output.contains("mathsize=\"2em\""), "{output}");
+    assert!(output.contains("scriptsizemultiplier=\"2\""), "{output}");
+    assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
+}
+
+#[test]
+fn invalid_sizing_values_refuse() {
+    for attribute in [
+        "mathsize='-1em'",
+        "mathsize='0'",
+        "mathsize='small'",
+        "scriptsizemultiplier='0'",
+        "scriptsizemultiplier='-2'",
+        "scriptsizemultiplier='2em'",
+    ] {
+        let source = format!("<math><mstyle {attribute}><mi>x</mi></mstyle></math>");
+        let error = transform(&parse(&source).unwrap()).unwrap_err();
+        assert_eq!(
+            error.kind,
+            TransformErrorKind::UnsupportedAttribute,
+            "{attribute}"
+        );
+    }
+}
+
+#[test]
+fn fraction_alignment_and_math_indentalign_roundtrip() {
+    let source = "<math indentalign='left'><mfrac numalign='left' denomalign='right'><mi>x</mi><mi>y</mi></mfrac></math>";
+    let formula = transform(&parse(source).unwrap()).unwrap();
+    let Formula::Styled { style, content } = &formula else {
+        panic!("missing math style: {formula:?}")
+    };
+    assert_eq!(style.indent_align, Some(IndentAlign::Left));
+    let Formula::Sequence(children) = content.as_ref() else {
+        panic!("missing math row: {content:?}")
+    };
+    let [Formula::Styled { style, .. }] = children.as_slice() else {
+        panic!("missing fraction style: {content:?}")
+    };
+    assert_eq!(style.numerator_align, Some(ColumnAlign::Left));
+    assert_eq!(style.denominator_align, Some(ColumnAlign::Right));
+    let output = write(&formula).unwrap();
+    assert!(output.contains("indentalign=\"left\""), "{output}");
+    assert!(output.contains("numalign=\"left\""), "{output}");
+    assert!(output.contains("denomalign=\"right\""), "{output}");
+    assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
+}
+
+#[test]
+fn invalid_alignment_values_and_owners_refuse() {
+    for source in [
+        "<math><mfrac numalign='justify'><mi>x</mi><mi>y</mi></mfrac></math>",
+        "<math><mfrac denomalign='middle'><mi>x</mi><mi>y</mi></mfrac></math>",
+        "<math><mrow numalign='left'><mi>x</mi></mrow></math>",
+        "<math indentalign='middle'><mi>x</mi></math>",
+        "<math><mrow indentalign='left'><mi>x</mi></mrow></math>",
+    ] {
+        let error = transform(&parse(source).unwrap()).unwrap_err();
+        assert_eq!(
+            error.kind,
+            TransformErrorKind::UnsupportedAttribute,
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn table_styling_roundtrips_and_refuses_the_wire() {
+    let source = "<math><mtable rowlines='solid' columnalign='left right' rowalign='top bottom' rowspacing='1em 2em' columnspacing='3pt' width='4em' side='left'><mtr><mtd><mi>x</mi></mtd><mtd><mi>y</mi></mtd></mtr><mtr><mtd><mi>x</mi></mtd><mtd><mi>y</mi></mtd></mtr></mtable></math>";
+    let formula = transform(&parse(source).unwrap()).unwrap();
+    let Formula::Sequence(children) = &formula else {
+        panic!("missing root row: {formula:?}")
+    };
+    let [Formula::Table(_, style)] = children.as_slice() else {
+        panic!("missing table: {formula:?}")
+    };
+    assert_eq!(style.row_lines, TableLines::Solid);
+    assert_eq!(
+        style.column_align,
+        vec![ColumnAlign::Left, ColumnAlign::Right]
+    );
+    assert_eq!(style.row_align, vec![RowAlign::Top, RowAlign::Bottom]);
+    assert_eq!(style.row_spacing.len(), 2);
+    assert_eq!(style.column_spacing.len(), 1);
+    assert!(style.width.is_some());
+    assert_eq!(style.side, Some(LabelSide::Left));
+    let output = write(&formula).unwrap();
+    for attribute in [
+        "rowlines=\"solid\"",
+        "columnalign=\"left right\"",
+        "rowalign=\"top bottom\"",
+        "rowspacing=\"1em 2em\"",
+        "columnspacing=\"3pt\"",
+        "width=\"4em\"",
+        "side=\"left\"",
+    ] {
+        assert!(output.contains(attribute), "{attribute}: {output}");
+    }
+    assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
+    // The envelope carries only the two rule spellings; the rest refuses.
+    assert!(formula.to_wire().is_err());
+}
+
+#[test]
+fn invalid_table_styling_values_refuse() {
+    for attribute in [
+        "rowlines='dashed'",
+        "columnalign='left middle'",
+        "rowalign='under'",
+        "rowspacing='wide'",
+        "columnspacing='2px 3'",
+        "width='50%'",
+        "side='center'",
+    ] {
+        let source =
+            format!("<math><mtable {attribute}><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>");
+        let error = transform(&parse(&source).unwrap()).unwrap_err();
+        assert_eq!(
+            error.kind,
+            TransformErrorKind::UnsupportedAttribute,
+            "{attribute}"
+        );
     }
 }
