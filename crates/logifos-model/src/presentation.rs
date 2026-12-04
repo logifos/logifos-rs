@@ -52,6 +52,13 @@ pub struct PresentationStyle {
     /// placement; the asymmetric placement is carried but not exercised by
     /// the corpora.
     pub symmetric: Option<bool>,
+    /// The mstyle absolute size (Core 3.1.4 mathsize); a percentage
+    /// resolves against the inherited size.
+    pub math_size: Option<Length>,
+    /// The mstyle script-size multiplier (Core 3.1.4 scriptsizemultiplier):
+    /// each scriptlevel step multiplies the size by this factor instead of
+    /// the face's MATH constants.
+    pub script_size_multiplier: Option<f64>,
 }
 
 /// A supported MathML mathvariant spelling, retained for font selection.
@@ -292,6 +299,8 @@ impl PresentationStyle {
             && (self.left_space.is_none() || matches!(content, Formula::Operator(_)))
             && (self.movable_limits.is_none() || matches!(content, Formula::Operator(_)))
             && (self.symmetric.is_none() || matches!(content, Formula::Operator(_)))
+            && (self.math_size.is_none() || grouping)
+            && (self.script_size_multiplier.is_none() || grouping)
             && (self.accent.is_none()
                 || matches!(content, Formula::Over(..) | Formula::UnderOver(..)))
             && (self.column_align.is_none() || (cell && matches!(content, Formula::Sequence(_))))

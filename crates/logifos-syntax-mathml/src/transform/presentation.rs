@@ -185,6 +185,21 @@ pub(super) fn attributes(
                     style.script_min_size = parse_length(value);
                     style.script_min_size.is_some()
                 }
+                // The mstyle absolute size (Core 3.1.4): a positive
+                // length-percentage; "normal" is the inherited size.
+                "mathsize" if element.name.local == "mstyle" => {
+                    if value.eq_ignore_ascii_case("normal") {
+                        true
+                    } else {
+                        style.math_size = positive_length(value);
+                        style.math_size.is_some()
+                    }
+                }
+                // The script-size multiplier (Core 3.1.4): a positive number.
+                "scriptsizemultiplier" if element.name.local == "mstyle" => {
+                    style.script_size_multiplier = positive_number(value);
+                    style.script_size_multiplier.is_some()
+                }
                 // The stretch ceiling rides mo into layout (Core 3.2.4).
                 "maxsize" if element.name.local == "mo" => {
                     style.max_size = parse_length(value);
@@ -294,6 +309,19 @@ fn is_medium_space_stamp(value: &str) -> bool {
         .strip_suffix("em")
         .and_then(|number| number.parse::<f64>().ok())
         .is_some_and(|em| (em - 5.0 / 18.0).abs() < 1e-4)
+}
+
+/// A CSS length-percentage a font size can take: zero and negative sizes
+/// are invalid.
+fn positive_length(value: &str) -> Option<logifos_model::Length> {
+    let length = parse_length(value)?;
+    (length.value.is_finite() && length.value > 0.0).then_some(length)
+}
+
+/// A positive, finite number: the scriptsizemultiplier grammar.
+fn positive_number(value: &str) -> Option<f64> {
+    let number = value.trim().parse::<f64>().ok()?;
+    (number.is_finite() && number > 0.0).then_some(number)
 }
 
 fn script_level(value: &str) -> Option<ScriptLevel> {
