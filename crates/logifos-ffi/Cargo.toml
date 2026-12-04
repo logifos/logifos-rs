@@ -11,5 +11,12 @@ repository.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = []
+# Magnus bindings for the MRI extension tier (logifos-ruby's
+# ext/logifos_native); the portable cdylib never enables them.
+ruby = ["dep:magnus"]
+
 [dependencies]
 logifos-facade = { path = "../logifos-facade" }
+magnus = { version = "0.9", optional = true }
