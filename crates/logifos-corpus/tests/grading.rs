@@ -106,7 +106,9 @@ fn typed_refusals_and_integrity_failures_are_counted_without_skips() {
 
 #[test]
 fn synthetic_font_exercises_layout_emit_and_missing_glyph_refusal() {
-    let bytes = font_support::FontBuilder::new(&[('x', 1)], 250, false).finish();
+    // A bare single-character mi resolves through its plane-1 italic
+    // character (Core 3.2.1), which rides the same glyph here.
+    let bytes = font_support::FontBuilder::new(&[('x', 1), ('\u{1d465}', 1)], 250, false).finish();
     let hash = font_support::digest(&bytes);
     let mut fonts = FontProvider::new(
         &[FontResource {
@@ -234,7 +236,13 @@ fn writer_and_parser_resource_refusals_keep_distinct_stages() {
 
 #[test]
 fn canonical_corpus_reaches_svg_with_a_pinned_font() {
-    let bytes = font_support::FontBuilder::new(&[('q', 1), ('z', 1)], 250, false).finish();
+    // The identifiers resolve through their plane-1 italic characters.
+    let bytes = font_support::FontBuilder::new(
+        &[('q', 1), ('z', 1), ('\u{1d45e}', 1), ('\u{1d467}', 1)],
+        250,
+        false,
+    )
+    .finish();
     let hash = font_support::digest(&bytes);
     let mut fonts = FontProvider::new(
         &[FontResource {
@@ -268,7 +276,7 @@ fn canonical_corpus_reaches_svg_with_a_pinned_font() {
 
 #[test]
 fn presentation_containers_complete_the_grading_pipeline() {
-    let bytes = font_support::FontBuilder::new(&[('x', 1)], 250, false).finish();
+    let bytes = font_support::FontBuilder::new(&[('x', 1), ('\u{1d465}', 1)], 250, false).finish();
     let hash = font_support::digest(&bytes);
     let mut fonts = FontProvider::new(
         &[FontResource {

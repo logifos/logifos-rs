@@ -1,4 +1,6 @@
-use logifos_model::{Formula, LineBreakStyle, PresentationStyle, TableLines, MAX_DEPTH, MAX_NODES};
+use logifos_model::{
+    Formula, LineBreakStyle, MathVariant, PresentationStyle, TableLines, MAX_DEPTH, MAX_NODES,
+};
 use logifos_syntax_mathml::{
     parse, transform, write, MathmlDocument, Node, TransformError, TransformErrorKind,
     MATHML_NAMESPACE,
@@ -16,6 +18,18 @@ fn converted(source: &str) -> Formula {
 
 fn symbol(text: &str) -> Formula {
     Formula::Symbol(text.into())
+}
+
+/// Core 3.2.1: a single-character mi carries the italic mathvariant by
+/// default.
+fn identifier(text: &str) -> Formula {
+    Formula::Styled {
+        style: PresentationStyle {
+            math_variant: Some(MathVariant::Italic),
+            ..Default::default()
+        },
+        content: Box::new(symbol(text)),
+    }
 }
 
 fn operator(text: &str) -> Formula {
@@ -74,13 +88,14 @@ fn implicit_row_retains_token_order_and_symbol_identity() {
     assert_eq!(
         converted("<math><mi>q</mi><mo>+</mo><mn>17</mn><mtext> units </mtext><mi>+</mi></math>"),
         Formula::Sequence(vec![
-            symbol("q"),
+            identifier("q"),
             Formula::Operator("+".into()),
             symbol("17"),
             // Token whitespace collapses per MathML Core: the mtext's
             // boundary spaces drop before the glyph gate ever runs.
             symbol("units"),
-            symbol("+"),
+            // An mi holding an operator character is still an identifier.
+            identifier("+"),
         ])
     );
 }
@@ -106,7 +121,7 @@ fn empty_singleton_and_nested_rows_keep_grouping() {
         converted("<math><mrow/><mrow><mi>r</mi><mrow><mn>8</mn></mrow></mrow></math>"),
         Formula::Sequence(vec![
             Formula::Sequence(vec![]),
-            Formula::Sequence(vec![symbol("r"), Formula::Sequence(vec![symbol("8")])]),
+            Formula::Sequence(vec![identifier("r"), Formula::Sequence(vec![symbol("8")])]),
         ])
     );
 }
@@ -131,8 +146,8 @@ fn separate_scripts_use_base_then_script() {
             "<math><msub><mi>a</mi><mn>3</mn></msub><msup><mi>b</mi><mn>5</mn></msup></math>"
         ),
         Formula::Sequence(vec![
-            Formula::Subscript(Box::new(symbol("a")), Box::new(symbol("3"))),
-            Formula::Superscript(Box::new(symbol("b")), Box::new(symbol("5"))),
+            Formula::Subscript(Box::new(identifier("a")), Box::new(symbol("3"))),
+            Formula::Superscript(Box::new(identifier("b")), Box::new(symbol("5"))),
         ])
     );
 }
@@ -143,13 +158,13 @@ fn nested_fraction_and_scripts_keep_each_operand() {
         converted("<math><msup><msub><mi>z</mi><mi>j</mi></msub><mfrac><mn>7</mn><msup><mi>t</mi><mn>2</mn></msup></mfrac></msup></math>"),
         Formula::Sequence(vec![Formula::Superscript(
             Box::new(Formula::Subscript(
-                Box::new(symbol("z")),
-                Box::new(symbol("j")),
+                Box::new(identifier("z")),
+                Box::new(identifier("j")),
             )),
             Box::new(Formula::Fraction(
                 Box::new(symbol("7")),
                 Box::new(Formula::Superscript(
-                    Box::new(symbol("t")),
+                    Box::new(identifier("t")),
                     Box::new(symbol("2")),
                 )),
             )),
@@ -174,7 +189,7 @@ fn decoded_text_and_cdata_keep_unicode_and_collapse_whitespace() {
 
 #[test]
 fn namespace_prefixes_do_not_change_formula() {
-    let expected = Formula::Sequence(vec![symbol("ν")]);
+    let expected = Formula::Sequence(vec![identifier("ν")]);
     assert_eq!(converted("<math><mi>ν</mi></math>"), expected);
     assert_eq!(
         converted(&format!(
@@ -195,7 +210,7 @@ fn radicals_map_the_radicand_and_index() {
     assert_eq!(
         converted("<math><msqrt><mi>x</mi><mo>+</mo><mn>1</mn></msqrt></math>"),
         Formula::Sequence(vec![Formula::Sqrt(Box::new(Formula::Sequence(vec![
-            symbol("x"),
+            identifier("x"),
             operator("+"),
             symbol("1"),
         ])))])
@@ -207,7 +222,7 @@ fn radicals_map_the_radicand_and_index() {
     assert_eq!(
         converted("<math><mroot><mi>x</mi><mn>3</mn></mroot></math>"),
         Formula::Sequence(vec![Formula::Root(
-            Box::new(symbol("x")),
+            Box::new(identifier("x")),
             Box::new(symbol("3")),
         )])
     );
@@ -217,12 +232,12 @@ fn radicals_map_the_radicand_and_index() {
 fn mroot_outside_its_arity_becomes_a_row() {
     assert_eq!(
         converted("<math><mroot><mi>x</mi></mroot></math>"),
-        Formula::Sequence(vec![Formula::Sequence(vec![symbol("x")])])
+        Formula::Sequence(vec![Formula::Sequence(vec![identifier("x")])])
     );
     assert_eq!(
         converted("<math><mroot><mi>a</mi><mn>3</mn><mn>4</mn></mroot></math>"),
         Formula::Sequence(vec![Formula::Sequence(vec![
-            symbol("a"),
+            identifier("a"),
             symbol("3"),
             symbol("4")
         ])])
@@ -238,7 +253,7 @@ fn fences_become_stretchy_operators() {
         converted("<math><mfenced><mi>x</mi><mo>+</mo><mn>1</mn></mfenced></math>"),
         Formula::Sequence(vec![Formula::Sequence(vec![
             operator("("),
-            symbol("x"),
+            identifier("x"),
             operator(","),
             operator("+"),
             operator(","),
@@ -251,7 +266,7 @@ fn fences_become_stretchy_operators() {
         converted("<math><mfenced separators=''><mi>x</mi><mo>+</mo><mn>1</mn></mfenced></math>"),
         Formula::Sequence(vec![Formula::Sequence(vec![
             operator("("),
-            symbol("x"),
+            identifier("x"),
             operator("+"),
             symbol("1"),
             operator(")"),
@@ -263,16 +278,19 @@ fn fences_become_stretchy_operators() {
         ),
         Formula::Sequence(vec![Formula::Sequence(vec![
             operator("["),
-            symbol("x"),
+            identifier("x"),
             operator(";"),
-            symbol("y"),
+            identifier("y"),
             operator("]"),
         ])]),
     );
     // An empty open omits that fence.
     assert_eq!(
         converted("<math><mfenced open=''><mi>x</mi></mfenced></math>"),
-        Formula::Sequence(vec![Formula::Sequence(vec![symbol("x"), operator(")")])]),
+        Formula::Sequence(vec![Formula::Sequence(vec![
+            identifier("x"),
+            operator(")")
+        ])]),
     );
     let expected = |token: &str| Formula::Sequence(vec![Formula::Operator(token.into())]);
     for token in ["(", ")", "[", "]", "{", "}", "|"] {
@@ -308,7 +326,7 @@ fn tables_map_rows_of_anonymous_row_cells() {
                 Formula::Sequence(vec![symbol("1")]),
                 Formula::Sequence(vec![symbol("2")]),
             ],
-            vec![Formula::Sequence(vec![symbol("a"), operator("+")])],
+            vec![Formula::Sequence(vec![identifier("a"), operator("+")])],
         ], TableLines::None, TableLines::None)])
     );
     assert_eq!(
@@ -341,7 +359,7 @@ fn tables_map_rows_of_anonymous_row_cells() {
         ),
         Formula::Sequence(vec![Formula::Table(vec![vec![
             Formula::Sequence(vec![symbol("0")]),
-            Formula::Sequence(vec![symbol("x")]),
+            Formula::Sequence(vec![identifier("x")]),
         ]], TableLines::None, TableLines::None)])
     );
 }
@@ -505,8 +523,8 @@ fn construct_attributes_refuse_even_when_empty_or_default() {
     assert_eq!(
         converted("<math><mfrac linethickness='1'><mi>x</mi><mi>y</mi></mfrac></math>"),
         Formula::Sequence(vec![Formula::Fraction(
-            Box::new(symbol("x")),
-            Box::new(symbol("y")),
+            Box::new(identifier("x")),
+            Box::new(identifier("y")),
         )]),
     );
 }
@@ -586,16 +604,17 @@ fn nested_token_markup_refuses_instead_of_flattening() {
 #[test]
 fn non_whitespace_character_data_becomes_an_implied_token() {
     // Core 3.2: character data in a container is an implied token, kept
-    // verbatim like an mi.
+    // verbatim like an mi — and, like a multi-character mi, upright: the
+    // italic default of Core 3.2.1 is the mi element's, not the container's.
     for text in ["lost", "\u{a0}", "\u{2003}"] {
         assert_eq!(
             converted(&format!(
                 "<math><mrow><mi>x</mi>{text}<mi>y</mi></mrow></math>"
             )),
             Formula::Sequence(vec![Formula::Sequence(vec![
-                symbol("x"),
+                identifier("x"),
                 symbol(text),
-                symbol("y"),
+                identifier("y"),
             ])]),
         );
     }
@@ -715,7 +734,7 @@ fn menclose_carries_its_notation_verbatim_and_defaults_to_box() {
         with_notation,
         Formula::Sequence(vec![Formula::Menclose {
             notation: "circle box".into(),
-            content: Box::new(Formula::Sequence(vec![Formula::Symbol("x".into())]))
+            content: Box::new(Formula::Sequence(vec![identifier("x")]))
         }])
     );
     let default = converted("<math><menclose><mi>x</mi></menclose></math>");
@@ -723,7 +742,7 @@ fn menclose_carries_its_notation_verbatim_and_defaults_to_box() {
         default,
         Formula::Sequence(vec![Formula::Menclose {
             notation: "box".into(),
-            content: Box::new(Formula::Sequence(vec![Formula::Symbol("x".into())]))
+            content: Box::new(Formula::Sequence(vec![identifier("x")]))
         }])
     );
 }

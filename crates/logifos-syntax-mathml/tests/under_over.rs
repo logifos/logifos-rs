@@ -1,10 +1,22 @@
-use logifos_model::{Formula, MAX_DEPTH};
+use logifos_model::{Formula, MathVariant, PresentationStyle, MAX_DEPTH};
 use logifos_syntax_mathml::{
     parse, transform, write, TransformErrorKind, WriteErrorKind, MATHML_NAMESPACE,
 };
 
 fn symbol(text: &str) -> Formula {
     Formula::Symbol(text.into())
+}
+
+/// Core 3.2.1: a single-character mi carries the italic mathvariant by
+/// default.
+fn identifier(text: &str) -> Formula {
+    Formula::Styled {
+        style: PresentationStyle {
+            math_variant: Some(MathVariant::Italic),
+            ..Default::default()
+        },
+        content: Box::new(symbol(text)),
+    }
 }
 
 fn formula(source: &str) -> Formula {
@@ -62,11 +74,11 @@ fn nested_limits_preserve_empty_singleton_and_multi_child_rows() {
                 Box::new(Formula::Sequence(vec![])),
                 Box::new(symbol("top")),
             )),
-            Box::new(Formula::Sequence(vec![symbol("i")])),
+            Box::new(Formula::Sequence(vec![identifier("i")])),
             Box::new(Formula::Sequence(vec![
-                symbol("a"),
+                identifier("a"),
                 Formula::Operator("+".into()),
-                symbol("b"),
+                identifier("b"),
             ])),
         )]),
         body,
@@ -97,7 +109,7 @@ fn other_arities_use_core_row_semantics_without_losing_children() {
             roundtrip(
                 &format!("<math><{name}>{children}</{name}></math>"),
                 Formula::Sequence(vec![Formula::Sequence(
-                    (0..count).map(|i| symbol(&i.to_string())).collect(),
+                    (0..count).map(|i| identifier(&i.to_string())).collect(),
                 )]),
                 &format!("<mrow>{children}</mrow>"),
             );
@@ -134,7 +146,7 @@ fn unsupported_presentation_attributes_refuse_at_their_owner() {
     assert_eq!(
         formula("<math><munder accentunder='true'><mi>x</mi><mo>\u{2d9}</mo></munder></math>"),
         Formula::Sequence(vec![Formula::Under(
-            Box::new(symbol("x")),
+            Box::new(identifier("x")),
             Box::new(Formula::Operator("\u{2d9}".into()))
         )])
     );
@@ -149,7 +161,7 @@ fn unsupported_content_refuses_even_at_row_fallback_arities() {
             formula(&format!(
                 "<math><{name}><mi>x</mi><!--note--></{name}></math>"
             )),
-            Formula::Sequence(vec![Formula::Sequence(vec![symbol("x")])])
+            Formula::Sequence(vec![Formula::Sequence(vec![identifier("x")])])
         );
         {
             let error = transform(

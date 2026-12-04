@@ -1,4 +1,6 @@
-use logifos_model::{Formula, MathColor, PresentationStyle, TableLines, MAX_DEPTH, MAX_NODES};
+use logifos_model::{
+    Formula, MathColor, MathVariant, PresentationStyle, TableLines, MAX_DEPTH, MAX_NODES,
+};
 use logifos_syntax_mathml::{
     parse, transform, write, MathmlDocument, Node, TransformErrorKind, WriteErrorKind,
     MATHML_NAMESPACE,
@@ -8,6 +10,18 @@ const CONTAINERS: [&str; 4] = ["mstyle", "merror", "mpadded", "mphantom"];
 
 fn symbol(text: &str) -> Formula {
     Formula::Symbol(text.into())
+}
+
+/// Core 3.2.1: a single-character mi carries the italic mathvariant by
+/// default.
+fn identifier(text: &str) -> Formula {
+    Formula::Styled {
+        style: PresentationStyle {
+            math_variant: Some(MathVariant::Italic),
+            ..PresentationStyle::default()
+        },
+        content: Box::new(symbol(text)),
+    }
 }
 
 fn container(name: &str, children: Vec<Formula>) -> Formula {
@@ -49,7 +63,7 @@ fn refused(body: &str, kind: TransformErrorKind, path: &str) {
 fn containers_preserve_empty_singleton_and_multiple_children() {
     for name in CONTAINERS {
         for count in 0..=3 {
-            let children: Vec<_> = (0..count).map(|i| symbol(&i.to_string())).collect();
+            let children: Vec<_> = (0..count).map(|i| identifier(&i.to_string())).collect();
             let tokens: Vec<_> = (0..count).map(|i| format!("<mi>{i}</mi>")).collect();
             roundtrip(
                 &format!("<{name}>\n {} \t</{name}>", tokens.join("\r\n")),
@@ -64,7 +78,7 @@ fn containers_preserve_empty_singleton_and_multiple_children() {
 fn nested_containers_roundtrip_in_tables_and_scripts() {
     let body = "<mtable><mtr><mtd><msubsup><mstyle><merror><mpadded><mphantom><mi>x</mi></mphantom></mpadded></merror></mstyle><mphantom></mphantom><mpadded><mi>y</mi></mpadded></msubsup></mtd></mtr></mtable>";
     let nested = Formula::Style(vec![Formula::ErrorGroup(vec![Formula::Padded(vec![
-        Formula::Phantom(vec![symbol("x")]),
+        Formula::Phantom(vec![identifier("x")]),
     ])])]);
     roundtrip(
         body,
@@ -72,7 +86,7 @@ fn nested_containers_roundtrip_in_tables_and_scripts() {
             vec![vec![Formula::Sequence(vec![Formula::SubSup(
                 Box::new(nested),
                 Box::new(Formula::Phantom(vec![])),
-                Box::new(Formula::Padded(vec![symbol("y")])),
+                Box::new(Formula::Padded(vec![identifier("y")])),
             )])]],
             TableLines::None,
             TableLines::None,
@@ -85,9 +99,9 @@ fn nested_containers_roundtrip_in_tables_and_scripts() {
 fn presentation_names_accept_mathml_namespaces_and_refuse_foreign_ones() {
     for name in CONTAINERS.into_iter().chain(["semantics"]) {
         let expected = if name == "semantics" {
-            symbol("x")
+            identifier("x")
         } else {
-            container(name, vec![symbol("x")])
+            container(name, vec![identifier("x")])
         };
         for body in [
             format!("<{name} xmlns='{MATHML_NAMESPACE}'><mi>x</mi></{name}>"),
@@ -137,7 +151,7 @@ fn row_like_content_keeps_exact_refusal_paths() {
         // and the formula keeps its elements.
         roundtrip(
             &format!("<{name}><mi>x</mi><!--note--></{name}>"),
-            container(name, vec![symbol("x")]),
+            container(name, vec![identifier("x")]),
             &format!("<{name}><mi>x</mi></{name}>"),
         );
         refused(
@@ -145,12 +159,14 @@ fn row_like_content_keeps_exact_refusal_paths() {
             TransformErrorKind::UnsupportedElement,
             "/root/children/0/children/1",
         );
+        // The italic default rides the same style as the explicit color.
         roundtrip(
             &format!("<{name}><mi mathcolor='red'>x</mi></{name}>"),
             container(
                 name,
                 vec![Formula::Styled {
                     style: PresentationStyle {
+                        math_variant: Some(MathVariant::Italic),
                         math_color: Some(MathColor::Red),
                         ..PresentationStyle::default()
                     },
@@ -166,7 +182,7 @@ fn row_like_content_keeps_exact_refusal_paths() {
 fn semantics_keeps_only_its_first_element_and_ignores_annotation_payloads() {
     roundtrip(
         "<semantics>\n<mphantom><mi>x</mi></mphantom>\n<annotation encoding='text/plain'>meaning<!--note--></annotation><annotation-xml encoding='application/xml'><foreign xmlns='urn:foreign' flag='yes'>content</foreign></annotation-xml><mo>^</mo></semantics>",
-        Formula::Phantom(vec![symbol("x")]),
+        Formula::Phantom(vec![identifier("x")]),
         "<mphantom><mi>x</mi></mphantom>",
     );
     roundtrip(
@@ -176,7 +192,7 @@ fn semantics_keeps_only_its_first_element_and_ignores_annotation_payloads() {
     );
     roundtrip(
         "<semantics><semantics><mi>x</mi></semantics></semantics>",
-        symbol("x"),
+        identifier("x"),
         "<mi>x</mi>",
     );
 }
@@ -210,6 +226,7 @@ fn semantics_requires_a_presentational_first_element() {
         "<semantics><mi mathcolor='red'>x</mi><annotation/></semantics>",
         Formula::Styled {
             style: PresentationStyle {
+                math_variant: Some(MathVariant::Italic),
                 math_color: Some(MathColor::Red),
                 ..PresentationStyle::default()
             },
@@ -226,7 +243,7 @@ fn semantics_keeps_row_like_whitespace_and_content_policy() {
     for (before, after) in [("", ""), ("<!--note-->", ""), ("", "<!--note-->")] {
         roundtrip(
             &format!("<semantics>{before}<mi>x</mi>{after}</semantics>"),
-            symbol("x"),
+            identifier("x"),
             "<mi>x</mi>",
         );
     }

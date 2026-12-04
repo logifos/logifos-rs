@@ -65,7 +65,10 @@ fn refusal(kind: WriteErrorKind, location: &str) -> WriteError {
 /// The root must be a sequence, as produced by [`crate::transform`]. Nested
 /// sequences remain explicit `mrow` elements, including empty and singleton
 /// rows. All symbols use `mi`, since Formula does not distinguish identifier,
-/// number and text tokens. Operators retain their exact supported spelling.
+/// number and text tokens — except an unstyled single character, which writes
+/// as `mn` for a digit and `mtext` otherwise: Core 3.2.1 makes a
+/// single-character `mi` italic by default, and the default writes bare.
+/// Operators retain their exact supported spelling.
 /// Typed presentation hints retain their owning element, including table cells.
 /// Attribute values use canonical case and decimal integer spellings.
 /// Script constructs retain their distinct elements and ordered operands,
@@ -181,6 +184,16 @@ impl SyntaxBuilder {
                     "mo"
                 } else if matches!(formula, Formula::StringLiteral(_)) {
                     "ms"
+                } else if matches!(formula, Formula::Symbol(_)) && text.chars().count() == 1 {
+                    // Core 3.2.1: a single-character mi is italic by default,
+                    // so an unstyled single character writes as the token that
+                    // takes no variant — mn for a digit, mtext otherwise — and
+                    // reparses as the same unstyled symbol.
+                    if text.chars().all(|character| character.is_ascii_digit()) {
+                        "mn"
+                    } else {
+                        "mtext"
+                    }
                 } else {
                     "mi"
                 }
@@ -506,12 +519,18 @@ impl SyntaxBuilder {
             return Err(refusal(WriteErrorKind::InvalidStructure, location));
         }
         let mut element = self.element(content, location, depth)?;
+        // Core 3.2.1: a styled symbol carries a mathvariant on an mi; a
+        // single-character symbol styled otherwise keeps the mn/mtext
+        // spelling that takes no default, or the reparse would gain one.
+        if matches!(content, Formula::Symbol(_)) && style.math_variant.is_some() {
+            element.name.local = "mi".into();
+        }
         Self::style_attributes(&mut element, style);
         Ok(element)
     }
 
     fn style_attributes(element: &mut Element, style: logifos_model::PresentationStyle) {
-        use logifos_model::{MathDisplay, ScriptLevel};
+        use logifos_model::{MathDisplay, MathVariant, ScriptLevel};
         let mut attribute = |name: &str, value: String| {
             element.attributes.push(crate::Attribute {
                 name: QualifiedName {
@@ -546,7 +565,16 @@ impl SyntaxBuilder {
             );
         }
         if let Some(variant) = style.math_variant {
-            attribute("mathvariant", variant.as_str().into());
+            // Core 3.2.1: a single-character mi is italic by default, so
+            // that default writes bare — the canonical spelling the explicit
+            // mathvariant="italic" on the same token shares, which keeps
+            // parse, write and reparse the identical tree.
+            let default_italic = variant == MathVariant::Italic
+                && element.name.local == "mi"
+                && matches!(element.children.as_slice(), [Node::Text(text)] if text.chars().count() == 1);
+            if !default_italic {
+                attribute("mathvariant", variant.as_str().into());
+            }
         }
         if let Some(color) = style.math_color {
             attribute("mathcolor", color.spelling());

@@ -167,7 +167,9 @@ fn cmap_table(characters: &[(char, u16)]) -> Vec<u8> {
     cmap
 }
 
-/// An OTF-flavored face: 'x' is a real Type 2 charstring (stored
+/// An OTF-flavored face: 'x' and its plane-1 italic counterpart (the glyph a
+/// bare single-character mi resolves to, Core 3.2.1) share a real Type 2
+/// charstring (stored
 /// unencrypted in the CharStrings INDEX) whose rmoveto, rrcurveto and
 /// hlineto make one cubic segment and one line (font-unit points (0,0)
 /// (125,0) (125,125) (125,125) (250,125)); the coordinates are
@@ -244,7 +246,7 @@ pub fn cff_font() -> Vec<u8> {
             (*b"hhea", hhea),
             (*b"maxp", maxp),
             (*b"hmtx", hmtx),
-            (*b"cmap", cmap_table(&[('x', 1)])),
+            (*b"cmap", cmap_table(&[('x', 1), ('\u{1d465}', 1)])),
             (*b"CFF ", cff),
             (*b"MATH", math_table(250, false)),
         ]),

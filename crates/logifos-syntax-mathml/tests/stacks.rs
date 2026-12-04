@@ -129,8 +129,9 @@ fn carries_rows_roundtrip_with_crossouts_and_placeholders() {
     let output = write(&formula).unwrap();
     assert_eq!(transform(&parse(&output).unwrap()).unwrap(), formula);
     // The group crossout distributes onto the cells that lack their own;
-    // the crossed placeholder keeps its mscarry wrapper.
-    assert!(output.contains("<mscarry crossout=\"updiagonalstrike\"><mi>2</mi></mscarry>"));
+    // the crossed placeholder keeps its mscarry wrapper, and the single
+    // digit keeps the mn spelling that takes no default variant.
+    assert!(output.contains("<mscarry crossout=\"updiagonalstrike\"><mn>2</mn></mscarry>"));
     assert!(output.contains("<mscarry crossout=\"updiagonalstrike\"><none></none></mscarry>"));
 }
 

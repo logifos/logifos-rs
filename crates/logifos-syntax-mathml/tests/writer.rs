@@ -132,10 +132,64 @@ fn only_sequence_radicands_roundtrip_through_msqrt() {
         Box::new(symbol("x")),
         Box::new(symbol("3")),
     )]));
+    // An unstyled single character writes as the token that takes no
+    // variant (Core 3.2.1 makes a bare mi italic).
     assert!(
-        output.contains("<mroot><mi>x</mi><mi>3</mi></mroot>"),
+        output.contains("<mroot><mtext>x</mtext><mn>3</mn></mroot>"),
         "root bytes: {output}"
     );
+}
+
+#[test]
+fn single_character_tokens_write_their_canonical_spelling() {
+    // Core 3.2.1: a single-character mi is italic by default, so that
+    // default writes bare; an unstyled single character, which a bare mi
+    // would reparse as italic, writes as the token that takes no variant.
+    let document = |body: &str| format!("<math xmlns=\"{MATHML_NAMESPACE}\">{body}</math>");
+    let italic = |text: &str| Formula::Styled {
+        style: logifos_model::PresentationStyle {
+            math_variant: Some(logifos_model::MathVariant::Italic),
+            ..Default::default()
+        },
+        content: Box::new(symbol(text)),
+    };
+    assert_eq!(
+        write(&Formula::Sequence(vec![italic("x")])).unwrap(),
+        document("<mi>x</mi>")
+    );
+    assert_eq!(
+        write(&Formula::Sequence(vec![
+            symbol("1"),
+            symbol("x"),
+            symbol("7a"),
+            italic("Ω"),
+        ]))
+        .unwrap(),
+        document("<mn>1</mn><mtext>x</mtext><mi>7a</mi><mi>Ω</mi>")
+    );
+    // Every spelling of the same tree writes the same bytes, and the
+    // explicit non-default variant keeps its attribute.
+    for source in [
+        "<math><mi>x</mi></math>",
+        "<math><mi mathvariant='italic'>x</mi></math>",
+    ] {
+        let formula = transform(&parse(source).unwrap()).unwrap();
+        let output = write(&formula).unwrap();
+        assert_eq!(output, document("<mi>x</mi>"), "{source}");
+        assert_eq!(transform(&parse(&output).unwrap()).unwrap(), formula);
+    }
+    let upright =
+        transform(&parse("<math><mi mathvariant='normal'>x</mi></math>").unwrap()).unwrap();
+    assert_eq!(
+        write(&upright).unwrap(),
+        document("<mi mathvariant=\"normal\">x</mi>")
+    );
+    let mixed =
+        transform(&parse("<math><mn>1</mn><mtext> units </mtext><mi>ab</mi></math>").unwrap())
+            .unwrap();
+    let output = write(&mixed).unwrap();
+    assert_eq!(output, document("<mn>1</mn><mi>units</mi><mi>ab</mi>"));
+    assert_eq!(transform(&parse(&output).unwrap()).unwrap(), mixed);
 }
 
 #[test]
