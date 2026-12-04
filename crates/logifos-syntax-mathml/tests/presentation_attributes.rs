@@ -290,3 +290,25 @@ fn plurimath_rspace_stamp_drops_and_other_lengths_refuse() {
         assert_eq!(outcome, accepted, "rspace={rspace}");
     }
 }
+
+#[test]
+fn operator_limits_and_symmetry_hints_roundtrip() {
+    let source = "<math><mo movablelimits='false' symmetric='true'>∑</mo></math>";
+    let formula = transform(&parse(source).unwrap()).unwrap();
+    let Formula::Sequence(children) = &formula else {
+        panic!("missing root row: {formula:?}")
+    };
+    let [Formula::Styled { style, content }] = children.as_slice() else {
+        panic!("missing operator style: {formula:?}")
+    };
+    assert_eq!(style.movable_limits, Some(false));
+    assert_eq!(style.symmetric, Some(true));
+    assert!(
+        matches!(content.as_ref(), Formula::Operator(_)),
+        "content: {content:?}"
+    );
+    let output = write(&formula).unwrap();
+    assert!(output.contains("movablelimits=\"false\""), "{output}");
+    assert!(output.contains("symmetric=\"true\""), "{output}");
+    assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
+}

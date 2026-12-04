@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+An authored `movablelimits` on `mo` now overrides the operator dictionary's
+property (Core 3.2.4): `movablelimits="false"` keeps underscripts and
+overscripts beneath or above an inline operator, and `movablelimits="true"`
+moves them into scripts where the dictionary keeps them fixed; display style
+keeps the limits either way. An authored `symmetric` is retained through
+write and reparse (the fence stretch already centers on the math axis, the
+symmetric placement). Both hints refuse typed at the wire, whose envelope has
+no slot for them.
+
 A `mathbackground` on the container family (mstyle, merror, mpadded,
 mphantom) or on mspace now paints a panel of the content's metrics behind it,
 in the same bounded color vocabulary the tokens carry (red, blue, a hex

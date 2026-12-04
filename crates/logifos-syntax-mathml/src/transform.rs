@@ -228,6 +228,8 @@ impl Transformer {
             style.left_space = None;
             style.stretchy = None;
             style.max_size = None;
+            style.movable_limits = None;
+            style.symmetric = None;
             style.accent = None;
         }
         // Core 3.2.1: a single-character mi is italic unless mathvariant says

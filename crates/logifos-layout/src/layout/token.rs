@@ -53,6 +53,7 @@ pub(super) fn token<'a>(
                 right_space: None,
                 left_space: None,
                 stretchy_fixed: false,
+                movable_limits: None,
                 max_size_percent: None,
             },
             0.0,
@@ -105,6 +106,7 @@ fn display_operator<'a>(
         right_space: None,
         left_space: None,
         stretchy_fixed: false,
+        movable_limits: None,
         max_size_percent: None,
     })
 }
