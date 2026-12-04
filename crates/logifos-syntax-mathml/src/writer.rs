@@ -613,6 +613,9 @@ impl SyntaxBuilder {
         if let Some(color) = style.math_color {
             attribute("mathcolor", color.spelling());
         }
+        if let Some(background) = style.math_background {
+            attribute("mathbackground", background.spelling());
+        }
         if let Some(space) = style.right_space {
             attribute("rspace", space.to_css());
         }

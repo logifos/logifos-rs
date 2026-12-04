@@ -42,6 +42,8 @@ pub struct PresentationStyle {
     /// The mo's explicit stretch posture: `Some(false)` forces the
     /// operator's fixed form even where the dictionary would stretch.
     pub stretchy: Option<bool>,
+    /// The painted panel behind the content (Core 3.3.6.2 mathbackground).
+    pub math_background: Option<MathColor>,
 }
 
 /// A supported MathML mathvariant spelling, retained for font selection.
@@ -261,6 +263,7 @@ impl PresentationStyle {
             && !matches!(content, Formula::Styled { .. })
             && (grouping
                 || variant_symbol
+                || (self.math_background.is_some() && matches!(content, Formula::Space(..)))
                 || matches!(
                     content,
                     Formula::Operator(_) | Formula::Over(..) | Formula::UnderOver(..)

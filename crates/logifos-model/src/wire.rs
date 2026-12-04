@@ -1240,6 +1240,7 @@ fn encode_node(
                 || style.right_space.is_some()
                 || style.left_space.is_some()
                 || style.stretchy.is_some()
+                || style.math_background.is_some()
                 || style.column_align.is_some();
             let derived = match style.display {
                 Some(MathDisplay::Block) => Some(true),
