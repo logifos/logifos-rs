@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+An mpadded element with authored metrics now adjusts its box instead of
+refusing. The content lays out exactly as it would alone, and the box
+reports the width, height, depth, left space and vertical offset of Core
+3.3.6.2: an absent extent resolves to the content's own, and a percentage
+resolves against that extent. The content keeps its baseline, so a vertical
+offset shifts it inside the box and the left space inserts before it;
+content that overflows the box stays visible. An mpadded without metrics
+stays the plain padded group, and a pseudo-unit such as `width="2"` stays a
+typed refusal. On the wire the metrics ride the Mpadded function's options
+hash, and writing emits them as attributes.
+
 A single-character `mi` with no explicit `mathvariant` now transforms as an
 italic-styled symbol, the MathML Core 3.2.1 default: bare identifiers resolve
 through the plane-1 italic characters, so a bare Greek letter no longer

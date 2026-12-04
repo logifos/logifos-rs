@@ -201,6 +201,26 @@ fn pointer(parent: &str, key: &str) -> String {
     format!("{parent}/{}", key.replace('~', "~0").replace('/', "~1"))
 }
 
+/// A CSS length spelling as [`crate::Length::to_css`] emits it. A bare number
+/// is pixels, matching the transform's reading of authored extents.
+fn parse_css_length(text: &str) -> Option<crate::Length> {
+    let (number, unit) = if let Some(rest) = text.strip_suffix('%') {
+        (rest, crate::LengthUnit::Percent)
+    } else if let Some(rest) = text.strip_suffix("em") {
+        (rest, crate::LengthUnit::Em)
+    } else if let Some(rest) = text.strip_suffix("ex") {
+        (rest, crate::LengthUnit::Ex)
+    } else if let Some(rest) = text.strip_suffix("px") {
+        (rest, crate::LengthUnit::Px)
+    } else if let Some(rest) = text.strip_suffix("pt") {
+        (rest, crate::LengthUnit::Pt)
+    } else {
+        (text, crate::LengthUnit::Px)
+    };
+    let value: f64 = number.parse().ok()?;
+    value.is_finite().then_some(crate::Length { value, unit })
+}
+
 fn closed(object: &Map<String, Value>, allowed: &[&str], path: &str) -> Result<(), WireError> {
     for key in object.keys() {
         if !allowed.contains(&key.as_str()) {
@@ -674,7 +694,7 @@ fn decode_node(
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(Formula::Style(nodes))
         }
-        "Math::Function::Merror" | "Math::Function::Mpadded" | "Math::Function::Phantom" => {
+        "Math::Function::Merror" | "Math::Function::Phantom" => {
             closed(fields, &["parameter_one"], &fields_path)?;
             let value_path = pointer(&fields_path, "parameter_one");
             let children = required(fields, "parameter_one", &fields_path)?
@@ -694,8 +714,66 @@ fn decode_node(
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(match class {
                 "Math::Function::Merror" => Formula::ErrorGroup(nodes),
-                "Math::Function::Mpadded" => Formula::Padded(nodes),
                 _ => Formula::Phantom(nodes),
+            })
+        }
+        "Math::Function::Mpadded" => {
+            closed(fields, &["parameter_one", "options"], &fields_path)?;
+            let value_path = pointer(&fields_path, "parameter_one");
+            let children = required(fields, "parameter_one", &fields_path)?
+                .as_array()
+                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &value_path))?;
+            let nodes = children
+                .iter()
+                .enumerate()
+                .map(|(index, child)| {
+                    decode_value(
+                        child,
+                        &pointer(&value_path, &index.to_string()),
+                        depth + 1,
+                        budget,
+                    )
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut extents = [None; 5];
+            if let Some(options) = fields.get("options") {
+                let map = options.as_object().ok_or_else(|| {
+                    refusal(
+                        WireErrorCode::InvalidValue,
+                        &pointer(&fields_path, "options"),
+                    )
+                })?;
+                for (key, value) in map {
+                    let key_path = pointer(&pointer(&fields_path, "options"), key);
+                    let slot = match key.as_str() {
+                        "width" => 0,
+                        "height" => 1,
+                        "depth" => 2,
+                        "lspace" => 3,
+                        "voffset" => 4,
+                        _ => return Err(refusal(WireErrorCode::UnsupportedField, &key_path)),
+                    };
+                    let text = value
+                        .as_str()
+                        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                    extents[slot] = Some(
+                        parse_css_length(text)
+                            .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
+                    );
+                }
+            }
+            let [width, height, depth, left_space, vertical_offset] = extents;
+            Ok(if extents.iter().all(Option::is_none) {
+                Formula::Padded(nodes)
+            } else {
+                Formula::PaddedBox {
+                    content: nodes,
+                    width,
+                    height,
+                    depth,
+                    left_space,
+                    vertical_offset,
+                }
             })
         }
         "Math::Function::Underset" | "Math::Function::Overset" => {
@@ -1262,6 +1340,40 @@ fn encode_node(
                 )?);
             }
             (class, json!({"parameter_one": encoded}))
+        }
+        Formula::PaddedBox {
+            content,
+            width,
+            height,
+            depth,
+            left_space,
+            vertical_offset,
+        } => {
+            let value_path = pointer(&fields_path, "parameter_one");
+            let mut encoded = Vec::with_capacity(content.len());
+            for (index, child) in content.iter().enumerate() {
+                encoded.push(encode_node(
+                    child,
+                    &pointer(&value_path, &index.to_string()),
+                    depth + 1,
+                    budget,
+                )?);
+            }
+            let mut options = serde_json::Map::new();
+            let mut extent = |name: &str, length: &Option<crate::Length>| {
+                if let Some(length) = length {
+                    options.insert(name.to_owned(), json!(length.to_css()));
+                }
+            };
+            extent("width", width);
+            extent("height", height);
+            extent("depth", depth);
+            extent("lspace", left_space);
+            extent("voffset", vertical_offset);
+            (
+                "Math::Function::Mpadded",
+                json!({"parameter_one": encoded, "options": options}),
+            )
         }
         Formula::Under(first, second) | Formula::Over(first, second) => {
             let class = match node {

@@ -144,6 +144,40 @@ impl SyntaxBuilder {
         let mut attributes_elem: Vec<crate::Attribute> = Vec::new();
         let name = match formula {
             Formula::Styled { .. } => unreachable!("handled before syntax allocation"),
+            Formula::PaddedBox {
+                content,
+                width,
+                height,
+                depth: box_depth,
+                left_space,
+                vertical_offset,
+            } => {
+                for (index, child) in content.iter().enumerate() {
+                    children.push(Node::Element(self.element(
+                        child,
+                        &format!("{location}/children/{index}"),
+                        depth + 1,
+                    )?));
+                }
+                let mut attribute = |name: &str, length: &Option<logifos_model::Length>| {
+                    if let Some(length) = length {
+                        attributes_elem.push(crate::Attribute {
+                            name: QualifiedName {
+                                prefix: None,
+                                local: name.into(),
+                                namespace: None,
+                            },
+                            value: length.to_css(),
+                        });
+                    }
+                };
+                attribute("width", width);
+                attribute("height", height);
+                attribute("depth", box_depth);
+                attribute("lspace", left_space);
+                attribute("voffset", vertical_offset);
+                "mpadded"
+            }
             Formula::Sequence(items)
             | Formula::Style(items)
             | Formula::ErrorGroup(items)

@@ -246,7 +246,7 @@ pub(super) fn attributes(
     Ok(style)
 }
 
-fn attribute_error(element: &Element, location: &str, index: usize) -> TransformError {
+pub(super) fn attribute_error(element: &Element, location: &str, index: usize) -> TransformError {
     let mut error = refusal(
         TransformErrorKind::UnsupportedAttribute,
         element,

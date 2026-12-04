@@ -602,6 +602,48 @@ fn nested_token_markup_refuses_instead_of_flattening() {
 }
 
 #[test]
+fn mpadded_metrics_roundtrip_through_transform_and_writer() {
+    use logifos_model::{Length, LengthUnit};
+    let length = |value: f64, unit: LengthUnit| Some(Length { value, unit });
+    assert_eq!(
+        converted("<math><mpadded width='2em' height='1ex' depth='0.5em' lspace='3px' voffset='-2px'><mi>x</mi></mpadded></math>"),
+        Formula::Sequence(vec![Formula::PaddedBox {
+            content: vec![identifier("x")],
+            width: length(2.0, LengthUnit::Em),
+            height: length(1.0, LengthUnit::Ex),
+            depth: length(0.5, LengthUnit::Em),
+            left_space: length(3.0, LengthUnit::Px),
+            vertical_offset: length(-2.0, LengthUnit::Px),
+        }])
+    );
+    // A percentage is an authored extent here, unlike an mspace extent.
+    assert_eq!(
+        converted("<math><mpadded width='200%'><mi>x</mi></mpadded></math>"),
+        Formula::Sequence(vec![Formula::PaddedBox {
+            content: vec![identifier("x")],
+            width: length(200.0, LengthUnit::Percent),
+            height: None,
+            depth: None,
+            left_space: None,
+            vertical_offset: None,
+        }])
+    );
+    // Without metrics the element stays the plain padded group.
+    assert_eq!(
+        converted("<math><mpadded><mi>x</mi></mpadded></math>"),
+        Formula::Sequence(vec![Formula::Padded(vec![identifier("x")])])
+    );
+    // A pseudo-unit is not a length and refuses at its attribute.
+    let error = refused(
+        "<math><mpadded width='2'><mi>x</mi></mpadded></math>",
+        TransformErrorKind::UnsupportedAttribute,
+        "mpadded",
+        "/root/children/0/attributes/0",
+    );
+    assert_eq!(error.attribute.unwrap().local, "width");
+}
+
+#[test]
 fn non_whitespace_character_data_becomes_an_implied_token() {
     // Core 3.2: character data in a container is an implied token, kept
     // verbatim like an mi — and, like a multi-character mi, upright: the
