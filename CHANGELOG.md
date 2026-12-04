@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+A single-character `mi` with no explicit `mathvariant` now transforms as an
+italic-styled symbol, the MathML Core 3.2.1 default: bare identifiers resolve
+through the plane-1 italic characters, so a bare Greek letter no longer
+refuses for want of a BMP glyph. The default is applied where `mi` is still
+distinguishable from `mn` and `mtext`; longer identifiers, the other token
+elements and the character data a container implies stay upright. Writing
+keeps the default bare: a styled single-character `mi` serializes without
+`mathvariant`, and an unstyled single character serializes as `mn` for a digit
+and `mtext` otherwise, so parse, write and reparse remain the identical tree.
+On the wire such an identifier is the FontStyle wrapper an explicit
+`mathvariant="italic"` already produced, and every render of a bare identifier
+changes with it.
+
 MathML syntax also retains the standard font-variant names, red/blue colors,
 positive named operator rspace values, boolean over-script accent flags and
 explicit centered table-cell alignment. Writing preserves their owning elements;

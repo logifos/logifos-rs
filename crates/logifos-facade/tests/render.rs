@@ -9,9 +9,13 @@ use sha2::{Digest, Sha256};
 const MATHML: &str = "<math><mi>x</mi><mo>+</mo><mn>1</mn></math>";
 
 fn parse_model() -> Value {
+    parse_mathml(MATHML)
+}
+
+fn parse_mathml(source: &str) -> Value {
     let request = json!({
         "abi_version": 1, "schema_version": 1,
-        "op": "parse", "format": "mathml", "source": MATHML,
+        "op": "parse", "format": "mathml", "source": source,
     });
     let reply = request_json(request.to_string().as_bytes());
     assert_eq!(reply["ok"], true, "parse failed: {reply}");
@@ -20,9 +24,18 @@ fn parse_model() -> Value {
 
 fn font() -> Vec<u8> {
     // '√', '(' and ')' share glyph 2, whose MATH table carries the vertical
-    // construction.
+    // construction. The bare mi resolves to the plane-1 italic x (Core
+    // 3.2.1), which rides the same glyph as the upright character.
     support::FontBuilder::new(
-        &[('x', 1), ('+', 2), ('1', 3), ('√', 2), ('(', 2), (')', 2)],
+        &[
+            ('x', 1),
+            ('\u{1d465}', 1),
+            ('+', 2),
+            ('1', 3),
+            ('√', 2),
+            ('(', 2),
+            (')', 2),
+        ],
         250,
         true,
     )
@@ -95,6 +108,61 @@ fn render_refuses_without_fonts() {
     let model = parse_model();
     let reply = request_json(&render_request(&model, None));
     assert_eq!(reply["error"]["code"], "MISSING_FONT");
+}
+
+/// Core 3.2.1: a single-character mi takes the italic mathvariant by
+/// default, so its glyph resolves through the plane-1 italic character. A
+/// face carrying only that character renders it; one carrying only the
+/// upright character refuses, since the default never falls back to it.
+#[test]
+fn render_styles_a_bare_identifier_italic_through_the_wire() {
+    let model = parse_mathml("<math><mi>x</mi></math>");
+    assert!(
+        model
+            .to_string()
+            .contains("Math::Function::FontStyle::Italic"),
+        "the bare mi must cross the wire styled italic: {model}"
+    );
+
+    let italic_only = support::FontBuilder::new(&[('\u{1d465}', 1)], 250, true).finish();
+    let rendered = request_json(&render_request(&model, Some(&italic_only)));
+    assert_eq!(rendered["ok"], true, "render failed: {rendered}");
+    let svg = rendered["result"]["svg"].as_str().expect("svg string");
+    assert_eq!(svg.matches("<path").count(), 1, "one glyph path: {svg}");
+
+    let upright_only = support::FontBuilder::new(&[('x', 1)], 250, true).finish();
+    let refused = request_json(&render_request(&model, Some(&upright_only)));
+    assert_eq!(refused["error"]["code"], "MISSING_GLYPH", "{refused}");
+
+    // A longer identifier takes no default and keeps the upright characters.
+    let name = parse_mathml("<math><mi>xy</mi></math>");
+    let upright_pair = support::FontBuilder::new(&[('x', 1), ('y', 1)], 250, true).finish();
+    let named = request_json(&render_request(&name, Some(&upright_pair)));
+    assert_eq!(named["ok"], true, "render failed: {named}");
+}
+
+/// #124: the bare Greek identifier resolves through the plane-1 italic
+/// Omega the grading faces carry instead of refusing for want of the BMP
+/// glyph; an explicit mathvariant keeps the character it names.
+#[test]
+fn render_resolves_a_bare_greek_identifier_through_the_plane_one_glyph() {
+    let bare = parse_mathml("<math><mi>\u{3a9}</mi></math>");
+    let plane_one = support::FontBuilder::new(&[('\u{1d6fa}', 1)], 250, true).finish();
+    let rendered = request_json(&render_request(&bare, Some(&plane_one)));
+    assert_eq!(rendered["ok"], true, "render failed: {rendered}");
+    let svg = rendered["result"]["svg"].as_str().expect("svg string");
+    assert_eq!(svg.matches("<path").count(), 1, "one glyph path: {svg}");
+
+    let bmp = support::FontBuilder::new(&[('\u{3a9}', 1)], 250, true).finish();
+    let refused = request_json(&render_request(&bare, Some(&bmp)));
+    assert_eq!(refused["error"]["code"], "MISSING_GLYPH", "{refused}");
+
+    let upright = parse_mathml("<math><mi mathvariant=\"normal\">\u{3a9}</mi></math>");
+    let normal = request_json(&render_request(&upright, Some(&bmp)));
+    assert_eq!(
+        normal["ok"], true,
+        "an explicit normal keeps the BMP character: {normal}"
+    );
 }
 
 #[test]

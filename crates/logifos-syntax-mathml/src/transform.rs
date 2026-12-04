@@ -230,6 +230,13 @@ impl Transformer {
             style.max_size = None;
             style.accent = None;
         }
+        // Core 3.2.1: a single-character mi is italic unless mathvariant says
+        // otherwise. The default lands here, where mi is still distinguishable
+        // from mn and mtext (Formula::Symbol serves all three), and takes the
+        // shape an explicit mathvariant="italic" already produces.
+        if style.math_variant.is_none() && default_italic_identifier(element, &formula) {
+            style.math_variant = Some(logifos_model::MathVariant::Italic);
+        }
         if style == logifos_model::PresentationStyle::default() {
             Ok(formula)
         } else {
@@ -1083,6 +1090,14 @@ impl Transformer {
 
 fn xml_whitespace(character: char) -> bool {
     matches!(character, ' ' | '\t' | '\r' | '\n')
+}
+
+/// Core 3.2.1: an `mi` whose collapsed text is exactly one character takes
+/// the italic mathvariant by default; longer identifiers stay upright, and
+/// so do mn, mtext, mo, ms and the character data a container implies.
+fn default_italic_identifier(element: &Element, content: &Formula) -> bool {
+    element.name.local == "mi"
+        && matches!(content, Formula::Symbol(text) if text.chars().count() == 1)
 }
 
 /// MathML Core's token-element whitespace processing: every whitespace run

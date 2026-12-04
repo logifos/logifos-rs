@@ -10,8 +10,18 @@ use logifos_svg::{emit, SvgOptions};
 use logifos_syntax_mathml::{parse, transform};
 
 fn render(body: &str) -> Result<Layout, LayoutError> {
+    // The bare identifiers resolve through their plane-1 italic characters
+    // (Core 3.2.1), which ride the same glyphs as the upright ones here.
     let bytes = support::FontBuilder::new(
-        &[('x', 1), ('y', 1), ('+', 1), ('(', 2), (')', 2)],
+        &[
+            ('x', 1),
+            ('y', 1),
+            ('\u{1d465}', 1),
+            ('\u{1d466}', 1),
+            ('+', 1),
+            ('(', 2),
+            (')', 2),
+        ],
         250,
         true,
     )

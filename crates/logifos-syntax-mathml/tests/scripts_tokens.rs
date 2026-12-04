@@ -1,4 +1,6 @@
-use logifos_model::{Formula, ScriptPair, TableLines, MAX_DEPTH, MAX_NODES};
+use logifos_model::{
+    Formula, MathVariant, PresentationStyle, ScriptPair, TableLines, MAX_DEPTH, MAX_NODES,
+};
 use logifos_syntax_mathml::{
     parse, transform, write, MathmlDocument, Node, TransformErrorKind, WriteErrorKind,
     MATHML_NAMESPACE,
@@ -6,6 +8,18 @@ use logifos_syntax_mathml::{
 
 fn symbol(text: &str) -> Formula {
     Formula::Symbol(text.into())
+}
+
+/// Core 3.2.1: a single-character mi carries the italic mathvariant by
+/// default.
+fn identifier(text: &str) -> Formula {
+    Formula::Styled {
+        style: PresentationStyle {
+            math_variant: Some(MathVariant::Italic),
+            ..Default::default()
+        },
+        content: Box::new(symbol(text)),
+    }
 }
 
 fn pair(subscript: Option<Formula>, superscript: Option<Formula>) -> ScriptPair {
@@ -17,7 +31,7 @@ fn pair(subscript: Option<Formula>, superscript: Option<Formula>) -> ScriptPair 
 
 fn multi(postscripts: Vec<ScriptPair>, prescripts: Option<Vec<ScriptPair>>) -> Formula {
     Formula::MultiScripts {
-        base: Box::new(symbol("x")),
+        base: Box::new(identifier("x")),
         postscripts,
         prescripts,
     }
@@ -56,7 +70,7 @@ fn tables_preserve_combined_scripts_multiscripts_and_distinct_tokens() {
         Formula::Table(
             vec![vec![
                 Formula::Sequence(vec![Formula::SubSup(
-                    Box::new(symbol("x")),
+                    Box::new(identifier("x")),
                     Box::new(Formula::StringLiteral("sub".into())),
                     Box::new(Formula::Space(None, None, None)),
                 )]),
@@ -77,7 +91,7 @@ fn tables_preserve_combined_scripts_multiscripts_and_distinct_tokens() {
 fn tables_remain_distinct_in_combined_and_multiscript_operands() {
     let table = "<mtable><mtr><mtd><mi>x</mi></mtd></mtr></mtable>";
     let node = Formula::Table(
-        vec![vec![Formula::Sequence(vec![symbol("x")])]],
+        vec![vec![Formula::Sequence(vec![identifier("x")])]],
         TableLines::None,
         TableLines::None,
     );
@@ -99,9 +113,9 @@ fn combined_scripts_preserve_all_three_operands() {
     roundtrip(
         body,
         Formula::SubSup(
-            Box::new(symbol("x")),
+            Box::new(identifier("x")),
             Box::new(Formula::Sequence(vec![])),
-            Box::new(Formula::Sequence(vec![symbol("a"), symbol("b")])),
+            Box::new(Formula::Sequence(vec![identifier("a"), identifier("b")])),
         ),
         body,
     );
@@ -113,7 +127,7 @@ fn combined_scripts_use_rows_at_other_arities() {
         let body: String = (0..count).map(|i| format!("<mi>{i}</mi>")).collect();
         roundtrip(
             &format!("<msubsup>{body}</msubsup>"),
-            Formula::Sequence((0..count).map(|i| symbol(&i.to_string())).collect()),
+            Formula::Sequence((0..count).map(|i| identifier(&i.to_string())).collect()),
             &format!("<mrow>{body}</mrow>"),
         );
     }
@@ -129,12 +143,12 @@ fn multiscripts_preserve_pair_order_and_missing_slots_on_both_sides() {
         body,
         multi(
             vec![
-                pair(Some(symbol("a")), None),
-                pair(Some(Formula::Sequence(vec![])), Some(symbol("b"))),
+                pair(Some(identifier("a")), None),
+                pair(Some(Formula::Sequence(vec![])), Some(identifier("b"))),
             ],
             Some(vec![
-                pair(None, Some(symbol("c"))),
-                pair(Some(symbol("d")), None),
+                pair(None, Some(identifier("c"))),
+                pair(Some(identifier("d")), None),
             ]),
         ),
         &canonical,
@@ -162,9 +176,9 @@ fn nested_multiscripts_and_combined_scripts_preserve_rows() {
         body,
         Formula::MultiScripts {
             base: Box::new(Formula::SubSup(
-                Box::new(Formula::Sequence(vec![symbol("x")])),
-                Box::new(symbol("a")),
-                Box::new(symbol("b")),
+                Box::new(Formula::Sequence(vec![identifier("x")])),
+                Box::new(identifier("a")),
+                Box::new(identifier("b")),
             )),
             postscripts: vec![],
             prescripts: Some(vec![pair(
@@ -288,7 +302,7 @@ fn malformed_multiscripts_refuse_without_dropping_operands() {
     // consecutive empty boundaries collapse to one.
     roundtrip(
         "<mmultiscripts><mi>x</mi><mi>a</mi><mprescripts/></mmultiscripts>",
-        multi(vec![pair(Some(symbol("a")), None)], Some(vec![])),
+        multi(vec![pair(Some(identifier("a")), None)], Some(vec![])),
         "<mmultiscripts><mi>x</mi><mi>a</mi><none></none><mprescripts></mprescripts></mmultiscripts>",
     );
     roundtrip(
@@ -374,10 +388,10 @@ fn foreign_elements_and_unsupported_operands_still_refuse() {
         // msubsup falls back to a row at this arity; mmultiscripts keeps
         // its legal base-only shape.
         let expected = if name == "msubsup" {
-            Formula::Sequence(vec![symbol("x")])
+            Formula::Sequence(vec![identifier("x")])
         } else {
             Formula::MultiScripts {
-                base: Box::new(symbol("x")),
+                base: Box::new(identifier("x")),
                 postscripts: vec![],
                 prescripts: None,
             }
@@ -405,7 +419,7 @@ fn foreign_elements_and_unsupported_operands_still_refuse() {
 
 #[test]
 fn writer_refusals_name_each_script_operand() {
-    let valid = Box::new(symbol("x"));
+    let valid = Box::new(identifier("x"));
     let invalid = Box::new(Formula::Operator("pri\u{7}vate".into()));
     let nodes = [
         (
