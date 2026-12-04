@@ -157,5 +157,6 @@ pub(super) fn limits<'a>(
         max_size_percent: None,
         left_space: None,
         stretchy_fixed: false,
+        movable_limits: None,
     })
 }

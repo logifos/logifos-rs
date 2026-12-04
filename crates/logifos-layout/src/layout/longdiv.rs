@@ -176,6 +176,7 @@ pub(super) fn long_division<'a>(
         right_space: None,
         left_space: None,
         stretchy_fixed: false,
+        movable_limits: None,
         max_size_percent: None,
     })
 }
@@ -191,6 +192,7 @@ fn empty() -> Node<'static> {
         right_space: None,
         left_space: None,
         stretchy_fixed: false,
+        movable_limits: None,
         max_size_percent: None,
     }
 }

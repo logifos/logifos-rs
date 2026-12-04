@@ -1,5 +1,6 @@
 use logifos_model::{
-    Formula, LineBreakStyle, MathVariant, PresentationStyle, TableLines, MAX_DEPTH, MAX_NODES,
+    Formula, LineBreakStyle, MathVariant, PresentationStyle, TableLines, TableStyle, MAX_DEPTH,
+    MAX_NODES,
 };
 use logifos_syntax_mathml::{
     parse, transform, write, MathmlDocument, Node, TransformError, TransformErrorKind,
@@ -327,15 +328,11 @@ fn tables_map_rows_of_anonymous_row_cells() {
                 Formula::Sequence(vec![symbol("2")]),
             ],
             vec![Formula::Sequence(vec![identifier("a"), operator("+")])],
-        ], TableLines::None, TableLines::None)])
+        ], TableStyle::default())])
     );
     assert_eq!(
         converted("<math><mtable/></math>"),
-        Formula::Sequence(vec![Formula::Table(
-            vec![],
-            TableLines::None,
-            TableLines::None
-        )])
+        Formula::Sequence(vec![Formula::Table(vec![], TableStyle::default())])
     );
     // The outer frame: solid rides the tree's third field, none is the
     // default; any other spelling refuses at the attribute walk.
@@ -343,8 +340,10 @@ fn tables_map_rows_of_anonymous_row_cells() {
         converted("<math><mtable frame='solid'><mtr><mtd><mn>1</mn></mtd></mtr></mtable></math>"),
         Formula::Sequence(vec![Formula::Table(
             vec![vec![Formula::Sequence(vec![symbol("1")])]],
-            TableLines::None,
-            TableLines::Solid,
+            TableStyle {
+                frame: TableLines::Solid,
+                ..TableStyle::default()
+            }
         )])
     );
     let dashed =
@@ -360,7 +359,7 @@ fn tables_map_rows_of_anonymous_row_cells() {
         Formula::Sequence(vec![Formula::Table(vec![vec![
             Formula::Sequence(vec![symbol("0")]),
             Formula::Sequence(vec![identifier("x")]),
-        ]], TableLines::None, TableLines::None)])
+        ]], TableStyle::default())])
     );
 }
 
@@ -599,6 +598,81 @@ fn nested_token_markup_refuses_instead_of_flattening() {
             "/root/children/0/children/1",
         );
     }
+}
+
+#[test]
+fn mpadded_metrics_roundtrip_through_transform_and_writer() {
+    use logifos_model::{Length, LengthUnit};
+    let length = |value: f64, unit: LengthUnit| Some(Length { value, unit });
+    assert_eq!(
+        converted("<math><mpadded width='2em' height='1ex' depth='0.5em' lspace='3px' voffset='-2px'><mi>x</mi></mpadded></math>"),
+        Formula::Sequence(vec![Formula::PaddedBox {
+            content: vec![identifier("x")],
+            width: length(2.0, LengthUnit::Em),
+            height: length(1.0, LengthUnit::Ex),
+            depth: length(0.5, LengthUnit::Em),
+            left_space: length(3.0, LengthUnit::Px),
+            vertical_offset: length(-2.0, LengthUnit::Px),
+        }])
+    );
+    // A percentage is an authored extent here, unlike an mspace extent.
+    assert_eq!(
+        converted("<math><mpadded width='200%'><mi>x</mi></mpadded></math>"),
+        Formula::Sequence(vec![Formula::PaddedBox {
+            content: vec![identifier("x")],
+            width: length(200.0, LengthUnit::Percent),
+            height: None,
+            depth: None,
+            left_space: None,
+            vertical_offset: None,
+        }])
+    );
+    // Without metrics the element stays the plain padded group.
+    assert_eq!(
+        converted("<math><mpadded><mi>x</mi></mpadded></math>"),
+        Formula::Sequence(vec![Formula::Padded(vec![identifier("x")])])
+    );
+    // A pseudo-unit is not a length and refuses at its attribute.
+    let error = refused(
+        "<math><mpadded width='2'><mi>x</mi></mpadded></math>",
+        TransformErrorKind::UnsupportedAttribute,
+        "mpadded",
+        "/root/children/0/attributes/0",
+    );
+    assert_eq!(error.attribute.unwrap().local, "width");
+}
+
+#[test]
+fn mathbackground_paints_a_container_panel_through_transform_and_writer() {
+    use logifos_model::MathColor;
+    let panel = |background| PresentationStyle {
+        math_background: Some(background),
+        ..Default::default()
+    };
+    assert_eq!(
+        converted("<math><mstyle mathbackground='red'><mi>x</mi></mstyle></math>"),
+        Formula::Sequence(vec![Formula::Styled {
+            style: panel(MathColor::Red),
+            content: Box::new(Formula::Style(vec![identifier("x")])),
+        }])
+    );
+    // mspace has no content model but takes the panel, and a hex spelling is
+    // part of the bounded vocabulary.
+    assert_eq!(
+        converted("<math><mspace mathbackground='#00ff00'/></math>"),
+        Formula::Sequence(vec![Formula::Styled {
+            style: panel(MathColor::Hex(0x00ff00)),
+            content: Box::new(Formula::Space(None, None, None)),
+        }])
+    );
+    // Outside the vocabulary the color refuses at its own attribute.
+    let error = refused(
+        "<math><mstyle mathbackground='white'><mi>x</mi></mstyle></math>",
+        TransformErrorKind::UnsupportedAttribute,
+        "mstyle",
+        "/root/children/0/attributes/0",
+    );
+    assert_eq!(error.attribute.unwrap().local, "mathbackground");
 }
 
 #[test]

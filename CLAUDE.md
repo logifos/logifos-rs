@@ -1,30 +1,44 @@
 # CLAUDE.md
 
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 ## What logifos-rs is
 
-A Rust workspace rendering math formulas to SVG. The central model is the
-Plurimath Formula model (the `{class, fields}` source contract of
-plurimath-rs), mirrored as a typed Rust tree in `logifos-model`. Syntax
-crates transform syntax models into Formula and back; `logifos-layout`
-lowers Formula into a box tree; `logifos-svg` emits deterministic SVG.
-Fonts and the OpenType MATH table come through Fontisan; PNG is delegated
-to claricle/svgpng. Clean-room — no Lasem code.
+A Rust workspace rendering math formulas to deterministic SVG. The central model is the Plurimath Formula model (the `{class, fields}` source contract of plurimath-rs), mirrored as a typed Rust tree in `logifos-model`. Syntax crates transform syntax models into Formula and back; `logifos-layout` lowers Formula into a box tree; `logifos-svg` emits deterministic SVG. Fonts and the OpenType MATH table come through Fontisan; PNG is delegated to claricle/svgpng. Clean-room: no Lasem code and no Lasem relation. Read `docs/PLAN.adoc` for the phased architecture and the recorded decisions; the workspace `../CLAUDE.md` carries the cross-repo lockstep rules.
 
 ## Commands
 
+The machine is shared and memory-constrained: **one cargo at a time**, always `-j 1` and `CARGO_INCREMENTAL=0`, and no full local suite when CI runs it. CI is the gate.
+
 ```bash
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all && cargo fmt --all -- --check
+typos --config typos.toml --hidden .
+RUSTFLAGS="-D warnings" cargo clippy --all-targets -j 1        # plain cargo test does not lint test targets
+CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p <crate>        # one crate
+CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos-facade --test render   # one integration test file
+cargo test -p logifos-corpus --test coverage_audit -- --ignored --nocapture    # glyph audit probe (writes target/missing-glyph-audit.txt)
 ```
+
+CI checks: `gh api repos/logifos/logifos-rs/commits/<sha>/check-runs`. "Spell Check" is a known `jwt:expired` infra flake; "Format and Lint" failures are real.
+
+## Crates
+
+- `logifos-model`: the typed Formula tree, presentation hints (`PresentationStyle`), and the wire model (`wire.rs`: encode/decode against `FORMULA_CONTRACT`; nothing is dropped silently, unsupported shapes refuse typed).
+- `logifos-json`: bounded JSON decoding (depth and size bounds in one place).
+- `logifos-syntax-mathml`: parser, transformer into Formula, writer back. A new syntax is a new `logifos-syntax-*` crate plus its transformer; layout and rendering never change (OCP).
+- `logifos-layout`: Formula to a box tree (rows, scripts, fractions, radicals, tables, stacks, menclose, mpadded), with Fontisan metrics and the OpenType MATH table.
+- `logifos-svg`: byte-stable SVG emission (fixed ordering, no timestamps).
+- `logifos-facade`: the single entry for every runtime: a JSON request boundary with ops `negotiate`, `parse`, `transform`, `render` (`src/wire.rs`, `src/ffi.rs`), versioned through `contracts/*.schema.json` and `contracts/pins.json`. The boundary never panics; it refuses with typed errors (code, path, stage).
+- `logifos-ffi`: the C ABI over the facade; `src/ruby.rs` is the magnus module (`Logifos::Native`) behind the `ruby` feature, consumed by logifos-ruby's MRI extension.
+- `logifos-wasm`: the WASM entry.
+- `logifos-corpus`: grading over the reference corpora (`corpus/reference/sources.json`, `report.json`) and the conformance snapshot `tests/conformance-report.json`.
+
+`deny.toml` audits with `all-features = true`, so the `ruby` feature's magnus and rb-sys build chain (clang-sys, libloading, bindgen) is in the license and advisory graph even though it is build-only.
 
 ## Conventions
 
-* Every runtime enters through `logifos-facade`'s JSON boundary; ops are
-  explicit and every request carries its options. The boundary never
-  panics — it refuses typed.
-* All JSON decoding goes through `logifos-json` (depth and size bounds in
-  one place).
-* Adding a syntax is a new `logifos-syntax-*` crate plus its transformer;
-  the layout and rendering core never changes (OCP).
-* SVG output must be byte-stable: fixed ordering, no timestamps.
-* License MIT; authors Ribose Inc.
+- Every runtime enters through `logifos-facade`'s JSON boundary; every request carries its options, and every refusal is typed with a code, a JSON path and a stage.
+- Formula transformations are deliberate: parse, transform, write and reparse is the identical tree, and the writer emits the canonical spelling (for example, a defaulted italic single-character `mi` writes bare).
+- A rendering change supersedes the pinned outcomes: update the committed snapshots deliberately in the engine PR, and leave `logifos-testsuite`'s desired-render regeneration to the owner.
+- Record user-visible changes under Unreleased in `CHANGELOG.md` (CONTRIBUTING asks for it).
+- License MIT; authors Ribose Inc. PR bodies go through `--body-file`; never commit to or push main, never merge, never push tags.

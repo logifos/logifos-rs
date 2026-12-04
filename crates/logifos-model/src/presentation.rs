@@ -42,6 +42,31 @@ pub struct PresentationStyle {
     /// The mo's explicit stretch posture: `Some(false)` forces the
     /// operator's fixed form even where the dictionary would stretch.
     pub stretchy: Option<bool>,
+    /// The painted panel behind the content (Core 3.3.6.2 mathbackground).
+    pub math_background: Option<MathColor>,
+    /// The mo's authored limits posture (Core 3.2.4 movablelimits): Some
+    /// overrides the operator dictionary's property for under/over layout.
+    pub movable_limits: Option<bool>,
+    /// The mo's authored axis symmetry (Core 3.2.4 symmetric). The stretch
+    /// engine centers fences on the math axis, which is the symmetric
+    /// placement; the asymmetric placement is carried but not exercised by
+    /// the corpora.
+    pub symmetric: Option<bool>,
+    /// The mstyle absolute size (Core 3.1.4 mathsize); a percentage
+    /// resolves against the inherited size.
+    pub math_size: Option<Length>,
+    /// The mstyle script-size multiplier (Core 3.1.4 scriptsizemultiplier):
+    /// each scriptlevel step multiplies the size by this factor instead of
+    /// the face's MATH constants.
+    pub script_size_multiplier: Option<f64>,
+    /// The mfrac numerator alignment (Core 3.3.2 numalign).
+    pub numerator_align: Option<ColumnAlign>,
+    /// The mfrac denominator alignment (Core 3.3.2 denomalign).
+    pub denominator_align: Option<ColumnAlign>,
+    /// The math element display indentation (Core 3.5 indentalign): the
+    /// value belongs to the embedding page, so the formula's own box does
+    /// not move.
+    pub indent_align: Option<IndentAlign>,
 }
 
 /// A supported MathML mathvariant spelling, retained for font selection.
@@ -235,10 +260,67 @@ impl MathSpace {
     }
 }
 
-/// Explicit centered cell alignment; other alignments remain unsupported.
+/// A horizontal alignment: the mfrac child alignments (numalign/denomalign)
+/// and the table cell alignment (columnalign).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColumnAlign {
+    Left,
     Center,
+    Right,
+}
+
+impl ColumnAlign {
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "left" => Self::Left,
+            "center" => Self::Center,
+            "right" => Self::Right,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Center => "center",
+            Self::Right => "right",
+        }
+    }
+}
+
+/// The math element's display indentation (Core 3.5 indentalign). The
+/// value belongs to the embedding page, so layout carries it without
+/// moving the formula's own box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IndentAlign {
+    Auto,
+    Left,
+    Center,
+    Right,
+    Id,
+}
+
+impl IndentAlign {
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "auto" => Self::Auto,
+            "left" => Self::Left,
+            "center" => Self::Center,
+            "right" => Self::Right,
+            "id" => Self::Id,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Left => "left",
+            Self::Center => "center",
+            Self::Right => "right",
+            Self::Id => "id",
+        }
+    }
 }
 
 impl PresentationStyle {
@@ -252,6 +334,7 @@ impl PresentationStyle {
                 | Formula::Style(_)
                 | Formula::ErrorGroup(_)
                 | Formula::Padded(_)
+                | Formula::PaddedBox { .. }
                 | Formula::Phantom(_)
         );
         let variant_symbol = (self.math_variant.is_some() || self.math_color.is_some())
@@ -260,10 +343,13 @@ impl PresentationStyle {
             && !matches!(content, Formula::Styled { .. })
             && (grouping
                 || variant_symbol
+                || (self.math_background.is_some() && matches!(content, Formula::Space(..)))
                 || matches!(
                     content,
                     Formula::Operator(_) | Formula::Over(..) | Formula::UnderOver(..)
-                ))
+                )
+                || ((self.numerator_align.is_some() || self.denominator_align.is_some())
+                    && matches!(content, Formula::Fraction(..) | Formula::Bevelled(..))))
             && (self.display.is_none() || (root && matches!(content, Formula::Sequence(_))))
             && ((self.displaystyle.is_none()
                 && self.script_level.is_none()
@@ -278,6 +364,15 @@ impl PresentationStyle {
                     && !cell))
             && (self.right_space.is_none() || matches!(content, Formula::Operator(_)))
             && (self.left_space.is_none() || matches!(content, Formula::Operator(_)))
+            && (self.movable_limits.is_none() || matches!(content, Formula::Operator(_)))
+            && (self.symmetric.is_none() || matches!(content, Formula::Operator(_)))
+            && (self.math_size.is_none() || grouping)
+            && (self.script_size_multiplier.is_none() || grouping)
+            && (self.numerator_align.is_none()
+                || matches!(content, Formula::Fraction(..) | Formula::Bevelled(..)))
+            && (self.denominator_align.is_none()
+                || matches!(content, Formula::Fraction(..) | Formula::Bevelled(..)))
+            && (self.indent_align.is_none() || (root && matches!(content, Formula::Sequence(_))))
             && (self.accent.is_none()
                 || matches!(content, Formula::Over(..) | Formula::UnderOver(..)))
             && (self.column_align.is_none() || (cell && matches!(content, Formula::Sequence(_))))

@@ -1,12 +1,14 @@
 //! Tables: a column grid of baseline-aligned rows, centered on the math
-//! axis per MathML Core section 3.5's inline-table semantics.
+//! axis per MathML Core section 3.5's inline-table semantics. The table's
+//! styling vocabulary (column and row rules, per-column and per-row
+//! alignments, row and column spacing, an authored width) rides the model.
 
 use super::{LayoutError, Node, ResolvedStyle};
 use crate::font::math::MathConstant;
 use crate::font::FontProvider;
 use crate::geometry::{add, subtract};
 use crate::{BoxKind, BoxTree, Kern, Metrics, Point, PositionedBox, StackItem};
-use logifos_model::TableLines;
+use logifos_model::{ColumnAlign, RowAlign, TableLines, TableStyle};
 
 /// The em and ex shares Core's mtd stylesheet applies as cell padding.
 const HORIZONTAL_PAD_EM: f64 = 0.4;
@@ -16,12 +18,11 @@ const EX_EM_FALLBACK: f64 = 0.5;
 
 pub(super) fn table<'a>(
     rows: Vec<Vec<Node<'a>>>,
-    columnlines: TableLines,
-    frame: TableLines,
+    table_style: &TableStyle,
     fonts: &mut FontProvider,
-    style: ResolvedStyle,
+    layout_style: ResolvedStyle,
 ) -> Result<Node<'a>, LayoutError> {
-    let size = style.font_size_px;
+    let size = layout_style.font_size_px;
     let font = fonts.primary();
     let ex = match font.x_height {
         Some(units) => f64::from(units) * size / f64::from(font.metrics.units_per_em),
@@ -30,11 +31,42 @@ pub(super) fn table<'a>(
     let horizontal_pad = HORIZONTAL_PAD_EM * size;
     let vertical_pad = VERTICAL_PAD_EX * ex;
     let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let row_count = rows.len();
+    let row_gap = |index: usize| -> f64 {
+        table_style
+            .row_spacing
+            .get(index)
+            .or_else(|| table_style.row_spacing.last())
+            .map_or(0.0, |length| length.px(size, ex))
+    };
+    let column_gap = |index: usize| -> f64 {
+        table_style
+            .column_spacing
+            .get(index)
+            .or_else(|| table_style.column_spacing.last())
+            .map_or(0.0, |length| length.px(size, ex))
+    };
+    let row_align = |index: usize| -> RowAlign {
+        table_style
+            .row_align
+            .get(index)
+            .or_else(|| table_style.row_align.last())
+            .copied()
+            .unwrap_or(RowAlign::Baseline)
+    };
+    let column_align = |index: usize| -> ColumnAlign {
+        table_style
+            .column_align
+            .get(index)
+            .or_else(|| table_style.column_align.last())
+            .copied()
+            .unwrap_or(ColumnAlign::Center)
+    };
 
     // Grid pass: padded extents fix the column widths and row extents;
     // ragged rows leave trailing cells empty.
     let mut column_widths = vec![0.0f64; columns];
-    let mut row_extents = Vec::with_capacity(rows.len());
+    let mut row_extents = Vec::with_capacity(row_count);
     for row in &rows {
         let mut widths = Vec::with_capacity(columns);
         let mut height = 0.0f64;
@@ -54,66 +86,72 @@ pub(super) fn table<'a>(
                 )
             });
             let padded = add(add(width, horizontal_pad)?, horizontal_pad)?;
-            // The cell wrappers below carry both pads; the grid extents take
-            // each side once.
             height = height.max(add(cell_height, vertical_pad)?);
             depth = depth.max(add(cell_depth, vertical_pad)?);
             column_widths[column] = column_widths[column].max(padded);
-            widths.push(padded);
+            widths.push(add(add(width, horizontal_pad)?, horizontal_pad)?);
         }
         row_extents.push((widths, height, depth));
     }
 
-    // Row pass: cells center per column with the padding riding the kerns,
-    // and every glyph records its final in-table offset directly.
-    let mut row_trees = Vec::with_capacity(rows.len());
+    // Row pass: cells place themselves per the column alignment and the row
+    // alignment, and every glyph records its final in-table offset directly.
+    let mut row_trees = Vec::with_capacity(row_count);
+    let mut row_bottoms = Vec::with_capacity(row_count);
     let mut glyphs = Vec::new();
     let mut rows_before = 0.0;
-    for (row, (widths, height, depth)) in rows.into_iter().zip(row_extents.iter()) {
+    for (row_index, (row, (widths, height, depth))) in
+        rows.into_iter().zip(row_extents.iter()).enumerate()
+    {
+        let row_total = add(*height, *depth)?;
+        let alignment = row_align(row_index);
+        let mut x = 0.0;
+        let mut children = Vec::with_capacity(columns);
         let mut cells = row.into_iter();
-        let mut items = Vec::with_capacity(columns * 3);
-        let mut leading = 0.0;
         for column in 0..columns {
-            let gap = add(
-                subtract(column_widths[column], widths[column])? / 2.0,
-                horizontal_pad,
-            )?;
-            items.push(StackItem::Kern(Kern::new(gap)?));
-            let x = add(leading, gap)?;
-            let cell = cells.next();
-            let cell_height = cell
-                .as_ref()
-                .map_or(0.0, |node| node.tree.metrics().height());
-            let y = add(rows_before, subtract(*height, cell_height)?)?;
-            let offset = Point::new(x, y)?;
-            match cell {
-                Some(mut node) => {
-                    let baseline = add(vertical_pad, node.tree.metrics().height())?;
-                    for glyph in &mut node.glyphs {
-                        glyph.origin = glyph.origin.translated(offset)?;
-                    }
-                    glyphs.extend(node.glyphs);
-                    // The cell's padding rides a wrapper whose baseline keeps
-                    // the content on the row baseline while its extents grow
-                    // by the pad on both sides.
-                    items.push(StackItem::Box(BoxTree::vbox(
-                        vec![
-                            StackItem::Kern(Kern::new(vertical_pad)?),
-                            StackItem::Box(node.tree),
-                            StackItem::Kern(Kern::new(vertical_pad)?),
-                        ],
-                        baseline,
-                    )?));
+            let natural = widths[column];
+            let extra = subtract(column_widths[column], natural)?;
+            let lead_extra = match column_align(column) {
+                ColumnAlign::Left => 0.0,
+                ColumnAlign::Right => extra,
+                ColumnAlign::Center => extra / 2.0,
+            };
+            let cell_x = add(x, lead_extra)?;
+            if let Some(mut node) = cells.next() {
+                let cell_height = node.tree.metrics().height();
+                let cell_depth = node.tree.metrics().depth();
+                let padded_height = add(cell_height, vertical_pad)?;
+                let padded_depth = add(cell_depth, vertical_pad)?;
+                let padded_total = add(padded_height, padded_depth)?;
+                let cell_y = match alignment {
+                    RowAlign::Top => 0.0,
+                    RowAlign::Baseline => subtract(*height, padded_height)?,
+                    RowAlign::Bottom => subtract(row_total, padded_total)?,
+                    RowAlign::Center => subtract(row_total, padded_total)? / 2.0,
+                };
+                let offset = Point::new(
+                    add(cell_x, horizontal_pad)?,
+                    add(add(rows_before, cell_y)?, vertical_pad)?,
+                )?;
+                for glyph in &mut node.glyphs {
+                    glyph.origin = glyph.origin.translated(offset)?;
                 }
-                None => {
-                    items.push(StackItem::Box(BoxTree::space(Metrics::new(0.0, 0.0, 0.0)?)));
-                }
+                glyphs.extend(node.glyphs);
+                children.push(PositionedBox::place(Point::new(cell_x, cell_y)?, node.tree));
             }
-            items.push(StackItem::Kern(Kern::new(gap)?));
-            leading = add(leading, column_widths[column])?;
+            x = add(x, column_widths[column])?;
+            if column + 1 < columns {
+                x = add(x, column_gap(column))?;
+            }
         }
-        row_trees.push(BoxTree::hbox(items)?);
-        rows_before = add(add(rows_before, *height)?, *depth)?;
+        let tree = BoxTree::composed(BoxKind::HBox, Metrics::new(x, *height, *depth)?, children)?;
+        row_trees.push(tree);
+        let bottom = add(rows_before, row_total)?;
+        row_bottoms.push(bottom);
+        rows_before = bottom;
+        if row_index + 1 < row_count {
+            rows_before = add(rows_before, row_gap(row_index))?;
+        }
     }
 
     // The table's center rides the math axis; a table smaller than twice the
@@ -121,8 +159,17 @@ pub(super) fn table<'a>(
     let total = rows_before;
     let axis = fonts.math_constant_px(MathConstant::AxisHeight, size)?;
     let baseline = add(total / 2.0, axis)?;
-    let items = row_trees.into_iter().map(StackItem::Box).collect();
-    let tree = if baseline <= total {
+    let items = {
+        let mut items = Vec::with_capacity(row_count * 2);
+        for (index, tree) in row_trees.into_iter().enumerate() {
+            if index > 0 {
+                items.push(StackItem::Kern(Kern::new(row_gap(index - 1))?));
+            }
+            items.push(StackItem::Box(tree));
+        }
+        items
+    };
+    let mut tree = if baseline <= total {
         BoxTree::vbox(items, baseline)?
     } else {
         let inner = BoxTree::vbox(items, total)?;
@@ -134,36 +181,67 @@ pub(super) fn table<'a>(
             baseline,
         )?
     };
+    let thickness = fonts.math_constant_px(MathConstant::FractionRuleThickness, size)?;
 
-    // Solid column rules: one thin filled rule per column boundary,
-    // centered on the boundary, spanning the table's full height (Core
-    // 3.5.1; the line thickness is the fraction rule thickness). The rows
-    // tree and the rules compose under a non-painting parent.
-    let mut tree = match columnlines {
-        TableLines::None => tree,
-        TableLines::Solid => {
-            let metrics = tree.metrics();
-            let thickness = fonts.math_constant_px(MathConstant::FractionRuleThickness, size)?;
-            let mut children = Vec::with_capacity(columns);
-            children.push(PositionedBox::place(Point::default(), tree));
-            let mut boundary = 0.0;
-            for width in column_widths.iter().take(columns.saturating_sub(1)) {
-                boundary = add(boundary, *width)?;
-                let x = subtract(boundary, thickness / 2.0)?;
-                children.push(PositionedBox::place(
-                    Point::new(x, 0.0)?,
-                    BoxTree::rule(thickness, metrics.height(), metrics.depth())?,
-                ));
-            }
-            BoxTree::composed(BoxKind::HBox, metrics, children)?
-        }
-    };
-
-    // Solid outer frame: thin rules on the table's four edges, centered
-    // on the edge lines (Core 3.5.1; the fraction rule thickness again).
-    if frame == TableLines::Solid {
+    // Solid row rules: one thin filled rule at every interior row boundary,
+    // centered on the gap, spanning the table's full width.
+    if table_style.row_lines == TableLines::Solid {
         let metrics = tree.metrics();
-        let thickness = fonts.math_constant_px(MathConstant::FractionRuleThickness, size)?;
+        let mut children = vec![PositionedBox::place(Point::default(), tree)];
+        for (index, bottom) in row_bottoms
+            .iter()
+            .enumerate()
+            .take(row_count.saturating_sub(1))
+        {
+            let y = add(*bottom, row_gap(index) / 2.0)?;
+            children.push(PositionedBox::place(
+                Point::new(0.0, y)?,
+                BoxTree::rule(metrics.width(), thickness, 0.0)?,
+            ));
+        }
+        tree = BoxTree::composed(BoxKind::VBox, metrics, children)?;
+    }
+
+    // Solid column rules: one thin filled rule per column boundary, centered
+    // on the boundary, spanning the table's full height.
+    if table_style.column_lines == TableLines::Solid {
+        let metrics = tree.metrics();
+        let mut children = Vec::with_capacity(columns);
+        children.push(PositionedBox::place(Point::default(), tree));
+        let mut boundary = 0.0;
+        for (column, column_width) in column_widths
+            .iter()
+            .enumerate()
+            .take(columns.saturating_sub(1))
+        {
+            boundary = add(boundary, *column_width)?;
+            let gap = column_gap(column);
+            let x = subtract(add(boundary, gap / 2.0)?, thickness / 2.0)?;
+            children.push(PositionedBox::place(
+                Point::new(x, 0.0)?,
+                BoxTree::rule(thickness, metrics.height(), metrics.depth())?,
+            ));
+            boundary = add(boundary, gap)?;
+        }
+        tree = BoxTree::composed(BoxKind::HBox, metrics, children)?;
+    }
+
+    // The authored width sets the table's logical width; content that
+    // overflows stays visible, since the emitter unions the ink bounds.
+    if let Some(width) = table_style.width {
+        let px = width.px(size, ex);
+        let metrics = tree.metrics();
+        tree = BoxTree::composed(
+            BoxKind::HBox,
+            Metrics::new(px, metrics.height(), metrics.depth())?,
+            vec![PositionedBox::place(Point::default(), tree)],
+        )?;
+    }
+
+    // Solid outer frame: thin rules on the table's four edges, centered on
+    // the edge lines.
+    if table_style.frame == TableLines::Solid {
+        let metrics = tree.metrics();
         let width = metrics.width();
         let height = add(metrics.height(), metrics.depth())?;
         let mut children = vec![PositionedBox::place(Point::default(), tree)];
@@ -197,6 +275,7 @@ pub(super) fn table<'a>(
         right_space: None,
         left_space: None,
         stretchy_fixed: false,
+        movable_limits: None,
         max_size_percent: None,
     })
 }
