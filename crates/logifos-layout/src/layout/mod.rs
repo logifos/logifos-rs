@@ -86,6 +86,9 @@ struct Node<'a> {
     /// The operator's explicit `stretchy="false"`: the fence re-lay must
     /// keep its fixed form.
     stretchy_fixed: bool,
+    /// The operator's authored `movablelimits` (Core 3.2.4), overriding the
+    /// dictionary property for under/over layout.
+    movable_limits: Option<bool>,
     /// The operator's stretch ceiling as a fraction of its natural extent.
     max_size_percent: Option<f64>,
 }
@@ -207,6 +210,7 @@ fn build<'a>(
     let mut accent = false;
     let mut max_size_percent = None;
     let mut background: Option<MathColor> = None;
+    let mut movable_limits: Option<bool> = None;
     let (formula, style) = if let Formula::Styled {
         style: hints,
         content,
@@ -218,6 +222,7 @@ fn build<'a>(
         }
         style = style.presentation(*hints, fonts)?;
         background = hints.math_background;
+        movable_limits = hints.movable_limits;
         if hints.right_space.is_some() || hints.left_space.is_some() {
             // Core 3.2.4: lspace/rspace in 1/18 em of the operator's own
             // size.
@@ -230,11 +235,13 @@ fn build<'a>(
                 node.left_space = Some(size * left.units() / 18.0);
             }
             node.stretchy_fixed = hints.stretchy == Some(false);
+            node.movable_limits = movable_limits;
             return Ok(node);
         }
         if hints.stretchy == Some(false) {
             let mut node = build_construct(content, fonts, style, budget, depth, false)?;
             node.stretchy_fixed = true;
+            node.movable_limits = movable_limits;
             return Ok(node);
         }
         accent = hints.accent == Some(true);
@@ -315,10 +322,14 @@ fn build<'a>(
             Ok(node)
         }
     };
-    match background {
+    let node = match background {
         Some(color) => node.and_then(|node| backgrounded(node, color)),
         None => node,
-    }
+    };
+    node.map(|mut node| {
+        node.movable_limits = movable_limits;
+        node
+    })
 }
 
 /// Core 3.4.4: a script gains a math-depth level and compact displaystyle;
@@ -353,7 +364,12 @@ fn over_style(
 /// Core 3.4.2.1: compact limits over an embellished operator with
 /// `movablelimits` lay out as scripts.
 fn movable(base: &Node<'_>, style: ResolvedStyle) -> bool {
-    !style.display && base.operator.is_some_and(operator::movable_limits)
+    // Core 3.2.4: an authored movablelimits overrides the dictionary
+    // property; display style keeps the limits either way.
+    let limits = base
+        .movable_limits
+        .unwrap_or_else(|| base.operator.is_some_and(operator::movable_limits));
+    !style.display && limits
 }
 
 fn scripted_pair<'a>(
@@ -414,6 +430,7 @@ fn build_construct<'a>(
                 right_space: None,
                 left_space: None,
                 stretchy_fixed: false,
+                movable_limits: None,
                 max_size_percent: None,
                 tree: BoxTree::space(crate::Metrics::new(px(width), px(height), px(depth))?),
                 glyphs: Vec::new(),

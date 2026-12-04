@@ -44,6 +44,14 @@ pub struct PresentationStyle {
     pub stretchy: Option<bool>,
     /// The painted panel behind the content (Core 3.3.6.2 mathbackground).
     pub math_background: Option<MathColor>,
+    /// The mo's authored limits posture (Core 3.2.4 movablelimits): Some
+    /// overrides the operator dictionary's property for under/over layout.
+    pub movable_limits: Option<bool>,
+    /// The mo's authored axis symmetry (Core 3.2.4 symmetric). The stretch
+    /// engine centers fences on the math axis, which is the symmetric
+    /// placement; the asymmetric placement is carried but not exercised by
+    /// the corpora.
+    pub symmetric: Option<bool>,
 }
 
 /// A supported MathML mathvariant spelling, retained for font selection.
@@ -282,6 +290,8 @@ impl PresentationStyle {
                     && !cell))
             && (self.right_space.is_none() || matches!(content, Formula::Operator(_)))
             && (self.left_space.is_none() || matches!(content, Formula::Operator(_)))
+            && (self.movable_limits.is_none() || matches!(content, Formula::Operator(_)))
+            && (self.symmetric.is_none() || matches!(content, Formula::Operator(_)))
             && (self.accent.is_none()
                 || matches!(content, Formula::Over(..) | Formula::UnderOver(..)))
             && (self.column_align.is_none() || (cell && matches!(content, Formula::Sequence(_))))

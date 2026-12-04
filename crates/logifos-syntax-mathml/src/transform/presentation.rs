@@ -123,6 +123,26 @@ pub(super) fn attributes(
                         style.left_space.is_some()
                     }
                 }
+                // The explicit limits posture (Core 3.2.4): overrides the
+                // operator dictionary's movablelimits property.
+                "movablelimits" if element.name.local == "mo" => {
+                    style.movable_limits = match value.as_str() {
+                        "true" => Some(true),
+                        "false" => Some(false),
+                        _ => None,
+                    };
+                    style.movable_limits.is_some()
+                }
+                // The explicit axis symmetry (Core 3.2.4): the stretch
+                // engine already centers on the math axis.
+                "symmetric" if element.name.local == "mo" => {
+                    style.symmetric = match value.as_str() {
+                        "true" => Some(true),
+                        "false" => Some(false),
+                        _ => None,
+                    };
+                    style.symmetric.is_some()
+                }
                 // The explicit stretch posture: false forces the fixed
                 // form at the fence re-lay.
                 "stretchy" if element.name.local == "mo" => {

@@ -105,6 +105,7 @@ fn scripted<'a>(
         right_space: base.right_space,
         left_space: None,
         stretchy_fixed: false,
+        movable_limits: None,
         max_size_percent: None,
     })
 }
@@ -286,5 +287,6 @@ pub(super) fn multi<'a>(
         max_size_percent: None,
         left_space: None,
         stretchy_fixed: false,
+        movable_limits: None,
     })
 }

@@ -625,6 +625,12 @@ impl SyntaxBuilder {
         if let Some(stretchy) = style.stretchy {
             attribute("stretchy", stretchy.to_string());
         }
+        if let Some(movable) = style.movable_limits {
+            attribute("movablelimits", movable.to_string());
+        }
+        if let Some(symmetric) = style.symmetric {
+            attribute("symmetric", symmetric.to_string());
+        }
         if let Some(min) = style.script_min_size {
             attribute("scriptminsize", Self::format_length(min));
         }

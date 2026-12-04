@@ -123,6 +123,24 @@ fn a_mathbackground_refuses_typed_at_the_wire() {
     assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{reply}");
 }
 
+/// Core 3.2.4: the authored operator hints have no slot in plurimath's
+/// envelope either; the wire refuses them typed rather than dropping them.
+#[test]
+fn authored_operator_hints_refuse_typed_at_the_wire() {
+    for source in [
+        "<math><mo movablelimits='false'>∑</mo></math>",
+        "<math><mo symmetric='false'>(</mo></math>",
+    ] {
+        let request = json!({
+            "abi_version": 1, "schema_version": 1,
+            "op": "parse", "format": "mathml",
+            "source": source,
+        });
+        let reply = request_json(request.to_string().as_bytes());
+        assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{source}: {reply}");
+    }
+}
+
 /// Core 3.3.6.2: mpadded lays its content out unchanged and reports the
 /// authored metrics. The width grows the box, the left space shifts the
 /// content inside it, and a percentage resolves against the content's own
