@@ -53,6 +53,7 @@ fn children(formula: &Formula) -> Vec<&Formula> {
         | Formula::ErrorGroup(items)
         | Formula::Padded(items)
         | Formula::Phantom(items) => items.iter().collect(),
+        Formula::PaddedBox { content, .. } => content.iter().collect(),
         Formula::Styled { content, .. }
         | Formula::Fraction(content, _)
         | Formula::Bevelled(content, _)
