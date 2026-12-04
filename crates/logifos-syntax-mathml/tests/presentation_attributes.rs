@@ -1,4 +1,7 @@
-use logifos_model::{Formula, Length, LengthUnit, MathDisplay, PresentationStyle, ScriptLevel};
+use logifos_model::{
+    ColumnAlign, Formula, IndentAlign, Length, LengthUnit, MathDisplay, PresentationStyle,
+    ScriptLevel,
+};
 use logifos_syntax_mathml::{parse, transform, write, TransformErrorKind, WriteErrorKind};
 
 #[test]
@@ -354,6 +357,47 @@ fn invalid_sizing_values_refuse() {
             error.kind,
             TransformErrorKind::UnsupportedAttribute,
             "{attribute}"
+        );
+    }
+}
+
+#[test]
+fn fraction_alignment_and_math_indentalign_roundtrip() {
+    let source = "<math indentalign='left'><mfrac numalign='left' denomalign='right'><mi>x</mi><mi>y</mi></mfrac></math>";
+    let formula = transform(&parse(source).unwrap()).unwrap();
+    let Formula::Styled { style, content } = &formula else {
+        panic!("missing math style: {formula:?}")
+    };
+    assert_eq!(style.indent_align, Some(IndentAlign::Left));
+    let Formula::Sequence(children) = content.as_ref() else {
+        panic!("missing math row: {content:?}")
+    };
+    let [Formula::Styled { style, .. }] = children.as_slice() else {
+        panic!("missing fraction style: {content:?}")
+    };
+    assert_eq!(style.numerator_align, Some(ColumnAlign::Left));
+    assert_eq!(style.denominator_align, Some(ColumnAlign::Right));
+    let output = write(&formula).unwrap();
+    assert!(output.contains("indentalign=\"left\""), "{output}");
+    assert!(output.contains("numalign=\"left\""), "{output}");
+    assert!(output.contains("denomalign=\"right\""), "{output}");
+    assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
+}
+
+#[test]
+fn invalid_alignment_values_and_owners_refuse() {
+    for source in [
+        "<math><mfrac numalign='justify'><mi>x</mi><mi>y</mi></mfrac></math>",
+        "<math><mfrac denomalign='middle'><mi>x</mi><mi>y</mi></mfrac></math>",
+        "<math><mrow numalign='left'><mi>x</mi></mrow></math>",
+        "<math indentalign='middle'><mi>x</mi></math>",
+        "<math><mrow indentalign='left'><mi>x</mi></mrow></math>",
+    ] {
+        let error = transform(&parse(source).unwrap()).unwrap_err();
+        assert_eq!(
+            error.kind,
+            TransformErrorKind::UnsupportedAttribute,
+            "{source}"
         );
     }
 }
