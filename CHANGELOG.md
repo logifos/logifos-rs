@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+An elementary stack's geometry now crosses the wire: the Stackrel chain
+carries an extension map per level with the row `position`, the rule
+`position` and `length`, the group `shift`, and the outermost
+`stackalign`, mirroring the Table options map. The decoder reads the same
+keys and refuses unknown ones; a carries row still has no upstream class and
+refuses typed. This closes the stack position, shift and rule-length wire
+refusals in #120.
+
 A single-character `mi` with no explicit `mathvariant` now transforms as an
 italic-styled symbol, the MathML Core 3.2.1 default: bare identifiers resolve
 through the plane-1 italic characters, so a bare Greek letter no longer

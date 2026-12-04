@@ -165,6 +165,30 @@ fn render_resolves_a_bare_greek_identifier_through_the_plane_one_glyph() {
     );
 }
 
+/// Elementary stacks (MathML 3): the stack geometry rides the Stackrel
+/// extension map, so a positioned row and a sized rule cross the boundary
+/// and lay out instead of refusing.
+#[test]
+fn render_carries_stack_geometry_through_the_wire() {
+    let request = json!({
+        "abi_version": 1, "schema_version": 1,
+        "op": "parse", "format": "mathml",
+        "source": "<math><mstack stackalign='right'><msrow position='1'><mn>1</mn></msrow><msline length='2'/></mstack></math>",
+    });
+    let reply = request_json(request.to_string().as_bytes());
+    assert_eq!(reply["ok"], true, "parse failed: {reply}");
+    let model = reply["result"]["model"].clone();
+    assert!(
+        model.to_string().contains("stackalign"),
+        "the alignment must ride the extension map: {model}"
+    );
+    let digits = support::FontBuilder::new(&[('1', 1)], 250, true).finish();
+    let rendered = request_json(&render_request(&model, Some(&digits)));
+    assert_eq!(rendered["ok"], true, "render failed: {rendered}");
+    let svg = rendered["result"]["svg"].as_str().expect("svg string");
+    assert!(svg.starts_with("<svg"), "svg root missing: {svg}");
+}
+
 #[test]
 fn render_refuses_a_corrupt_font() {
     let model = parse_model();
