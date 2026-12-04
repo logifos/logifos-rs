@@ -57,6 +57,16 @@ fn svg(layout: &Layout) -> String {
 }
 
 #[test]
+fn a_mathbackground_panel_paints_through_the_pipeline() {
+    // Core 3.3.6.2: the panel rides the internal pipeline even though the
+    // wire keeps a typed refusal for it (plurimath's envelope has no slot).
+    let laid = render("<mstyle mathbackground='red'><mi>x</mi></mstyle>").unwrap();
+    let svg = svg(&laid);
+    assert!(svg.contains("fill=\"red\""), "{svg}");
+    assert!(svg.matches("<path").count() >= 1, "{svg}");
+}
+
+#[test]
 fn visible_containers_have_row_layout_and_svg() {
     for content in [
         "",

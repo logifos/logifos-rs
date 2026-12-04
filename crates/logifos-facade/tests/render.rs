@@ -110,6 +110,19 @@ fn render_refuses_without_fonts() {
     assert_eq!(reply["error"]["code"], "MISSING_FONT");
 }
 
+/// Core 3.3.6.2 mathbackground: the panel has no slot in plurimath's
+/// envelope, so the wire refuses it typed rather than dropping the paint.
+#[test]
+fn a_mathbackground_refuses_typed_at_the_wire() {
+    let request = json!({
+        "abi_version": 1, "schema_version": 1,
+        "op": "parse", "format": "mathml",
+        "source": "<math><mstyle mathbackground='red'><mi>x</mi></mstyle></math>",
+    });
+    let reply = request_json(request.to_string().as_bytes());
+    assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{reply}");
+}
+
 /// Core 3.3.6.2: mpadded lays its content out unchanged and reports the
 /// authored metrics. The width grows the box, the left space shifts the
 /// content inside it, and a percentage resolves against the content's own

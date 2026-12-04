@@ -65,6 +65,12 @@ pub(super) fn attributes(
                     style.math_color = MathColor::parse(value);
                     style.math_color.is_some()
                 }
+                // Core 3.3.6.2: the painted panel behind the content. The
+                // scoped vocabulary is the container family plus mspace.
+                "mathbackground" if grouping || element.name.local == "mspace" => {
+                    style.math_background = MathColor::parse(value);
+                    style.math_background.is_some()
+                }
                 // The legacy CSS aliases ride the same variant vocabulary:
                 // bold and italic map onto mathvariant; "normal" is the
                 // unstyled default and carries nothing.
@@ -179,6 +185,10 @@ pub(super) fn attributes(
                 // mspace's extents are content, consumed by the mspace arm
                 // (Core 3.2.5); presentation just admits them here.
                 "width" | "height" | "depth" if element.name.local == "mspace" => true,
+                // The same extents on mpadded are box metrics the mpadded arm
+                // parses; the walk only admits them (Core 3.3.6.2).
+                "width" | "height" | "depth" if element.name.local == "mpadded" => true,
+                "lspace" | "voffset" if element.name.local == "mpadded" => true,
                 // A layout-owned hint: the model keeps the fraction's
                 // structure, the thickness stays with the layout batch.
                 "linethickness" if element.name.local == "mfrac" => true,

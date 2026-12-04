@@ -171,6 +171,23 @@ fn padded_box<'a>(
     Ok(node)
 }
 
+/// Core 3.3.6.2 mathbackground: a painted panel of the node's own metrics
+/// behind it, emitted first so the content paints over it. The content keeps
+/// its place.
+fn backgrounded<'a>(mut node: Node<'a>, color: MathColor) -> Result<Node<'a>, LayoutError> {
+    let metrics = node.tree.metrics();
+    let panel = BoxTree::background(metrics, color)?;
+    node.tree = BoxTree::composed(
+        crate::BoxKind::HBox,
+        metrics,
+        vec![
+            crate::PositionedBox::place(Point::new(0.0, 0.0)?, panel),
+            crate::PositionedBox::place(Point::new(0.0, 0.0)?, node.tree),
+        ],
+    )?;
+    Ok(node)
+}
+
 fn build<'a>(
     formula: &'a Formula,
     fonts: &mut FontProvider,
@@ -184,6 +201,7 @@ fn build<'a>(
     }
     let mut accent = false;
     let mut max_size_percent = None;
+    let mut background: Option<MathColor> = None;
     let (formula, style) = if let Formula::Styled {
         style: hints,
         content,
@@ -194,6 +212,7 @@ fn build<'a>(
             return Err(LayoutError::InvalidOptions);
         }
         style = style.presentation(*hints, fonts)?;
+        background = hints.math_background;
         if hints.right_space.is_some() || hints.left_space.is_some() {
             // Core 3.2.4: lspace/rspace in 1/18 em of the operator's own
             // size.
@@ -254,7 +273,7 @@ fn build<'a>(
             depth,
         );
     }
-    match formula {
+    let node = match formula {
         Formula::Sequence(children)
         | Formula::Style(children)
         | Formula::ErrorGroup(children)
@@ -262,7 +281,10 @@ fn build<'a>(
         | Formula::Phantom(children) => {
             // An explicit line break splits the row into stacked lines.
             if let Some(node) = rows::lined(children, fonts, style, budget, depth)? {
-                return Ok(node);
+                return match background {
+                    Some(color) => backgrounded(node, color),
+                    None => Ok(node),
+                };
             }
             let children = children
                 .iter()
@@ -281,6 +303,10 @@ fn build<'a>(
             node.max_size_percent = max_size_percent;
             Ok(node)
         }
+    };
+    match background {
+        Some(color) => node.and_then(|node| backgrounded(node, color)),
+        None => node,
     }
 }
 

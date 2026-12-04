@@ -1240,6 +1240,7 @@ fn encode_node(
                 || style.right_space.is_some()
                 || style.left_space.is_some()
                 || style.stretchy.is_some()
+                || style.math_background.is_some()
                 || style.column_align.is_some();
             let derived = match style.display {
                 Some(MathDisplay::Block) => Some(true),
@@ -1345,7 +1346,7 @@ fn encode_node(
             content,
             width,
             height,
-            depth,
+            depth: box_depth,
             left_space,
             vertical_offset,
         } => {
@@ -1367,7 +1368,7 @@ fn encode_node(
             };
             extent("width", width);
             extent("height", height);
-            extent("depth", depth);
+            extent("depth", box_depth);
             extent("lspace", left_space);
             extent("voffset", vertical_offset);
             (

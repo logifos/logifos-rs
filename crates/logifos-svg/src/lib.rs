@@ -213,6 +213,16 @@ pub fn emit(
             ));
         }
         match node.kind() {
+            BoxKind::Background(color) => {
+                if node.ink_bounds().is_some() {
+                    svg.push_str(&format!(
+                        "<rect x=\"0\" y=\"0\" width=\"{}\" height=\"{}\" fill=\"{}\"/>",
+                        number(node.metrics().width()),
+                        number(node.metrics().total_height()),
+                        color.spelling(),
+                    ));
+                }
+            }
             BoxKind::Ellipse => {
                 let width = node.metrics().width();
                 let height = node.metrics().total_height();

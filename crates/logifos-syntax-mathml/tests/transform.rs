@@ -644,6 +644,39 @@ fn mpadded_metrics_roundtrip_through_transform_and_writer() {
 }
 
 #[test]
+fn mathbackground_paints_a_container_panel_through_transform_and_writer() {
+    use logifos_model::MathColor;
+    let panel = |background| PresentationStyle {
+        math_background: Some(background),
+        ..Default::default()
+    };
+    assert_eq!(
+        converted("<math><mstyle mathbackground='red'><mi>x</mi></mstyle></math>"),
+        Formula::Sequence(vec![Formula::Styled {
+            style: panel(MathColor::Red),
+            content: Box::new(Formula::Style(vec![identifier("x")])),
+        }])
+    );
+    // mspace has no content model but takes the panel, and a hex spelling is
+    // part of the bounded vocabulary.
+    assert_eq!(
+        converted("<math><mspace mathbackground='#00ff00'/></math>"),
+        Formula::Sequence(vec![Formula::Styled {
+            style: panel(MathColor::Hex(0x00ff00)),
+            content: Box::new(Formula::Space(None, None, None)),
+        }])
+    );
+    // Outside the vocabulary the color refuses at its own attribute.
+    let error = refused(
+        "<math><mstyle mathbackground='white'><mi>x</mi></mstyle></math>",
+        TransformErrorKind::UnsupportedAttribute,
+        "mstyle",
+        "/root/children/0/attributes/0",
+    );
+    assert_eq!(error.attribute.unwrap().local, "mathbackground");
+}
+
+#[test]
 fn non_whitespace_character_data_becomes_an_implied_token() {
     // Core 3.2: character data in a container is an implied token, kept
     // verbatim like an mi — and, like a multi-character mi, upright: the

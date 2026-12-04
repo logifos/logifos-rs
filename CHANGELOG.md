@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+A `mathbackground` on the container family (mstyle, merror, mpadded,
+mphantom) or on mspace now paints a panel of the content's metrics behind it,
+in the same bounded color vocabulary the tokens carry (red, blue, a hex
+spelling). The content keeps its place and the panel paints before it, so the
+content stays legible over the panel; anything outside the vocabulary refuses
+at its own attribute. plurimath's envelope has no slot for the paint, so the
+wire keeps a typed refusal for it rather than dropping the panel.
+
 An mpadded element with authored metrics now adjusts its box instead of
 refusing. The content lays out exactly as it would alone, and the box
 reports the width, height, depth, left space and vertical offset of Core
