@@ -868,7 +868,11 @@ fn decode_node(
                         &pointer(&fields_path, "parameter_one"),
                     )
                 })?;
-            Ok(Formula::StringLiteral(text.to_owned()))
+            Ok(Formula::StringLiteral {
+                text: text.to_owned(),
+                left_quote: None,
+                right_quote: None,
+            })
         }
         "Math::Function::Multiscript" => {
             closed(
@@ -1439,7 +1443,18 @@ fn encode_node(
                 json!({"parameter_one": first, "parameter_two": second, "parameter_three": third}),
             )
         }
-        Formula::StringLiteral(text) => ("Math::Function::Ms", json!({"parameter_one": text})),
+        Formula::StringLiteral {
+            text,
+            left_quote,
+            right_quote,
+        } => {
+            // The Ms class carries the text only; an authored quote has no
+            // slot and refuses rather than dropping the spelling.
+            if left_quote.is_some() || right_quote.is_some() {
+                return Err(refusal(WireErrorCode::UnsupportedField, &fields_path));
+            }
+            ("Math::Function::Ms", json!({"parameter_one": text}))
+        }
         Formula::Symbol(text) => ("Math::Symbols::Symbol", json!({"value": text})),
         Formula::Operator(text) => {
             // A spelling with no Symbols class rides plurimath's generic

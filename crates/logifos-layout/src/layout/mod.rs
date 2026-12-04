@@ -478,7 +478,21 @@ fn build_construct<'a>(
                 empty: false,
             })
         }
-        Formula::StringLiteral(_) => Err(LayoutError::NotLaidOutYet),
+        Formula::StringLiteral {
+            text,
+            left_quote,
+            right_quote,
+        } => {
+            // Core 3.2.3: the literal renders as its quote characters around
+            // the exact text; the default quote is the quotation mark.
+            let left = left_quote.as_deref().unwrap_or("\"");
+            let right = right_quote.as_deref().unwrap_or("\"");
+            let mut rendered = String::with_capacity(left.len() + text.len() + right.len());
+            rendered.push_str(left);
+            rendered.push_str(text);
+            rendered.push_str(right);
+            token::token(&rendered, None, fonts, style, budget)
+        }
         Formula::Symbol(text) => token::token(text, None, fonts, style, budget),
         Formula::Operator(text) => {
             operator::validate(text)?;

@@ -728,7 +728,11 @@ fn comments_are_authoring_annotations_inside_and_outside_the_document_element() 
     );
     assert_eq!(
         converted("<math><ms><!--note--></ms></math>"),
-        Formula::Sequence(vec![Formula::StringLiteral(String::new())]),
+        Formula::Sequence(vec![Formula::StringLiteral {
+            text: String::new(),
+            left_quote: None,
+            right_quote: None
+        }]),
     );
 }
 

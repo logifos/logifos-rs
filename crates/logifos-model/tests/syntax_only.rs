@@ -66,7 +66,11 @@ fn mapped_constructs_cross_the_wire_through_containers() {
         Formula::ErrorGroup(vec![Formula::Symbol("private".into())]),
         Formula::Padded(vec![Formula::Symbol("private".into())]),
         Formula::Phantom(vec![Formula::Symbol("private".into())]),
-        Formula::StringLiteral("private".into()),
+        Formula::StringLiteral {
+            text: "private".into(),
+            left_quote: None,
+            right_quote: None,
+        },
     ] {
         let nested = Formula::Sequence(vec![Formula::Sequence(vec![]), node]);
         let wire = nested.to_wire().expect("mapped construct encodes");

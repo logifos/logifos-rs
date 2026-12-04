@@ -91,6 +91,10 @@ pub(super) fn attributes(
                     }
                     true
                 }
+                // Core 3.2.3: the literal's quote characters. The ms token
+                // arm reads them; any spelling is a quote, the empty string
+                // included.
+                "lquote" | "rquote" if element.name.local == "ms" => true,
                 // Semantic operator roles (Core 3.2.4): they select the
                 // dictionary entry, never the rendering, so they drop.
                 "fence" | "separator" | "form" if element.name.local == "mo" => true,
