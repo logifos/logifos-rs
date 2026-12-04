@@ -335,6 +335,30 @@ fn render_carries_stack_geometry_through_the_wire() {
     assert!(svg.starts_with("<svg"), "svg root missing: {svg}");
 }
 
+/// Multiscripts (Core 3.4.5): an empty script slot crosses the boundary as
+/// a null entry in the parallel list, so a transform-produced unpaired slot
+/// parses and renders instead of refusing at the wire.
+#[test]
+fn render_carries_a_multiscript_empty_slot_through_the_wire() {
+    let request = json!({
+        "abi_version": 1, "schema_version": 1,
+        "op": "parse", "format": "mathml",
+        "source": "<math><mmultiscripts><mn>1</mn><mn>2</mn><none/><mprescripts/><none/><mn>3</mn></mmultiscripts></math>",
+    });
+    let reply = request_json(request.to_string().as_bytes());
+    assert_eq!(reply["ok"], true, "parse failed: {reply}");
+    let model = reply["result"]["model"].clone();
+    assert!(
+        model.to_string().contains("null"),
+        "the empty slot must cross as a null: {model}"
+    );
+    let digits = support::FontBuilder::new(&[('1', 1), ('2', 2), ('3', 3)], 250, true).finish();
+    let rendered = request_json(&render_request(&model, Some(&digits)));
+    assert_eq!(rendered["ok"], true, "render failed: {rendered}");
+    let svg = rendered["result"]["svg"].as_str().expect("svg string");
+    assert!(svg.starts_with("<svg"), "svg root missing: {svg}");
+}
+
 #[test]
 fn render_refuses_a_corrupt_font() {
     let model = parse_model();

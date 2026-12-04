@@ -156,6 +156,12 @@ fn script_pairs(
             Value::Array(items) => {
                 let mut out = Vec::with_capacity(items.len());
                 for (index, item) in items.iter().enumerate() {
+                    // A null slot is the vocabulary's empty slot: the
+                    // MathML `<none/>` marker a paired script never had.
+                    if item.is_null() {
+                        out.push(None);
+                        continue;
+                    }
                     out.push(Some(decode_value(
                         item,
                         &pointer(&pointer(path, side), &index.to_string()),
@@ -1146,37 +1152,34 @@ fn encode_node(
             // Plurimath nests the postscripts into the base (a PowerBase
             // over the parallel sub/sup lists, single-element lists unwrapped
             // to the bare node) and carries the prescripts as the ternary's
-            // parallel parameters. A pair with an empty slot has no aligned
-            // plurimath representation and refuses.
+            // parallel parameters. An empty slot crosses as a null entry in
+            // its list, the representation the decoder pairs back to the
+            // MathML `<none/>` marker.
             let mut flatten =
                 |pairs: &[crate::ScriptPair], path: &str| -> Result<(Value, Value), WireError> {
                     let mut subs = Vec::with_capacity(pairs.len());
                     let mut sups = Vec::with_capacity(pairs.len());
                     for (index, pair) in pairs.iter().enumerate() {
-                        let (sub, sup) = match (&pair.subscript, &pair.superscript) {
-                            (Some(sub), Some(sup)) => (sub, sup),
-                            _ => {
-                                return Err(refusal(
-                                    WireErrorCode::UnsupportedClass,
-                                    &pointer(path, &index.to_string()),
-                                ))
-                            }
-                        };
-                        subs.push(encode_node(
-                            sub,
-                            &pointer(path, &format!("{index}/subscript")),
-                            depth + 1,
-                            budget,
-                        )?);
-                        sups.push(encode_node(
-                            sup,
-                            &pointer(path, &format!("{index}/superscript")),
-                            depth + 1,
-                            budget,
-                        )?);
+                        let mut encode_slot =
+                            |slot: &Option<Box<Formula>>, side: &str| -> Result<Value, WireError> {
+                                match slot {
+                                    Some(node) => encode_node(
+                                        node,
+                                        &pointer(path, &format!("{index}/{side}")),
+                                        depth + 1,
+                                        budget,
+                                    ),
+                                    None => Ok(Value::Null),
+                                }
+                            };
+                        subs.push(encode_slot(&pair.subscript, "subscript")?);
+                        sups.push(encode_slot(&pair.superscript, "superscript")?);
                     }
                     let unwrap_single = |mut items: Vec<Value>| {
-                        if items.len() == 1 {
+                        // A lone real node unwraps to the bare node as
+                        // plurimath does; a lone null stays a one-element
+                        // list, since a bare null names an absent list.
+                        if items.len() == 1 && !items[0].is_null() {
                             items.pop().expect("one item")
                         } else {
                             Value::Array(items)
