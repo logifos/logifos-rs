@@ -26,4 +26,4 @@ python-extension = ["python", "pyo3/extension-module"]
 [dependencies]
 logifos-facade = { path = "../logifos-facade" }
 magnus = { version = "0.9", optional = true }
-pyo3 = { version = "0.25", optional = true }
+pyo3 = { version = "0.29", optional = true }
