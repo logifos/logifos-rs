@@ -2,6 +2,7 @@ use logifos_layout::{
     font::FontProvider,
     layout::{layout, LayoutOptions},
 };
+use logifos_model::{Formula, WireErrorCode, FORMULA_CONTRACT};
 use logifos_svg::{emit, SvgOptions};
 use logifos_syntax_mathml::{
     parse, transform, write, ParseErrorKind, TransformErrorKind, WriteErrorKind,
@@ -101,6 +102,15 @@ fn execute(
         // until then the gap is an observation, not a harness failure.
         return Err(refusal("input", "latex_not_yet_supported".to_owned()));
     }
+    if kind == "formula_wire" {
+        // A pre-converted model (#94): plurimath's conversion already produced
+        // the Formula wire JSON, so the case enters at the wire and skips the
+        // syntax stages. Fidelity of the conversion stays on that side.
+        let formula = decode_wire_document(source)
+            .map_err(|category| refusal("wire", category.to_owned()))?;
+        passed("wire", observations);
+        return render(formula, fonts, observations, captured);
+    }
     if kind != "mathml" {
         return Err(Observation::new(
             "input",
@@ -168,7 +178,59 @@ fn execute(
         ));
     }
     passed("roundtrip", observations);
-    let fonts = fonts.ok_or_else(|| refusal("layout", "font_not_configured".into()))?;
+    render(formula, fonts, observations, captured)
+}
+
+/// The `formula_wire` document: the Formula wire model under `formula` and
+/// the contract identity it was converted against under `formula_contract`,
+/// which is the facade's render request without its envelope. The identity
+/// must be the pinned contract; the model must decode without loss.
+fn decode_wire_document(source: &[u8]) -> Result<Formula, &'static str> {
+    let document = logifos_json::decode(source).map_err(|_| "invalid_document")?;
+    let object = document.as_object().ok_or("invalid_document")?;
+    let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    if keys != ["formula", "formula_contract"] {
+        return Err("invalid_document");
+    }
+    let contract = FORMULA_CONTRACT;
+    let pinned = json!({
+        "origin": contract.origin,
+        "revision": contract.revision,
+        "schema_path": contract.definition_path,
+        "sha256": contract.sha256,
+    });
+    let identity = &object["formula_contract"];
+    if identity
+        .as_object()
+        .is_none_or(|value| value.len() != 4 || value.values().any(|field| !field.is_string()))
+    {
+        return Err("invalid_contract");
+    }
+    if identity != &pinned {
+        return Err("unsupported_contract");
+    }
+    let model = object["formula"].as_object().ok_or("invalid_document")?;
+    Formula::from_wire(model).map_err(|error| match error.code {
+        WireErrorCode::MissingField => "missing_field",
+        WireErrorCode::InvalidValue => "invalid_value",
+        WireErrorCode::UnsupportedField => "unsupported_field",
+        WireErrorCode::UnsupportedClass => "unsupported_class",
+        WireErrorCode::UnsupportedOperator => "unsupported_operator",
+        WireErrorCode::ResourceLimit => "resource_limit",
+    })
+}
+
+/// Lays the formula out with the grading font and emits it deterministically;
+/// the tail every input kind shares once a Formula exists.
+fn render(
+    formula: Formula,
+    fonts: Option<&mut FontProvider>,
+    observations: &mut Vec<Observation>,
+    captured: &mut Option<Capture>,
+) -> Result<(), Observation> {
+    let refusal = |category: String| Observation::new("layout", Outcome::Refusal, category);
+    let fonts = fonts.ok_or_else(|| refusal("font_not_configured".to_owned()))?;
     let boxes = layout(
         &formula,
         fonts,
@@ -178,7 +240,7 @@ fn execute(
             display: false,
         },
     )
-    .map_err(|e| refusal("layout", e.code().to_owned()))?;
+    .map_err(|e| refusal(e.code().to_owned()))?;
     passed("layout", observations);
     let svg = emit(&boxes.tree, &boxes.glyphs, &SvgOptions::default()).map_err(|e| {
         Observation::new(

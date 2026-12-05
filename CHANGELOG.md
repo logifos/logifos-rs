@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+The corpus gains a `formula_wire` input kind, the receiving end of the
+plurimath conversion boundary (#94): a case file carries a pre-converted
+Formula wire model under `formula` and the contract identity it was converted
+against under `formula_contract`. The grader checks the identity against the
+pinned contract, decodes the model and enters the pipeline at layout, with no
+syntax stages in between. Refusals at the new `wire` stage are typed:
+`invalid_document`, `invalid_contract`, `unsupported_contract`, and the wire
+decode categories `missing_field`, `invalid_value`, `unsupported_field`,
+`unsupported_class`, `unsupported_operator` and `resource_limit`. The
+conversion itself and its fidelity stay in plurimath.
+
 `logifos-ffi` gains PyO3 bindings behind a `python` feature, mirroring the
 magnus tier: the `logifos_native` module functions carry the transport
 queries (`abi_version`, `schema_version`, `features`, `engine_version`) and

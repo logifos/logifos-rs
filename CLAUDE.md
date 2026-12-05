@@ -29,9 +29,9 @@ CI checks: `gh api repos/logifos/logifos-rs/commits/<sha>/check-runs`. "Spell Ch
 - `logifos-layout`: Formula to a box tree (rows, scripts, fractions, radicals, tables, stacks, menclose, mpadded), with Fontisan metrics and the OpenType MATH table.
 - `logifos-svg`: byte-stable SVG emission (fixed ordering, no timestamps).
 - `logifos-facade`: the single entry for every runtime: a JSON request boundary with ops `negotiate`, `parse`, `transform`, `render` (`src/wire.rs`, `src/ffi.rs`), versioned through `contracts/*.schema.json` and `contracts/pins.json`. The boundary never panics; it refuses with typed errors (code, path, stage).
-- `logifos-ffi`: the C ABI over the facade; `src/ruby.rs` is the magnus module (`Logifos::Native`) behind the `ruby` feature, consumed by logifos-ruby's MRI extension.
+- `logifos-ffi`: the C ABI over the facade; `src/ruby.rs` is the magnus module (`Logifos::Native`) behind the `ruby` feature, consumed by logifos-ruby's MRI extension, and `src/python.rs` is the pyo3 module behind the `python` feature (`python-extension` adds `pyo3/extension-module`), consumed by logifos-python's native crate.
 - `logifos-wasm`: the WASM entry.
-- `logifos-corpus`: grading over the reference corpora (`corpus/reference/sources.json`, `report.json`) and the conformance snapshot `tests/conformance-report.json`.
+- `logifos-corpus`: grading over the reference corpora (`corpus/reference/sources.json`, `report.json`) and the conformance snapshot `tests/conformance-report.json`. A case's `input_kind` selects its entry into the pipeline: `mathml` runs the syntax stages, `bootstrap-request` sends a facade envelope verbatim, `formula_wire` carries a pre-converted Formula wire model with its contract and enters at layout, `latex` refuses until the LaTeX syntax crate lands.
 
 `deny.toml` audits with `all-features = true`, so the `ruby` feature's magnus and rb-sys build chain (clang-sys, libloading, bindgen) is in the license and advisory graph even though it is build-only.
 
