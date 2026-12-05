@@ -322,6 +322,7 @@ dependencies = [
  "logifos-facade",
  "logifos-json",
  "logifos-layout",
+ "logifos-model",
  "logifos-svg",
  "logifos-syntax-mathml",
  "serde_json",
