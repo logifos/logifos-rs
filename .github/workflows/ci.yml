@@ -145,6 +145,21 @@ jobs:
             -o /tmp/logifos_smoke_c -L target/release -llogifos_ffi
           LD_LIBRARY_PATH=target/release /tmp/logifos_smoke_c
 
+  # ============================================================================
+  python-extension:
+    name: Python Extension
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check the extension feature
+        run: cargo check -p logifos-ffi --features python-extension
+      - name: Test the transport queries
+        run: cargo test -p logifos-ffi --features python --lib
+
   machete:
     name: Check Unused Dependencies
     runs-on: ubuntu-latest

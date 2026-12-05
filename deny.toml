@@ -13,8 +13,17 @@ ignore = []
 # Fontisan uses BSD-3-Clause; its pure Rust dependencies also offer the
 # Unicode and Zlib terms listed here. The ruby feature's magnus bindings
 # build through rb-sys and bindgen, whose build-only chain (clang-sys,
-# libloading) carries the Apache-2.0 and ISC terms.
-allow = ["MIT", "BSD-3-Clause", "Unicode-3.0", "Zlib", "Apache-2.0", "ISC"]
+# libloading) carries the Apache-2.0 and ISC terms. The python feature's
+# pyo3 chain pulls target-lexicon under the Apache-2.0 LLVM exception.
+allow = [
+    "MIT",
+    "BSD-3-Clause",
+    "Unicode-3.0",
+    "Zlib",
+    "Apache-2.0",
+    "ISC",
+    "Apache-2.0 WITH LLVM-exception",
+]
 confidence-threshold = 0.95
 
 # unicode-ident ships Unicode tables under an additional notice-preservation

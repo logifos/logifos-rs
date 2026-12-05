@@ -16,7 +16,14 @@ default = []
 # Magnus bindings for the MRI extension tier (logifos-ruby's
 # ext/logifos_native); the portable cdylib never enables them.
 ruby = ["dep:magnus"]
+# PyO3 bindings for the CPython extension (logifos-python's native crate);
+# the portable cdylib never enables them.
+python = ["dep:pyo3"]
+# The extension build skips linking libpython: the interpreter provides it
+# at load time.
+python-extension = ["python", "pyo3/extension-module"]
 
 [dependencies]
 logifos-facade = { path = "../logifos-facade" }
 magnus = { version = "0.9", optional = true }
+pyo3 = { version = "0.29", optional = true }

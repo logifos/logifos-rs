@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+`logifos-ffi` gains PyO3 bindings behind a `python` feature, mirroring the
+magnus tier: the `logifos_native` module functions carry the transport
+queries (`abi_version`, `schema_version`, `features`, `engine_version`) and
+the v1 request, returning the response bytes or `None` when the transport
+refuses the arguments; request semantics stay in the facade. The
+`python-extension` feature adds `pyo3/extension-module` for the interpreter
+build. `logifos-python` builds its native extension from these, the way
+`logifos-ruby` builds its MRI extension from the magnus tier. CI checks the
+extension feature and tests the transport queries.
+
 An `ms` string literal now lays out (Core 3.2.3): the exact text renders
 between its quote characters — the quotation mark by default, the authored
 `lquote`/`rquote` when present, the empty string included. The literal
