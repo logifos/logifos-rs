@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.1 (2026-12-06)
+
 Three MathML spellings now read back as the identical tree, restoring the
 parse, write and reparse contract over the reference corpora (90 cases had
 come back changed): an `mfenced` fence taken from its attribute takes the
