@@ -424,3 +424,29 @@ fn existing_corpora_roundtrip_or_refuse_typed() {
         );
     }
 }
+
+#[test]
+fn whitespace_in_fences_notation_lists_and_stray_text_reads_back_identically() {
+    // The reference corpora's round-trip failures: each spelling reads back
+    // with the token whitespace processing or the XML attribute
+    // normalisation already applied, so the first read applies it too.
+    let cases = [
+        (
+            "<math><mfenced close=\"  a&#x9;  a  \"><mi>x</mi></mfenced></math>".to_owned(),
+            r#"<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mo>(</mo><mi>x</mi><mo>a a</mo></mrow></math>"#,
+        ),
+        (
+            "<math><menclose notation=\"&#x20;&#x9;&#xA;&#xD;box&#x20;actuarial&#xA;\"><mi>x</mi></menclose></math>"
+                .to_owned(),
+            r#"<math xmlns="http://www.w3.org/1998/Math/MathML"><menclose notation="box actuarial"><mi>x</mi></menclose></math>"#,
+        ),
+        (
+            "<math><mstack><msgroup><mi>33</mi>0\n  </msgroup></mstack></math>".to_owned(),
+            r#"<math xmlns="http://www.w3.org/1998/Math/MathML"><mstack><msgroup><msrow><mi>33</mi></msrow><msrow><mn>0</mn></msrow></msgroup></mstack></math>"#,
+        ),
+    ];
+    for (source, expected) in cases {
+        let formula = transform(&parse(source.as_bytes()).unwrap()).unwrap();
+        assert_eq!(roundtrip(&formula), expected, "{source}");
+    }
+}
