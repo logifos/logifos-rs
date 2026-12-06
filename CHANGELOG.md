@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Three MathML spellings now read back as the identical tree, restoring the
+parse, write and reparse contract over the reference corpora (90 cases had
+come back changed): an `mfenced` fence taken from its attribute takes the
+same token whitespace processing as a written `mo`, so `"  a  a  "` becomes
+the operator `a a`; character data inside `mstack` rows is an implied token
+with that processing, so a stray `0` followed by a newline reads as `0`; and
+a `menclose` notation list is read the way XML normalises attribute values,
+its tokens joined by single spaces, with an empty list staying empty.
+
 The corpus gains a `formula_wire` input kind, the receiving end of the
 plurimath conversion boundary (#94): a case file carries a pre-converted
 Formula wire model under `formula` and the contract identity it was converted

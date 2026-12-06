@@ -299,11 +299,22 @@ impl Transformer {
         location: &str,
         depth: usize,
     ) -> Result<Formula, TransformError> {
+        // The notation is a whitespace-separated list, read the way XML
+        // normalises attribute values: the written list is flattened again
+        // when it is read back, so the tree keeps the canonical spelling.
         let notation = element
             .attributes
             .iter()
             .find(|attribute| attribute.name.local == "notation")
-            .map(|attribute| attribute.value.clone().into_boxed_str())
+            .map(|attribute| {
+                attribute
+                    .value
+                    .split(xml_whitespace)
+                    .filter(|token| !token.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .into_boxed_str()
+            })
             .unwrap_or_else(|| Box::from("box"));
         let children = self.row_like(element, location, depth)?;
         Ok(Formula::Menclose {
@@ -817,12 +828,12 @@ impl Transformer {
                     self.visit(element, &child_path, depth + 1)?;
                 }
                 // Core 3.2: character data in a container element is an
-                // implied token cell.
+                // implied token cell, with the token whitespace processing.
                 Node::Text(text) => {
                     self.visit(element, &child_path, depth + 1)?;
                     rows.push(StackRow::Cells {
                         position: None,
-                        cells: vec![Formula::Symbol(text.clone())],
+                        cells: vec![Formula::Symbol(collapse_token_text(text))],
                     });
                 }
                 Node::Comment(_) => {
@@ -1076,10 +1087,10 @@ impl Transformer {
         let mut sequence = Vec::with_capacity(children.len() * 2 + 2);
         // Core 3.2.4 governs the expanded fences like any operator: the
         // dictionary tunes spacing and does not gate acceptance, and the
-        // boundary whitespace trims away. The corpora carry letter and
-        // arrow fences ("a a", "◀") that the dictionary never knew.
-        let open = open.trim_matches(xml_whitespace);
-        let close = close.trim_matches(xml_whitespace);
+        // token whitespace processing applies, since the written `mo` is
+        // collapsed again when it is read back.
+        let open = collapse_token_text(&open);
+        let close = collapse_token_text(&close);
         if !open.is_empty() {
             sequence.push(Formula::Operator(open.to_owned()));
         }
