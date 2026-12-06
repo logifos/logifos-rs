@@ -61,8 +61,8 @@ jobs:
       - name: Build documentation
         run: |
           cargo doc --no-deps --all-features
-          # Add redirect from root to logifos module
-          echo '<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0;url=logifos/index.html"></head><body></body></html>' > target/doc/index.html
+          # Add redirect from root to the facade, every runtime's entry
+          echo '<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0;url=logifos_facade/index.html"></head><body></body></html>' > target/doc/index.html
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -89,8 +89,11 @@ jobs:
           cache-on-failure: true
 
       - name: Run benchmarks
+        # No bench targets are defined yet, so libtest's harness runs what
+        # exists (nothing) and the dashboard reports an empty set; the
+        # criterion flags come back with the first criterion bench.
         run: |
-          cargo bench -- --save-baseline main 2>&1 | tee benchmark_output.txt
+          cargo bench --workspace 2>&1 | tee benchmark_output.txt
 
       - name: Extract benchmark results
         run: |
