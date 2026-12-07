@@ -41,6 +41,28 @@ invalid versions, duplicate ids and empty manifests abort instead of
 silently shrinking coverage. Fixture paths must stay inside the manifest's
 directory and may not traverse symlinks. All JSON uses `logifos-json`.
 
+Two input kinds carry what plurimath's conversion produced for a LaTeX or
+an AsciiMath source (#94). `formula_wire`: the file holds the Formula wire
+model under `formula` and the contract identity it was converted against
+under `formula_contract`; the grader checks the identity against the pinned
+contract, decodes the model and enters at layout, with no syntax stages.
+`conversion_refused`: the file holds the converter's error under `refused`,
+recorded as a refusal of the `conversion` stage, so a derived corpus keeps
+every case of its source. `scripts/export-formula-wire.py` writes both from
+a fetched corpus through plurimath's native facade, and refuses a facade
+library older than the checkout it is said to be built from:
+
+```sh
+python3 scripts/export-formula-wire.py --facade <libplurimath_facade> --plurimath-rs <checkout> --out corpus/reference/katex-wire
+cargo run --locked -p logifos-corpus -- corpus/reference/katex-wire/manifest.json --font math.ttf --sha256 <font-sha256>
+cargo run --locked -p logifos-model --example wire_census -- corpus/reference/katex-wire
+```
+
+A wire refusal's stage entry carries a `detail`: the class around the
+refused position and its JSON pointer. The census decodes every node of
+every exported model on its own, so a gap is never hidden behind the first
+refusal on its path.
+
 This is a capability scoreboard over the locally available conformance inputs.
 Pending expectations are not goldens, and the reference suites with unresolved
 pins in `corpus/reference/sources.json` are not replayable inputs.

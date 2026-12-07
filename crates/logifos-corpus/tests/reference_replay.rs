@@ -103,6 +103,35 @@ fn corpora_replay_through_the_shared_pipeline() {
         katex["categories"]["refusal:input:latex_not_yet_supported"],
         json!(2)
     );
+    // Each LaTeX source is its own derived file, pinned by its own hash.
+    let derived = |name: &str| {
+        std::fs::read_to_string(reference.path().join("katex/derived").join(name)).unwrap()
+    };
+    assert_eq!(derived("Accents.tex"), "\\vec{x}");
+    assert_eq!(derived("BlockForm.tex"), "x^2\n", "the block scalar clips");
+    let manifest: Value = serde_json::from_slice(
+        &std::fs::read(reference.path().join("katex/manifest.json")).unwrap(),
+    )
+    .unwrap();
+    let pinned: Vec<Value> = manifest["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| json!([case["path"], case["sha256"]]))
+        .collect();
+    assert_eq!(
+        pinned,
+        vec![
+            json!([
+                "derived/Accents.tex",
+                format!("{:x}", Sha256::digest(b"\\vec{x}"))
+            ]),
+            json!([
+                "derived/BlockForm.tex",
+                format!("{:x}", Sha256::digest(b"x^2\n"))
+            ]),
+        ]
+    );
     let webkit = by_id("webkit-mathml");
     assert_eq!(webkit["total"], json!(2), "unclosed roots are not cases");
     assert_eq!(

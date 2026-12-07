@@ -2,7 +2,7 @@ use logifos_layout::{
     font::FontProvider,
     layout::{layout, LayoutOptions},
 };
-use logifos_model::{Formula, WireErrorCode, FORMULA_CONTRACT};
+use logifos_model::{Formula, WireError, WireErrorCode, FORMULA_CONTRACT};
 use logifos_svg::{emit, SvgOptions};
 use logifos_syntax_mathml::{
     parse, transform, write, ParseErrorKind, TransformErrorKind, WriteErrorKind,
@@ -30,6 +30,10 @@ pub(crate) struct Observation {
     pub stage: &'static str,
     pub outcome: Outcome,
     pub category: String,
+    /// Where a typed refusal points inside the case, when the refusing
+    /// stage names a position: the wire's JSON pointer and its class, the
+    /// converter's message.
+    pub detail: Option<String>,
 }
 
 impl Observation {
@@ -38,10 +42,22 @@ impl Observation {
             stage,
             outcome,
             category: category.into(),
+            detail: None,
         }
     }
+    pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
     pub fn value(&self) -> Value {
-        json!({"stage":self.stage,"outcome":self.outcome.as_str(),"category":self.category})
+        match &self.detail {
+            None => {
+                json!({"stage":self.stage,"outcome":self.outcome.as_str(),"category":self.category})
+            }
+            Some(detail) => {
+                json!({"stage":self.stage,"outcome":self.outcome.as_str(),"category":self.category,"detail":detail})
+            }
+        }
     }
 }
 
@@ -102,12 +118,26 @@ fn execute(
         // until then the gap is an observation, not a harness failure.
         return Err(refusal("input", "latex_not_yet_supported".to_owned()));
     }
+    if kind == "conversion_refused" {
+        // The converter refused this source (#94): the document carries its
+        // typed error, and the refusal is recorded as that side's.
+        let (category, detail) = conversion_refusal(source);
+        let observation = refusal("conversion", category);
+        return Err(if detail.is_empty() {
+            observation
+        } else {
+            observation.with_detail(detail)
+        });
+    }
     if kind == "formula_wire" {
         // A pre-converted model (#94): plurimath's conversion already produced
         // the Formula wire JSON, so the case enters at the wire and skips the
         // syntax stages. Fidelity of the conversion stays on that side.
-        let formula = decode_wire_document(source)
-            .map_err(|category| refusal("wire", category.to_owned()))?;
+        let formula = decode_wire_document(source).map_err(|(category, detail)| {
+            detail.map_or(refusal("wire", category.to_owned()), |detail| {
+                refusal("wire", category.to_owned()).with_detail(detail)
+            })
+        })?;
         passed("wire", observations);
         return render(formula, fonts, observations, captured);
     }
@@ -184,14 +214,15 @@ fn execute(
 /// The `formula_wire` document: the Formula wire model under `formula` and
 /// the contract identity it was converted against under `formula_contract`,
 /// which is the facade's render request without its envelope. The identity
-/// must be the pinned contract; the model must decode without loss.
-fn decode_wire_document(source: &[u8]) -> Result<Formula, &'static str> {
-    let document = logifos_json::decode(source).map_err(|_| "invalid_document")?;
-    let object = document.as_object().ok_or("invalid_document")?;
+/// must be the pinned contract; the model must decode without loss. A model
+/// refusal also names where it points inside the model.
+fn decode_wire_document(source: &[u8]) -> Result<Formula, (&'static str, Option<String>)> {
+    let document = logifos_json::decode(source).map_err(|_| ("invalid_document", None))?;
+    let object = document.as_object().ok_or(("invalid_document", None))?;
     let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
     keys.sort_unstable();
     if keys != ["formula", "formula_contract"] {
-        return Err("invalid_document");
+        return Err(("invalid_document", None));
     }
     let contract = FORMULA_CONTRACT;
     let pinned = json!({
@@ -205,20 +236,77 @@ fn decode_wire_document(source: &[u8]) -> Result<Formula, &'static str> {
         .as_object()
         .is_none_or(|value| value.len() != 4 || value.values().any(|field| !field.is_string()))
     {
-        return Err("invalid_contract");
+        return Err(("invalid_contract", None));
     }
     if identity != &pinned {
-        return Err("unsupported_contract");
+        return Err(("unsupported_contract", None));
     }
-    let model = object["formula"].as_object().ok_or("invalid_document")?;
-    Formula::from_wire(model).map_err(|error| match error.code {
-        WireErrorCode::MissingField => "missing_field",
-        WireErrorCode::InvalidValue => "invalid_value",
-        WireErrorCode::UnsupportedField => "unsupported_field",
-        WireErrorCode::UnsupportedClass => "unsupported_class",
-        WireErrorCode::UnsupportedOperator => "unsupported_operator",
-        WireErrorCode::ResourceLimit => "resource_limit",
+    let model = object["formula"]
+        .as_object()
+        .ok_or(("invalid_document", None))?;
+    Formula::from_wire(model).map_err(|error| {
+        let category = match error.code {
+            WireErrorCode::MissingField => "missing_field",
+            WireErrorCode::InvalidValue => "invalid_value",
+            WireErrorCode::UnsupportedField => "unsupported_field",
+            WireErrorCode::UnsupportedClass => "unsupported_class",
+            WireErrorCode::UnsupportedOperator => "unsupported_operator",
+            WireErrorCode::ResourceLimit => "resource_limit",
+        };
+        (category, wire_gap(&object["formula"], &error))
     })
+}
+
+/// The `conversion_refused` document, `{"refused": <the converter's error>}`:
+/// its `code` is the category when it is a stable spelling, its `message`
+/// the detail.
+fn conversion_refusal(source: &[u8]) -> (String, String) {
+    let invalid = || ("invalid_document".to_owned(), String::new());
+    let Ok(document) = logifos_json::decode(source) else {
+        return invalid();
+    };
+    let Some(object) = document.as_object() else {
+        return invalid();
+    };
+    if object.len() != 1 || !object.contains_key("refused") {
+        return invalid();
+    }
+    let Some(error) = document["refused"].as_object() else {
+        return invalid();
+    };
+    let message = error
+        .get("message")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let stable = |code: &str| {
+        !code.is_empty()
+            && code.len() <= 64
+            && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    };
+    let category = match error.get("code").and_then(Value::as_str) {
+        Some(code) if stable(code) => code.to_owned(),
+        _ => "conversion_error".to_owned(),
+    };
+    (category, message)
+}
+
+/// Where a wire refusal points: the class nearest around its JSON pointer.
+/// A gap in the wire is named by a class and a position inside it.
+fn wire_gap(model: &Value, error: &WireError) -> Option<String> {
+    let mut node = model;
+    let mut class = node["class"].as_str();
+    for segment in error.path.split('/').skip(1) {
+        let key = segment.replace("~1", "/").replace("~0", "~");
+        node = match (key.parse::<usize>(), node.as_array()) {
+            (Ok(index), Some(items)) => items.get(index).unwrap_or(&Value::Null),
+            _ => node.get(key.as_str()).unwrap_or(&Value::Null),
+        };
+        if let Some(name) = node["class"].as_str() {
+            class = Some(name);
+        }
+    }
+    class.map(|class| format!("{class} {}", error.path))
 }
 
 /// Lays the formula out with the grading font and emits it deterministically;
