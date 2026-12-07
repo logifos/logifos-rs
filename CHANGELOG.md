@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+The visible-review set (`scripts/build-canon-review.mjs`) gives logifos's
+render one column per grading font, beside each reference renderer's
+artifact for the same input, and writes an index page plus one page per
+corpus part of at most 150 cases and 16 MB; a column too large to open on a
+page links its file instead of being inlined. As one page for everything the
+set had grown past what a browser opens: the renders of the reference
+corpora come to 274 MB. Run the canon comparison first
+(`cargo run -p logifos-corpus -- --canon <renderer>`), then the builder; the
+set lands under `corpus/canon/review/`, which is not committed (#27).
+
 The engine side of the plurimath conversion boundary lands (#94). Each case
 of the KaTeX corpus is now its own derived source file, so
 `scripts/export-formula-wire.py` feeds exactly a case's LaTeX to plurimath's
