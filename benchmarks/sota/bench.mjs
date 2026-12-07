@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import YAML from 'yaml';
 import katex from 'katex';
+import { markdown } from './receipt.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -260,41 +261,9 @@ const receipt = {
   katex: katexTable,
 };
 
-const µs = (ns) => (ns / 1000).toFixed(2);
-const cell = (leg) => (leg?.n ? `${µs(leg.mean_ns)} / ${µs(leg.p50_ns)}` : '-');
-const ratio = (row, name) =>
-  row.shared[name] && row.shared.mathjax ? (row.shared[name].mean_ns / row.shared.mathjax.mean_ns).toFixed(2) : '-';
-const markdown = [
-  `# Render timing receipt, ${started.toISOString().slice(0, 10)}`,
-  '',
-  `Min-of-${runs} per document for the native and MathJax timings, min-of-${boundaryRuns} for the boundary timings (each boundary request pays the font), after one full render proved consumption. Mean / median µs per document, ${process.platform} ${process.arch}.`,
-  '',
-  `logifos ${logifos.version}, MathJax ${mathjax.version} (MathML to SVG in Node)${katexTable ? `, KaTeX ${katexVersion} (LaTeX to HTML in Node)` : ''}.`,
-  '',
-  'logifos is measured twice: **boundary** is a parse request plus a render request over the facade,',
-  'which decodes, hashes and parses the font on every request; **native** is the same render through the',
-  'native stages with the font loaded once beforehand. MathJax loads its fonts at startup. "Shared" is the',
-  'set every engine rendered; the ratios are the shared means against MathJax.',
-  '',
-  '| corpus | cases | logifos boundary | logifos native | MathJax | native / MathJax | boundary / MathJax | shared | refused: logifos, MathJax |',
-  '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-  ...tables.map(
-    (row) =>
-      `| ${row.corpus} | ${row.cases} | ${cell(row.logifos)} | ${cell(row.native)} | ${cell(row.mathjax)} | ${ratio(row, 'native')} | ${ratio(row, 'logifos')} | ${row.shared.n} | ${row.logifos.refused}, ${row.mathjax.refused} |`,
-  ),
-  '',
-  `Cases the native stages refused after the boundary rendered them: ${legs.nativeRefused}.`,
-  '',
-  ...(katexTable
-    ? [
-        `KaTeX ${katexVersion} on its own LaTeX corpus: ${katexTable.katex?.n ?? 0} of ${katexTable.cases} typeset, mean ${µs(katexTable.katex?.mean_ns ?? 0)} µs, median ${µs(katexTable.katex?.p50_ns ?? 0)} µs per document. logifos reads LaTeX through the plurimath conversion once #94 lands, so it has no column here yet.`,
-        '',
-      ]
-    : []),
-];
 const outBase = join(here, out);
 mkdirSync(dirname(outBase), { recursive: true });
 writeFileSync(`${outBase}.json`, `${JSON.stringify(receipt, null, 2)}\n`);
-writeFileSync(`${outBase}.md`, `${markdown.join('\n')}\n`);
-console.log(markdown.join('\n'));
+writeFileSync(`${outBase}.md`, markdown(receipt));
+console.log(markdown(receipt));
 console.log(`\nwrote ${outBase}.json and ${outBase}.md`);

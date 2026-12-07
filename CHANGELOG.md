@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+The head-to-head render timing lands (`benchmarks/sota/`, `docs/BENCHMARKS.md`):
+a facade example times every corpus case over the boundary and through the
+native stages with the font loaded once, and a harness runs MathJax and KaTeX
+on the same documents, min-of-N after a full render proved consumption,
+writing dated receipts that record refusals beside the timings. The first
+receipt (darwin arm64): with the font kept loaded, logifos renders the median
+shared document in 0.70 to 0.89 of MathJax's time on every corpus, with a
+heavier tail; through the facade every formula costs about 26 ms for the
+font, which the request carries and the facade re-decodes, re-hashes and
+re-parses each time. KaTeX typesets 121 of its corpus's 128 LaTeX strings at
+a median of 80 µs, the number logifos will be measured against once it reads
+LaTeX through the plurimath conversion. The receipt also counts 111 corpus
+documents the native stages refuse after the facade rendered them.
+
 A table cell's own `columnalign` and `rowalign` now place the cell (Core
 3.5), overriding its column's and its row's; only a centered `columnalign`
 was admitted before, as a spelling equal to the default. The alignments ride
