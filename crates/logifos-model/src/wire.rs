@@ -266,9 +266,10 @@ impl Budget {
 }
 
 // Explicit identities keep named operators distinct from generic symbol text.
-// The arithmetic spellings and the fence classes stay hand-written (their
-// decode aliases are contract); every other spelling resolves through the
-// generated plurimath symbol inventory.
+// The arithmetic spellings and the fence classes stay hand-written, as
+// plurimath's inventory lists them (the gem loads its fence classes on first
+// reference, so the generator cannot enumerate them); every other spelling
+// resolves through the generated plurimath symbol inventory.
 fn operator_class(text: &str) -> Option<&'static str> {
     hand_operator_class(text)
         .or_else(|| lookup_sorted(crate::operator_wire::OPERATOR_CLASSES, text))
@@ -291,7 +292,8 @@ fn lookup_sorted(
 fn hand_operator_class(text: &str) -> Option<&'static str> {
     match text {
         "+" => Some("Math::Symbols::Plus"),
-        "-" => Some("Math::Symbols::Minus"),
+        // Minus is both spellings in plurimath; it decodes to its own, U+2212.
+        "-" | "\u{2212}" => Some("Math::Symbols::Minus"),
         "=" => Some("Math::Symbols::Equal"),
         "*" => Some("Math::Symbols::Asterisk"),
         "×" => Some("Math::Symbols::Times"),
@@ -301,17 +303,25 @@ fn hand_operator_class(text: &str) -> Option<&'static str> {
         "]" => Some("Math::Symbols::Paren::Rsquare"),
         "{" => Some("Math::Symbols::Paren::Lbrace"),
         "}" => Some("Math::Symbols::Paren::Rbrace"),
-        "|" => Some("Math::Symbols::Paren::Norm"),
+        // A single bar is plurimath's Vert; Norm is the double bar.
+        "|" => Some("Math::Symbols::Paren::Vert"),
+        "\u{2016}" => Some("Math::Symbols::Paren::Norm"),
         "\u{2308}" => Some("Math::Symbols::Paren::Lceil"),
         "\u{2309}" => Some("Math::Symbols::Paren::Rceil"),
         "\u{230a}" => Some("Math::Symbols::Paren::Lfloor"),
         "\u{230b}" => Some("Math::Symbols::Paren::Rfloor"),
         "\u{27e8}" => Some("Math::Symbols::Paren::Langle"),
-        // The deprecated confusable spellings decode to the mathematical
-        // primaries (the Lbrack/Rbrack convention).
+        // The deprecated confusable spellings encode as the same classes and
+        // decode to the mathematical primaries (the Lbrack/Rbrack convention).
         "\u{2329}" => Some("Math::Symbols::Paren::Langle"),
         "\u{232a}" => Some("Math::Symbols::Paren::Rangle"),
         "\u{27e9}" => Some("Math::Symbols::Paren::Rangle"),
+        "\u{27e6}" => Some("Math::Symbols::Paren::Lbbrack"),
+        "\u{27e7}" => Some("Math::Symbols::Paren::Rbbrack"),
+        "\u{3016}" => Some("Math::Symbols::Paren::OpenParen"),
+        "\u{3017}" => Some("Math::Symbols::Paren::CloseParen"),
+        "\u{27ea}" => Some("Math::Symbols::Paren::UpcaseLangle"),
+        "\u{27eb}" => Some("Math::Symbols::Paren::UpcaseRangle"),
         // The word operators carry Function classes, not Symbols spellings.
         "mod" => Some("Math::Function::Mod"),
         _ => None,
@@ -321,7 +331,7 @@ fn hand_operator_class(text: &str) -> Option<&'static str> {
 fn hand_operator_text(class: &str) -> Option<&'static str> {
     match class {
         "Math::Symbols::Plus" => Some("+"),
-        "Math::Symbols::Minus" => Some("-"),
+        "Math::Symbols::Minus" => Some("\u{2212}"),
         "Math::Symbols::Equal" => Some("="),
         "Math::Symbols::Asterisk" => Some("*"),
         "Math::Symbols::Times" => Some("×"),
@@ -329,9 +339,16 @@ fn hand_operator_text(class: &str) -> Option<&'static str> {
         "Math::Symbols::Paren::Rround" => Some(")"),
         "Math::Symbols::Paren::Lsquare" | "Math::Symbols::Paren::Lbrack" => Some("["),
         "Math::Symbols::Paren::Rsquare" | "Math::Symbols::Paren::Rbrack" => Some("]"),
-        "Math::Symbols::Paren::Lbrace" => Some("{"),
-        "Math::Symbols::Paren::Rbrace" => Some("}"),
+        "Math::Symbols::Paren::Lbrace" | "Math::Symbols::Paren::Lcurly" => Some("{"),
+        "Math::Symbols::Paren::Rbrace" | "Math::Symbols::Paren::Rcurly" => Some("}"),
+        "Math::Symbols::Paren::Vert" => Some("|"),
         "Math::Symbols::Paren::Norm" => Some("\u{2016}"),
+        "Math::Symbols::Paren::Lbbrack" => Some("\u{27e6}"),
+        "Math::Symbols::Paren::Rbbrack" => Some("\u{27e7}"),
+        "Math::Symbols::Paren::OpenParen" => Some("\u{3016}"),
+        "Math::Symbols::Paren::CloseParen" => Some("\u{3017}"),
+        "Math::Symbols::Paren::UpcaseLangle" => Some("\u{27ea}"),
+        "Math::Symbols::Paren::UpcaseRangle" => Some("\u{27eb}"),
         "Math::Symbols::Paren::Lceil" => Some("\u{2308}"),
         "Math::Symbols::Paren::Rceil" => Some("\u{2309}"),
         "Math::Symbols::Paren::Lfloor" => Some("\u{230a}"),

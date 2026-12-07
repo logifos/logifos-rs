@@ -108,7 +108,8 @@ fn nested_round_trip_covers_all_six_variants() {
 fn named_operator_round_trips_preserve_class_identity_and_explicit_null() {
     for (name, text) in [
         ("Plus", "+"),
-        ("Minus", "-"),
+        // plurimath's own spelling for Minus is the minus sign.
+        ("Minus", "\u{2212}"),
         ("Equal", "="),
         ("Asterisk", "*"),
         ("Times", "×"),
@@ -118,6 +119,61 @@ fn named_operator_round_trips_preserve_class_identity_and_explicit_null() {
             &Formula::Operator(text.into()),
         );
         round_trip(&symbol(text), &Formula::Symbol(text.into()));
+    }
+}
+
+#[test]
+fn fences_and_shared_spellings_follow_plurimaths_inventory() {
+    let named = |class: &str| json!({"class": format!("Math::Symbols::{class}"), "fields": {"value": null}});
+    // plurimath lists a single bar as Vert and the double bar as Norm.
+    for (class, text) in [
+        ("Paren::Vert", "|"),
+        ("Paren::Norm", "\u{2016}"),
+        ("Paren::Lbbrack", "\u{27e6}"),
+        ("Paren::Rbbrack", "\u{27e7}"),
+        ("Paren::OpenParen", "\u{3016}"),
+        ("Paren::CloseParen", "\u{3017}"),
+        ("Paren::UpcaseLangle", "\u{27ea}"),
+        ("Paren::UpcaseRangle", "\u{27eb}"),
+    ] {
+        round_trip(&named(class), &Formula::Operator(text.into()));
+    }
+    // Two classes share a spelling: both decode, the first one's name encodes.
+    for (class, first, text) in [
+        ("Paren::Lcurly", "Paren::Lbrace", "{"),
+        ("Paren::Rcurly", "Paren::Rbrace", "}"),
+        ("Paren::Lbrack", "Paren::Lsquare", "["),
+    ] {
+        let typed = Formula::try_from(&named(class)).unwrap();
+        assert_eq!(typed, Formula::Operator(text.into()));
+        assert_eq!(typed.to_wire().unwrap(), named(first));
+        round_trip(&named(first), &Formula::Operator(text.into()));
+    }
+    // A class with several spellings decodes to plurimath's own: the ASCII
+    // hyphen is Minus, and the deprecated brackets are the primaries.
+    for (from, class, to) in [
+        ("-", "Minus", "\u{2212}"),
+        ("\u{2329}", "Paren::Langle", "\u{27e8}"),
+        ("\u{232a}", "Paren::Rangle", "\u{27e9}"),
+    ] {
+        let wire = Formula::Operator(from.into()).to_wire().unwrap();
+        assert_eq!(wire, named(class));
+        assert_eq!(
+            Formula::try_from(&wire).unwrap(),
+            Formula::Operator(to.into())
+        );
+    }
+    // A class whose spelling another class claims still decodes.
+    for (class, text) in [
+        ("Forall", "\u{2200}"),
+        ("Xx", "\u{00d7}"),
+        ("Hat", "^"),
+        ("Pi", "\u{3c0}"),
+    ] {
+        assert_eq!(
+            Formula::try_from(&named(class)).unwrap(),
+            Formula::Operator(text.into())
+        );
     }
 }
 
