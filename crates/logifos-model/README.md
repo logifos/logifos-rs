@@ -25,11 +25,17 @@ Every listed field is required. No omitted value is defaulted.
 | `Subscript` | `Math::Function::Base` | `parameter_one`, `parameter_two`: nodes |
 | `Operator` | `Math::Symbols::Plus`, `Minus`, `Equal`, `Asterisk`, `Times` (each with the same namespace) | `value`: explicit null |
 
-Operators use typed strings `+`, `-`, `=`, `*`, `×`, respectively. A generic
-symbol containing one of those strings remains a symbol; class identity is
-never inferred from its contents. Other operator strings refuse on output.
-The two binary fields preserve operand order: numerator/denominator,
-base/exponent, and base/index, respectively.
+An `Operator` whose spelling plurimath lists as a Symbols class travels as
+that class with `value: null`, and comes back as the spelling plurimath
+writes for the class: `+`, `−`, `=`, `*`, `×` for the arithmetic ones. A class
+with several MathML spellings still decodes to one, its own: the ASCII hyphen
+comes back as the minus sign and the deprecated angle brackets as the
+mathematical primaries. Any other operator spelling travels as plurimath's
+generic symbol carrying the text, and comes back as a `Symbol` (#155). A
+generic symbol containing an operator's text remains a symbol; class
+identity is never inferred for a `Symbol`. The two binary fields preserve
+operand order: numerator/denominator, base/exponent, and base/index,
+respectively.
 
 Only the fields listed above fit the current model. Every other field,
 including an explicit null, empty container or upstream optional metadata,

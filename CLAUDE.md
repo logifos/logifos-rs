@@ -17,6 +17,7 @@ RUSTFLAGS="-D warnings" cargo clippy --all-targets -j 1        # plain cargo tes
 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p <crate>        # one crate
 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos-facade --test render   # one integration test file
 cargo test -p logifos-corpus --test coverage_audit -- --ignored --nocapture    # glyph audit probe (writes target/missing-glyph-audit.txt)
+cargo run --release -p logifos-facade --example path_consistency   # native stages against the facade, SVG per corpus case; ranks the tokens the wire changed (needs the corpora and STIX Two Math fetched)
 ```
 
 CI checks: `gh api repos/logifos/logifos-rs/commits/<sha>/check-runs`. "Spell Check" is a known `jwt:expired` infra flake; "Format and Lint" failures are real.

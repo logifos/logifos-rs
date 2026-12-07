@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+The wire's operator tables follow plurimath's inventory (#155, the first
+slice). A single bar was encoded as plurimath's `Paren::Norm` and came back
+as the double bar, the minus sign came back as the ASCII hyphen and the
+circumflex as a combining mark. Every runtime renders through the wire, so
+through the facade `<mo>|</mo>` drew a double bar and `<mo>−</mo>` a hyphen,
+while the native stages - the path the conformance corpora grade - drew them
+as written. plurimath lists `|` as `Paren::Vert` and `‖` as `Paren::Norm`,
+and gives each class one spelling of its own (`Minus` is `−`, `Hat` is `^`).
+The hand-written fence table now carries every fence class plurimath lists
+and decodes each to its own spelling; the generated tables take each class's
+decode spelling from plurimath itself, and a class whose spelling another
+class claims still decodes (46 could not). A new example, `path_consistency`,
+renders every MathML corpus case through the native stages and through the
+facade and ranks the `mo` spellings the wire changes: over the fetched
+corpora the documents the two paths render differently fall from 499 to 390,
+66 of which differ only in how the boxes are grouped, with the same extents
+and glyphs (an invisible operator the wire carries as a plain symbol draws
+the same). What remains is recorded in #155: an operator with no plurimath
+class, which the wire carries as a plain symbol and so lays out without its
+operator spacing (`<mo>a</mo>` in 81 documents), and a spelling plurimath
+reads as another's - the ASCII hyphen now comes back as the minus sign (74
+documents differ there where 66 differed for the minus sign before), and
+the deprecated angle brackets as the mathematical primaries.
+
 An `mo` spelling with whitespace inside - the old word operators such as
 `there exists`, or a collapsed `a a` - now lays out through the native stages
 as the symbol text the wire already carries it as. The transformer admits any
