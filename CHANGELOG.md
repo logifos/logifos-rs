@@ -11,6 +11,19 @@ refuses typed, as it does for the other cell style. Over the reference
 corpora this renders 30 outcomes that refused (13,466 to 13,496, no
 failures).
 
+The workspace has its first criterion bench target, `pipeline`
+(logifos-facade): each stage of the pipeline over six construct families - a
+row, nested fractions, scripts, a radical, a 5x5 table and an elementary
+stack - and the facade's boundary end to end. The groups are `syntax`
+(parse, transform, write), `wire` (encode, decode), `render` (layout with
+the synthetic test face, SVG emit) and `facade` (a parse request and a
+render request). CI builds the target, runs it in test mode and keeps a
+criterion baseline per commit (`ci-<sha>`) as an artifact; the docs
+deployment mirrors the HTML reports, and the dashboard reads criterion's
+estimates. On the reference laptop a row renders through the facade in
+41 µs and a 5x5 table in 438 µs; the wire encode is the heaviest stage (426
+µs for the table, near six times its layout).
+
 The fuzz gate now carries a target per parser and one for the font reader,
 beside the facade envelope. The MathML syntax parser takes raw bytes spliced
 with the language's own tokens, and every document that parses is carried on
