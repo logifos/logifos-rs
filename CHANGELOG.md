@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+`MIGRATION.md` now states the wire contract as the facade implements it - the
+three operations, their fields and results, the options, the limit ceilings,
+the refusal envelope and every code, in the order a `render` is refused - and
+lists where the target contract documents (`docs/CONTRACT.md`, `contracts/`)
+differ from the implementation. Its Lasem mapping no longer presents
+plurimath's error classes as the gem's, and says the engine ships as the MRI
+extension plus the vendored cdylib. `docs/CONTRACT.md` and the `logifos-ffi`
+README no longer describe the facade as a stub that refuses parse and render.
+
 ## 0.1.1 (2026-12-06)
 
 Three MathML spellings now read back as the identical tree, restoring the
