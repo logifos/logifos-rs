@@ -328,7 +328,7 @@ fn attributes_and_inherited_style_are_typed_refusals_never_dropped() {
         "mathbackground='white'",
         "mathvariant='unknown'",
         "mathsize='12pt'",
-        "dir='rtl'",
+        "dir='sideways'",
         "displaystyle='invalid'",
         "scriptlevel='256'",
         "display='invalid'",

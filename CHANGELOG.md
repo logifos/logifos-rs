@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+Spellings that have no effect on a static left-to-right render are admitted
+and carry nothing, where they refused before. An `mstyle` `mathsize` of
+`small` or `big` reads like `normal`: Core admits only a length-percentage,
+MathML-3 leaves the keywords' proportions unspecified, and the pinned MathJax
+carries no case for them. `dir` - `ltr` or `rtl`, on any element - belongs to
+the embedding page: the engine lays every formula out left to right, as
+MathJax's output does. An `mstyle` `decimalpoint` is checked as one character
+and carried nowhere, because the stack pass aligns on the cell's right edge.
+The `groupalign` list on a table, its rows, its cells and an alignment marker
+is checked against its four keywords. The alignment markers `malignmark` and
+`maligngroup` are read as empty, as MathJax and plurimath read them; a marker
+with content refuses as a structure error. A spelling outside its vocabulary,
+or on an element that does not own it, still refuses at its attribute. Over
+the reference corpora this renders 54 outcomes that refused (13,412 to
+13,466 on top of #147, no failures).
+
 `MIGRATION.md` now states the wire contract as the facade implements it - the
 three operations, their fields and results, the options, the limit ceilings,
 the refusal envelope and every code, in the order a `render` is refused - and
