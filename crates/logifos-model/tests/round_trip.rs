@@ -1,6 +1,9 @@
 //! Independent wire and typed-tree round trips, including refusal atomicity.
 
-use logifos_model::{Formula, WireError, WireErrorCode, MAX_DEPTH, MAX_NODES};
+use logifos_model::{
+    CarryCell, CarryLocation, Crossout, Formula, LongDivStyle, LongDivision, StackAlign, StackRow,
+    WireError, WireErrorCode, MAX_DEPTH, MAX_NODES,
+};
 use serde_json::{json, Value};
 
 fn symbol(text: &str) -> Value {
@@ -712,12 +715,317 @@ fn stack_geometry_round_trips_in_the_extension_map() {
         }
     });
     round_trips(&stack);
-    // An unknown geometry key refuses instead of dropping.
+    // An unknown geometry key refuses instead of dropping, at the key's own
+    // place in the Stackrel's options map.
     let mut unknown = stack.clone();
     unknown["fields"]["options"]["shift"] = json!(3);
     refused(
         &unknown,
         WireErrorCode::UnsupportedField,
-        "/fields/parameter_two/options/shift",
+        "/fields/options/shift",
+    );
+}
+
+#[test]
+fn carries_rows_cross_the_wire_as_plurimaths_scarries() {
+    // A carries row is plurimath's Scarries: its carries wrap parameter_one
+    // (a lone carry bare, several in a formula sequence, none null). A carry
+    // with a strike or a placement is plurimath's Scarry with an options
+    // map, and a placeholder is a Scarry with a null content. The row's own
+    // position and location ride the Stackrel's options map.
+    let stack = Formula::Stack(
+        StackAlign::DecimalPoint,
+        vec![StackRow::Carries {
+            position: Some(2),
+            location: Some(CarryLocation::W),
+            cells: vec![
+                CarryCell {
+                    content: Some(Formula::Symbol("1".into())),
+                    crossout: None,
+                    location: None,
+                },
+                CarryCell {
+                    content: Some(Formula::Symbol("2".into())),
+                    crossout: Some(Crossout::Updiagonal),
+                    location: Some(CarryLocation::Ne),
+                },
+                CarryCell {
+                    content: None,
+                    crossout: Some(Crossout::Horizontal),
+                    location: None,
+                },
+                CarryCell {
+                    content: None,
+                    crossout: None,
+                    location: None,
+                },
+            ],
+        }],
+    );
+    let wire = stack.to_wire().unwrap();
+    assert_eq!(
+        wire["fields"]["options"],
+        json!({"position": 2, "location": "w"})
+    );
+    let carries = &wire["fields"]["parameter_two"];
+    assert_eq!(carries["class"], "Math::Function::Scarries");
+    let cells = carries["fields"]["parameter_one"]["fields"]["value"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(cells.len(), 4);
+    // plurimath's bare carry is the content itself.
+    assert_eq!(cells[0], symbol("1"));
+    assert_eq!(
+        cells[1],
+        json!({"class": "Math::Function::Scarry", "fields": {
+            "parameter_one": symbol("2"),
+            "options": {"crossout": "updiagonalstrike", "location": "ne"}
+        }})
+    );
+    assert_eq!(
+        cells[2],
+        json!({"class": "Math::Function::Scarry", "fields": {
+            "parameter_one": null,
+            "options": {"crossout": "horizontalstrike"}
+        }})
+    );
+    assert_eq!(
+        cells[3],
+        json!({"class": "Math::Function::Scarry", "fields": {"parameter_one": null}})
+    );
+    round_trip(&wire, &stack);
+
+    // plurimath's own shapes: a row without carries, and a lone bare carry.
+    // The chain's empty bottom Stackrel is the canonical spelling; plurimath
+    // ending the stack at a null reads the same.
+    let bottom = json!({"class": "Math::Function::Stackrel", "fields": {
+        "parameter_two": null,
+        "parameter_one": null
+    }});
+    let empty = Formula::Stack(
+        StackAlign::DecimalPoint,
+        vec![StackRow::Carries {
+            position: None,
+            location: None,
+            cells: Vec::new(),
+        }],
+    );
+    round_trip(
+        &json!({"class": "Math::Function::Stackrel", "fields": {
+            "parameter_two": {"class": "Math::Function::Scarries", "fields": {"parameter_one": null}},
+            "parameter_one": bottom
+        }}),
+        &empty,
+    );
+    let lone = Formula::Stack(
+        StackAlign::DecimalPoint,
+        vec![StackRow::Carries {
+            position: None,
+            location: None,
+            cells: vec![CarryCell {
+                content: Some(Formula::Symbol("7".into())),
+                crossout: None,
+                location: None,
+            }],
+        }],
+    );
+    round_trip(
+        &json!({"class": "Math::Function::Stackrel", "fields": {
+            "parameter_two": {"class": "Math::Function::Scarries", "fields": {"parameter_one": symbol("7")}},
+            "parameter_one": bottom
+        }}),
+        &lone,
+    );
+
+    // A raw array is not plurimath's wrap, a foreign carry key and a
+    // misspelled strike or placement refuse, as does a row placement the
+    // MathML vocabulary does not spell.
+    let base = json!({"class": "Math::Function::Stackrel", "fields": {
+        "parameter_two": {"class": "Math::Function::Scarries", "fields": {"parameter_one": null}},
+        "parameter_one": null
+    }});
+    let mut raw = base.clone();
+    raw["fields"]["parameter_two"]["fields"]["parameter_one"] = json!([symbol("1")]);
+    refused(
+        &raw,
+        WireErrorCode::InvalidValue,
+        "/fields/parameter_two/fields/parameter_one",
+    );
+    let mut foreign = base.clone();
+    foreign["fields"]["parameter_two"]["fields"]["parameter_one"] = json!({"class": "Math::Function::Scarry", "fields": {
+        "parameter_one": symbol("1"),
+        "options": {"edition": "longdividend"}
+    }});
+    refused(
+        &foreign,
+        WireErrorCode::UnsupportedField,
+        "/fields/parameter_two/fields/parameter_one/fields/options/edition",
+    );
+    let mut strike_list = base.clone();
+    strike_list["fields"]["parameter_two"]["fields"]["parameter_one"] = json!({"class": "Math::Function::Scarry", "fields": {
+        "parameter_one": symbol("1"),
+        "options": {"crossout": "updiagonalstrike verticalstrike"}
+    }});
+    refused(
+        &strike_list,
+        WireErrorCode::InvalidValue,
+        "/fields/parameter_two/fields/parameter_one/fields/options/crossout",
+    );
+    let mut placement = base.clone();
+    placement["fields"]["options"] = json!({"location": "above"});
+    refused(
+        &placement,
+        WireErrorCode::InvalidValue,
+        "/fields/options/location",
+    );
+}
+
+#[test]
+fn long_division_crosses_the_wire_as_plurimaths_longdiv() {
+    // mlongdiv is plurimath's Longdiv: the head children ride parameter_one
+    // in source order, and a style other than the default rides an options
+    // map the way the table's rules do.
+    let division = Formula::LongDivision(Box::new(LongDivision {
+        style: LongDivStyle::Stackedleftlinetop,
+        children: vec![
+            Formula::Symbol("12".into()),
+            Formula::Stack(
+                StackAlign::DecimalPoint,
+                vec![StackRow::Cells {
+                    position: None,
+                    cells: vec![Formula::Symbol("144".into())],
+                }],
+            ),
+        ],
+    }));
+    let wire = division.to_wire().unwrap();
+    assert_eq!(wire["class"], "Math::Function::Longdiv");
+    assert_eq!(
+        wire["fields"]["options"],
+        json!({"longdivstyle": "stackedleftlinetop"})
+    );
+    round_trip(&wire, &division);
+
+    let plain = Formula::LongDivision(Box::new(LongDivision {
+        style: LongDivStyle::Lefttop,
+        children: Vec::new(),
+    }));
+    let plain_wire = json!({"class": "Math::Function::Longdiv", "fields": {"parameter_one": []}});
+    assert_eq!(plain.to_wire().unwrap(), plain_wire);
+    round_trip(&plain_wire, &plain);
+    // plurimath may spell the default style out; it reads the same and the
+    // canonical spelling carries no options map.
+    let spelled = Formula::LongDivision(Box::new(LongDivision {
+        style: LongDivStyle::Lefttop,
+        children: vec![Formula::Symbol("12".into())],
+    }));
+    assert_eq!(
+        Formula::try_from(&json!({"class": "Math::Function::Longdiv", "fields": {
+            "parameter_one": [symbol("12")],
+            "options": {"longdivstyle": "lefttop"}
+        }}))
+        .unwrap(),
+        spelled
+    );
+    round_trip(&spelled.to_wire().unwrap(), &spelled);
+
+    // A style the vocabulary does not spell, a foreign option key and an
+    // extra field refuse.
+    let mut style = wire.clone();
+    style["fields"]["options"]["longdivstyle"] = json!("leftlinetop");
+    refused(
+        &style,
+        WireErrorCode::InvalidValue,
+        "/fields/options/longdivstyle",
+    );
+    let mut foreign = wire.clone();
+    foreign["fields"]["options"]["divider"] = json!("up");
+    refused(
+        &foreign,
+        WireErrorCode::UnsupportedField,
+        "/fields/options/divider",
+    );
+    let mut extra = wire.clone();
+    extra["fields"]["parameter_two"] = Value::Null;
+    refused(
+        &extra,
+        WireErrorCode::UnsupportedField,
+        "/fields/parameter_two",
+    );
+}
+
+#[test]
+fn positioned_rows_inside_a_group_carry_their_own_geometry() {
+    // A group's rows have no Stackrel level of their own, so a row's
+    // geometry rides an options map inside the row node; the stack
+    // alignment stays the outermost Stackrel's.
+    let cell = || StackRow::Cells {
+        position: None,
+        cells: vec![Formula::Symbol("x".into())],
+    };
+    let group = Formula::Stack(
+        StackAlign::Right,
+        vec![StackRow::Group {
+            position: Some(1),
+            shift: Some(-1),
+            rows: vec![
+                StackRow::Cells {
+                    position: Some(2),
+                    cells: vec![Formula::Symbol("x".into())],
+                },
+                StackRow::Line {
+                    position: None,
+                    length: Some(3),
+                },
+                StackRow::Carries {
+                    position: None,
+                    location: Some(CarryLocation::N),
+                    cells: vec![CarryCell {
+                        content: Some(Formula::Symbol("1".into())),
+                        crossout: None,
+                        location: None,
+                    }],
+                },
+                StackRow::Group {
+                    position: Some(1),
+                    shift: None,
+                    rows: vec![cell()],
+                },
+                cell(),
+            ],
+        }],
+    );
+    let wire = group.to_wire().unwrap();
+    assert_eq!(
+        wire["fields"]["options"],
+        json!({"position": 1, "shift": -1, "stackalign": "right"})
+    );
+    let rows = wire["fields"]["parameter_two"]["fields"]["parameter_one"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(rows.len(), 5);
+    assert_eq!(rows[0]["fields"]["options"], json!({"position": 2}));
+    assert_eq!(rows[1]["fields"]["options"], json!({"length": 3}));
+    assert_eq!(
+        rows[2],
+        json!({"class": "Math::Function::Scarries", "fields": {
+            "parameter_one": symbol("1"),
+            "options": {"location": "n"}
+        }})
+    );
+    assert_eq!(rows[3]["fields"]["options"], json!({"position": 1}));
+    assert!(rows[4]["fields"].get("options").is_none());
+    round_trip(&wire, &group);
+
+    // The stack alignment is not an inner row's to carry.
+    let mut stray = wire.clone();
+    stray["fields"]["parameter_two"]["fields"]["parameter_one"][0]["fields"]["options"]
+        ["stackalign"] = json!("left");
+    refused(
+        &stray,
+        WireErrorCode::UnsupportedField,
+        "/fields/parameter_two/fields/parameter_one/0/fields/options/stackalign",
     );
 }

@@ -11,6 +11,22 @@ plurimath's error classes as the gem's, and says the engine ships as the MRI
 extension plus the vendored cdylib. `docs/CONTRACT.md` and the `logifos-ffi`
 README no longer describe the facade as a stub that refuses parse and render.
 
+A carries row, a long division and a positioned row inside a stack group now
+cross the wire, which closes the remaining wire refusals in #120. A carries
+row is plurimath's `Scarries`: its carries wrap `parameter_one` (a lone carry
+bare, several in a formula sequence, none null), a carry with a strike or a
+placement is plurimath's `Scarry` with an options map, and a placeholder is a
+`Scarry` with a null content; the row's own `position` and `location` ride the
+Stackrel's options map. `mlongdiv` is plurimath's `Longdiv`, its children in
+source order and a non-default `longdivstyle` in an options map. A row inside
+a `msgroup` has no Stackrel level of its own, so its geometry rides an
+options map inside the row node; the stack alignment stays the outermost
+Stackrel's. Anything unnamed still refuses typed, and a refusal now points at
+the offending key's real place in the options map. Over the plurimath
+testsuite's 2,112 documents the wire probe's refusals fall from 70 to 35,
+the rest being five case families of operator stretch and spacing hints
+and `mspace`. Renders do not change.
+
 ## 0.1.1 (2026-12-06)
 
 Three MathML spellings now read back as the identical tree, restoring the

@@ -1,4 +1,4 @@
-use logifos_model::MAX_DEPTH;
+use logifos_model::{Formula, MAX_DEPTH};
 use logifos_syntax_mathml::{parse, transform, write};
 
 #[test]
@@ -168,6 +168,43 @@ fn longdiv_roundtrips_with_style_and_working_stack() {
     let formula = transform(&parse(plain).unwrap()).unwrap();
     let output = write(&formula).unwrap();
     assert!(!output.contains("longdivstyle"), "{output}");
+}
+
+#[test]
+fn carries_long_division_and_grouped_rows_cross_the_wire() {
+    // The carries row, the long division and a positioned row inside a
+    // group all have a wire slot: the tree that leaves the transformer is
+    // the tree the wire gives back, and it still writes and reparses.
+    for source in [
+        concat!(
+            "<math><mstack><mscarries position=\"1\" location=\"nw\" ",
+            "crossout=\"updiagonalstrike\">",
+            "<mn>2</mn>",
+            "<mscarry crossout=\"none\" location=\"n\"><none/></mscarry>",
+            "</mscarries>",
+            "<msgroup position=\"2\" shift=\"-1\">",
+            "<msrow position=\"1\"><mn>2,327</mn></msrow><msline length=\"2\"/>",
+            "</msgroup>",
+            "</mstack></math>",
+        ),
+        concat!(
+            "<math><mlongdiv longdivstyle=\"stackedleftlinetop\">",
+            "<mn>3</mn><mn>435.3</mn><mn>1306</mn>",
+            "<msgroup><mn>12</mn><msline length=\"2\"/></msgroup>",
+            "</mlongdiv></math>",
+        ),
+    ] {
+        let formula = transform(&parse(source).unwrap()).unwrap();
+        let wire = formula.to_wire().unwrap();
+        let decoded = Formula::from_wire(wire.as_object().unwrap()).unwrap();
+        assert_eq!(decoded, formula, "{source}");
+        let output = write(&decoded).unwrap();
+        assert_eq!(
+            transform(&parse(&output).unwrap()).unwrap(),
+            formula,
+            "{source}"
+        );
+    }
 }
 
 #[test]
