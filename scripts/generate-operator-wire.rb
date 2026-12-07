@@ -7,8 +7,12 @@
 #
 #   ruby scripts/generate-operator-wire.rb PLURIMATH_CHECKOUT
 #
-# Deterministic: classes sort by name; a MathML spelling claimed by several
+# Deterministic: classes sort by name. A MathML spelling claimed by several
 # classes encodes as the alphabetically first and the collision is counted.
+# A class decodes to the spelling plurimath itself writes for it
+# (to_unicodemath) where that is one of its MathML spellings, and to its
+# first MathML spelling otherwise; every class with a MathML spelling
+# decodes, also one whose spelling another class claimed.
 
 require "optparse"
 require "cgi"
@@ -23,6 +27,7 @@ classes = Plurimath::Math::Symbols::Symbol.descendants
   .sort_by { |klass| klass.name }
 
 by_text = {}
+by_class = {}
 collisions = 0
 classes.each do |klass|
   short = klass.name.delete_prefix("Plurimath::")
@@ -32,7 +37,16 @@ classes.each do |klass|
     text = CGI.unescapeHTML(entry)
     text unless text.empty? || text.include?("&")
   end
-  spellings.uniq.each do |text|
+  spellings = spellings.uniq
+  next if spellings.empty?
+
+  written = begin
+    klass.new.to_unicodemath
+  rescue StandardError
+    nil
+  end
+  by_class[short] = spellings.include?(written) ? written : spellings.first
+  spellings.each do |text|
     if by_text.key?(text)
       collisions += 1
       next
@@ -42,7 +56,7 @@ classes.each do |klass|
 end
 
 by_text = by_text.sort.to_h
-by_class = by_text.map { |text, short| [short, text] }.sort.to_h
+by_class = by_class.sort.to_h
 
 def rust_str(value)
   value.chars.map do |char|
@@ -71,6 +85,9 @@ File.open(File.join(__dir__, "../crates/logifos-model/src/operator_wire.rs"), "w
   file.puts "// symbol classes change."
   file.puts "//"
   file.puts "// Classes: #{classes.size}; spellings: #{by_text.size}; collisions dropped: #{collisions}."
+  file.puts "// A class decodes to the spelling plurimath writes for it where that is one"
+  file.puts "// of its MathML spellings, else to its first; every class with a spelling"
+  file.puts "// decodes."
   file.puts
   file.puts "/// MathML spelling -> the plurimath Symbols class short name, sorted by"
   file.puts "/// spelling for binary search."
@@ -78,10 +95,10 @@ File.open(File.join(__dir__, "../crates/logifos-model/src/operator_wire.rs"), "w
   by_text.each { |text, short| file.puts("    (#{rust_literal(rust_str(text))}, #{rust_str(short).inspect}),") }
   file.puts "];"
   file.puts
-  file.puts "/// plurimath Symbols class short name -> MathML spelling, sorted by"
-  file.puts "/// class name for binary search."
+  file.puts "/// plurimath Symbols class short name -> the MathML spelling it decodes"
+  file.puts "/// to, sorted by class name for binary search."
   file.puts "pub(crate) static OPERATOR_TEXTS: &[(&str, &str)] = &["
   by_class.each { |short, text| file.puts("    (#{rust_str(short).inspect}, #{rust_literal(rust_str(text))}),") }
   file.puts "];"
 end
-puts "spellings: #{by_text.size}, collisions dropped: #{collisions}"
+puts "classes: #{by_class.size}, spellings: #{by_text.size}, collisions dropped: #{collisions}"
