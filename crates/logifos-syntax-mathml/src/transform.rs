@@ -331,6 +331,7 @@ impl Transformer {
     ) -> Result<Formula, TransformError> {
         match element.name.local.as_str() {
             "semantics" => self.semantics(element, location, depth),
+            "maction" => self.action(element, location, depth),
             "mfenced" => self.mfenced(element, location, depth),
             "menclose" => self.menclose(element, location, depth),
             "mstyle" | "merror" | "mpadded" | "mphantom" => {
@@ -962,6 +963,61 @@ impl Transformer {
             }
         }
         first.ok_or_else(|| refusal(TransformErrorKind::InvalidStructure, element, location))
+    }
+
+    /// MathML-3 3.7.1: an action shows the child its `selection` names - the
+    /// first by default, and the first again for an index that names no
+    /// child. The other children are the interaction's alternative states;
+    /// they are not traversed, like the annotations of a semantics element.
+    fn action(
+        &mut self,
+        element: &Element,
+        location: &str,
+        depth: usize,
+    ) -> Result<Formula, TransformError> {
+        let selected = attribute_value(element, "selection")
+            .map(|value| {
+                value
+                    .trim()
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|&index| index > 0)
+            })
+            .unwrap_or(Some(1))
+            .ok_or_else(|| refusal(TransformErrorKind::UnsupportedAttribute, element, location))?;
+        let count = element
+            .children
+            .iter()
+            .filter(|node| matches!(node, Node::Element(_)))
+            .count();
+        // An index that names no child selects the first.
+        let selected = if selected > count { 1 } else { selected };
+        let mut index = 0;
+        for (position, node) in element.children.iter().enumerate() {
+            let path = format!("{location}/children/{position}");
+            match node {
+                Node::Element(child) => {
+                    index += 1;
+                    if index == selected {
+                        return self.element(child, &path, depth + 1);
+                    }
+                }
+                Node::Text(text) if text.chars().all(xml_whitespace) => {
+                    self.visit(element, &path, depth + 1)?;
+                }
+                Node::Comment(_) => {
+                    self.visit(element, &path, depth + 1)?;
+                }
+                Node::Text(_) => {
+                    return Err(refusal(
+                        TransformErrorKind::UnsupportedContent,
+                        element,
+                        &path,
+                    ));
+                }
+            }
+        }
+        Ok(Formula::Sequence(Vec::new()))
     }
 
     fn check_element(
