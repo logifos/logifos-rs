@@ -187,7 +187,7 @@
       <p>
         <a href="../">← Back to Documentation</a>
         &nbsp;|&nbsp;
-        <a href="criterion/">Criterion Reports</a>
+        <a href="criterion/report/index.html">Criterion Reports</a>
       </p>
     </div>
   </div>
@@ -333,7 +333,7 @@
             ${formatTime(b.time_ns)} ± ${formatTime(b.variance_ns)}
           </td>
           <td>${formatThroughput(b.time_ns)}</td>
-          <td><a href="criterion/${b.name}/" class="criterion-link">Report</a></td>
+          <td><a href="criterion/${b.name}/report/index.html" class="criterion-link">Report</a></td>
         `;
         tableBody.appendChild(row);
       });

@@ -346,13 +346,20 @@ jobs:
           cache-on-failure: true
 
       - name: Build benchmarks
-        run: cargo build --workspace --benches
+        run: cargo build -p logifos-facade --bench pipeline
 
       - name: Run benchmarks (test mode)
-        run: cargo bench --workspace -- --test
+        run: cargo bench -p logifos-facade --bench pipeline -- --test
 
-      # Baselines and criterion artifacts return with the perf-gate work, when
-      # the workspace has real bench targets.
+      - name: Run benchmarks with baseline
+        run: cargo bench -p logifos-facade --bench pipeline -- --save-baseline ci-${{ github.sha }}
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-results
+          path: target/criterion
+          retention-days: 7
 
   # ============================================================================
   # Documentation

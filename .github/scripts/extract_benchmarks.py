@@ -14,12 +14,35 @@ def extract_benchmarks(input_file: str, output_file: str) -> None:
     with open(input_file, 'r') as f:
         output = f.read()
 
-    # Parse benchmark results
+    # Parse criterion's estimates: the benchmark id, then the typical
+    # sequence "time: [lower estimate upper]" with a unit per value.
+    criterion = re.findall(
+        r'^([A-Za-z0-9_./-]+)\s+time:\s+\[\s*'
+        r'([0-9.]+)\s*(ns|\u00b5s|\u03bcs|ms|s)\s+'
+        r'([0-9.]+)\s*(ns|\u00b5s|\u03bcs|ms|s)\s+'
+        r'([0-9.]+)\s*(ns|\u00b5s|\u03bcs|ms|s)\s*\]',
+        output,
+        re.MULTILINE,
+    )
+    scale = {'ns': 1.0, '\u00b5s': 1e3, '\u03bcs': 1e3, 'ms': 1e6, 's': 1e9}
+
+    # Parse libtest bench results, for a target still on the built-in harness.
     # Format: "test bench_name ... bench: 1,234 ns/iter (+/- 56)"
     pattern = r'test\s+(\S+)\s+.*bench:\s+([0-9,]+)\s+ns/iter\s+\(\+/-\s+([0-9,]+)\)'
     matches = re.findall(pattern, output)
 
     results = []
+    for name, low, low_unit, typical, typical_unit, high, high_unit in criterion:
+        time = float(typical) * scale[typical_unit]
+        # The criterion estimate's spread, as the dashboard's +/- column.
+        var = max(float(high) * scale[high_unit], float(low) * scale[low_unit]) - time
+        results.append({
+            'name': name,
+            'time_ns': time,
+            'variance_ns': var,
+            'time_us': time / 1000,
+            'time_ms': time / 1_000_000,
+        })
     for name, time_ns, variance in matches:
         time = int(time_ns.replace(',', ''))
         var = int(variance.replace(',', ''))
