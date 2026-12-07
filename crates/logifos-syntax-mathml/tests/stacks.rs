@@ -91,9 +91,16 @@ fn scriptminsize_maxsize_and_columnlines_none_are_accepted() {
     let formula = transform(&parse(none).unwrap()).unwrap();
     let output = write(&formula).unwrap();
     assert!(!output.contains("columnlines"), "{output}");
+    let dotted =
+        "<math><mtable columnlines=\"dotted\"><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>";
+    assert!(transform(&parse(dotted).unwrap()).is_err());
+    // The dashed spelling rides the tree and writes back.
     let dashed =
         "<math><mtable columnlines=\"dashed\"><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>";
-    assert!(transform(&parse(dashed).unwrap()).is_err());
+    let formula = transform(&parse(dashed).unwrap()).unwrap();
+    let output = write(&formula).unwrap();
+    assert!(output.contains("columnlines=\"dashed\""), "{output}");
+    assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
     let listed =
         "<math><mtable columnlines=\"solid none\"><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>";
     assert!(transform(&parse(listed).unwrap()).is_err());

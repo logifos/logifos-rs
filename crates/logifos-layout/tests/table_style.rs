@@ -213,3 +213,84 @@ fn solid_rowlines_draw_a_rule_at_each_row_boundary() {
     assert_eq!(rule.kind(), logifos_layout::BoxKind::Rule);
     assert!(close(rule.metrics().width(), lined.tree.metrics().width()));
 }
+
+#[test]
+fn dashed_table_rules_draw_dashed_strokes_where_solid_rules_stand() {
+    // A dashed rule is a stroke as thick as the solid rule would be, at the
+    // place the solid rule occupies: the layout is the same to the pixel.
+    #[derive(Debug, PartialEq)]
+    struct RuleBox {
+        kind: logifos_layout::BoxKind,
+        at: (f64, f64),
+        size: (f64, f64, f64),
+        stroke: f64,
+    }
+    fn rules(tree: &logifos_layout::BoxTree, x: f64, y: f64, out: &mut Vec<RuleBox>) {
+        for child in tree.children() {
+            let node = child.node();
+            let at = (x + child.offset().x(), y + child.offset().y());
+            if matches!(
+                node.kind(),
+                logifos_layout::BoxKind::Rule | logifos_layout::BoxKind::DashedRule
+            ) {
+                let metrics = node.metrics();
+                out.push(RuleBox {
+                    kind: node.kind(),
+                    at,
+                    size: (metrics.width(), metrics.height(), metrics.depth()),
+                    stroke: node.stroke_width(),
+                });
+            }
+            rules(node, at.0, at.1, out);
+        }
+    }
+    let rows = vec![
+        vec![cell(vec![symbol("x")]), cell(vec![symbol("x")])],
+        vec![cell(vec![symbol("x")]), cell(vec![symbol("x")])],
+    ];
+    let mut fonts = provider();
+    let solid = layout(
+        &table(
+            rows.clone(),
+            TableStyle {
+                row_lines: TableLines::Solid,
+                column_lines: TableLines::Solid,
+                ..TableStyle::default()
+            },
+        ),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    let dashed = layout(
+        &table(
+            rows,
+            TableStyle {
+                row_lines: TableLines::Dashed,
+                column_lines: TableLines::Dashed,
+                ..TableStyle::default()
+            },
+        ),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    assert_eq!(solid.tree.metrics(), dashed.tree.metrics());
+    let mut solid_rules = Vec::new();
+    rules(&solid.tree, 0.0, 0.0, &mut solid_rules);
+    let mut dashed_rules = Vec::new();
+    rules(&dashed.tree, 0.0, 0.0, &mut dashed_rules);
+    // One rule at the interior row boundary and one at the column boundary.
+    assert_eq!(solid_rules.len(), 2, "{solid_rules:?}");
+    assert_eq!(dashed_rules.len(), 2, "{dashed_rules:?}");
+    for (solid, dashed) in solid_rules.iter().zip(&dashed_rules) {
+        assert_eq!(solid.kind, logifos_layout::BoxKind::Rule);
+        assert_eq!(solid.stroke, 0.0);
+        assert_eq!(dashed.kind, logifos_layout::BoxKind::DashedRule);
+        assert_eq!(solid.at, dashed.at);
+        assert_eq!(solid.size, dashed.size);
+        // The stroke is as thick as the rule is thin.
+        let (width, height, depth) = dashed.size;
+        assert_eq!(dashed.stroke, width.min(height + depth));
+    }
+}

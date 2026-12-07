@@ -178,7 +178,9 @@ pub enum StackAlign {
     DecimalPoint,
 }
 
-/// The table's vertical rules between its columns (`columnlines`).
+/// A table's rule style: the vertical rules between its columns
+/// (`columnlines`), the horizontal rules between its rows (`rowlines`), or
+/// the rules around its outer edge (`frame`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TableLines {
     /// The MathML default: no rules.
@@ -186,6 +188,8 @@ pub enum TableLines {
     None,
     /// A solid rule at every column boundary.
     Solid,
+    /// A dashed rule at every column boundary (MathML-3 `dashed`).
+    Dashed,
 }
 
 /// A cell's vertical alignment inside its table row (Core 3.5 `rowalign`).
@@ -597,7 +601,7 @@ mod tests {
         assert!(Formula::from_wire(fence.as_object().unwrap()).is_err());
         let unknown = json!({
             "class": "Math::Function::Table",
-            "fields": {"value": [rows], "options": {"columnlines": "dashed"}},
+            "fields": {"value": [rows], "options": {"columnlines": "dotted"}},
         });
         assert!(Formula::from_wire(unknown.as_object().unwrap()).is_err());
         let foreign = json!({
@@ -663,6 +667,37 @@ mod tests {
             plain
         );
         assert!(plain.to_wire().unwrap()["fields"].get("options").is_none());
+    }
+
+    #[test]
+    fn table_dashed_rules_cross_the_wire() {
+        // The dashed spelling rides the two rule slots the envelope carries.
+        let dashed = Formula::Table(
+            Vec::new(),
+            TableStyle {
+                column_lines: TableLines::Dashed,
+                frame: TableLines::Dashed,
+                ..TableStyle::default()
+            },
+        );
+        let wire = json!({
+            "class": "Math::Function::Table",
+            "fields": {"value": [], "options": {"columnlines": "dashed", "frame": "dashed"}},
+        });
+        assert_eq!(dashed.to_wire().unwrap(), wire);
+        assert_eq!(
+            Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+            dashed
+        );
+        let mut foreign = wire.clone();
+        foreign["fields"]["options"]["frame"] = json!("dotted");
+        assert_eq!(
+            Formula::from_wire(foreign.as_object().unwrap()).unwrap_err(),
+            WireError {
+                code: WireErrorCode::UnsupportedField,
+                path: "/fields/options/frame".into(),
+            }
+        );
     }
 
     #[test]

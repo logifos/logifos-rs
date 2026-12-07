@@ -456,13 +456,14 @@ impl Transformer {
                 for attribute in &element.attributes {
                     match attribute.name.local.as_str() {
                         "columnlines" | "rowlines" | "frame" => {
-                            // "none" is the default and "solid" the only
-                            // other spelling the tree models; the attribute
-                            // walk has already refused everything else.
-                            let lines = if attribute.value == "solid" {
-                                TableLines::Solid
-                            } else {
-                                TableLines::None
+                            // "none" is the default; "solid" and "dashed"
+                            // are the other spellings the tree models. The
+                            // attribute walk has already refused everything
+                            // else.
+                            let lines = match attribute.value.as_str() {
+                                "solid" => TableLines::Solid,
+                                "dashed" => TableLines::Dashed,
+                                _ => TableLines::None,
                             };
                             match attribute.name.local.as_str() {
                                 "columnlines" => style.column_lines = lines,
