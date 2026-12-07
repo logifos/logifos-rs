@@ -1303,7 +1303,8 @@ fn encode_node(
                 || style.denominator_align.is_some()
                 || style.indent_align.is_some()
                 || style.math_background.is_some()
-                || style.column_align.is_some();
+                || style.column_align.is_some()
+                || style.row_align.is_some();
             let derived = match style.display {
                 Some(MathDisplay::Block) => Some(true),
                 Some(MathDisplay::Inline) => Some(false),

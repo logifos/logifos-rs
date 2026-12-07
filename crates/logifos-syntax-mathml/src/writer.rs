@@ -728,8 +728,11 @@ impl SyntaxBuilder {
         if let Some(accent) = style.accent {
             attribute("accent", accent.to_string());
         }
-        if style.column_align.is_some() {
-            attribute("columnalign", "center".into());
+        if let Some(align) = style.column_align {
+            attribute("columnalign", align.as_str().into());
+        }
+        if let Some(align) = style.row_align {
+            attribute("rowalign", align.as_str().into());
         }
         if let Some(align) = style.numerator_align {
             attribute("numalign", align.as_str().into());

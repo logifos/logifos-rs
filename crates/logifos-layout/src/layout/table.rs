@@ -16,8 +16,16 @@ const VERTICAL_PAD_EX: f64 = 0.5;
 /// CSS fallback for the ex unit when the face carries no OS/2 sxHeight.
 const EX_EM_FALLBACK: f64 = 0.5;
 
+/// One laid-out cell and the alignments it carries of its own; the
+/// column's and the row's fill an absent one.
+pub(super) struct Cell<'a> {
+    pub node: Node<'a>,
+    pub column: Option<ColumnAlign>,
+    pub vertical: Option<RowAlign>,
+}
+
 pub(super) fn table<'a>(
-    rows: Vec<Vec<Node<'a>>>,
+    rows: Vec<Vec<Cell<'a>>>,
     table_style: &TableStyle,
     fonts: &mut FontProvider,
     layout_style: ResolvedStyle,
@@ -78,11 +86,11 @@ pub(super) fn table<'a>(
             .take(columns)
             .enumerate()
         {
-            let (width, cell_height, cell_depth) = node.map_or((0.0, 0.0, 0.0), |node| {
+            let (width, cell_height, cell_depth) = node.map_or((0.0, 0.0, 0.0), |cell| {
                 (
-                    node.tree.metrics().width(),
-                    node.tree.metrics().height(),
-                    node.tree.metrics().depth(),
+                    cell.node.tree.metrics().width(),
+                    cell.node.tree.metrics().height(),
+                    cell.node.tree.metrics().depth(),
                 )
             });
             let padded = add(add(width, horizontal_pad)?, horizontal_pad)?;
@@ -104,20 +112,29 @@ pub(super) fn table<'a>(
         rows.into_iter().zip(row_extents.iter()).enumerate()
     {
         let row_total = add(*height, *depth)?;
-        let alignment = row_align(row_index);
         let mut x = 0.0;
         let mut children = Vec::with_capacity(columns);
         let mut cells = row.into_iter();
         for column in 0..columns {
+            let cell = cells.next();
+            // A cell's own alignments override its column's and its row's.
+            let horizontal = cell
+                .as_ref()
+                .and_then(|cell| cell.column)
+                .unwrap_or(column_align(column));
+            let alignment = cell
+                .as_ref()
+                .and_then(|cell| cell.vertical)
+                .unwrap_or(row_align(row_index));
             let natural = widths[column];
             let extra = subtract(column_widths[column], natural)?;
-            let lead_extra = match column_align(column) {
+            let lead_extra = match horizontal {
                 ColumnAlign::Left => 0.0,
                 ColumnAlign::Right => extra,
                 ColumnAlign::Center => extra / 2.0,
             };
             let cell_x = add(x, lead_extra)?;
-            if let Some(mut node) = cells.next() {
+            if let Some(Cell { mut node, .. }) = cell {
                 let cell_height = node.tree.metrics().height();
                 let cell_depth = node.tree.metrics().depth();
                 let padded_height = add(cell_height, vertical_pad)?;

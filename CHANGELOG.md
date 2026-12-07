@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+A table cell's own `columnalign` and `rowalign` now place the cell (Core
+3.5), overriding its column's and its row's; only a centered `columnalign`
+was admitted before, as a spelling equal to the default. The alignments ride
+the cell's own style, the table layout reads them beside the laid-out cell,
+and the writer emits them back unchanged. The wire has no slot for them and
+refuses typed, as it does for the other cell style. Over the reference
+corpora this renders 30 outcomes that refused (13,466 to 13,496, no
+failures).
+
 The workspace has its first criterion bench target, `pipeline`
 (logifos-facade): each stage of the pipeline over six construct families - a
 row, nested fractions, scripts, a radical, a 5x5 table and an elementary
