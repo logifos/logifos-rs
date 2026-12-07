@@ -17,6 +17,8 @@ Nin = "Nin"
 Oint = "Oint"
 Pointint = "Pointint"
 Simle = "Simle"
+# plurimath's class for one carry of an mscarries row.
+Scarry = "Scarry"
 
 # The HTML5 entity names in the generated reference table
 # (entities.rs) are WHATWG's verbatim spellings, not typos.

@@ -5,8 +5,9 @@ use std::fmt;
 use serde_json::{json, Map, Value};
 
 use crate::{
-    Formula, LineBreakStyle, MathColor, MathDisplay, MathVariant, PresentationStyle, StackAlign,
-    StackRow, TableLines, TableStyle,
+    CarryCell, CarryLocation, Crossout, Formula, LineBreakStyle, LongDivStyle, LongDivision,
+    MathColor, MathDisplay, MathVariant, PresentationStyle, StackAlign, StackRow, TableLines,
+    TableStyle,
 };
 
 /// Immutable upstream definition identity; this is Rust source, not a JSON schema.
@@ -1016,6 +1017,48 @@ fn decode_node(
             let (rows, align) = decode_stack_chain(fields, &fields_path, depth + 1, budget)?;
             Ok(Formula::Stack(align, rows))
         }
+        "Math::Function::Longdiv" => {
+            closed(fields, &["parameter_one", "options"], &fields_path)?;
+            let children_path = pointer(&fields_path, "parameter_one");
+            let children = required(fields, "parameter_one", &fields_path)?
+                .as_array()
+                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &children_path))?;
+            let nodes = children
+                .iter()
+                .enumerate()
+                .map(|(index, child)| {
+                    decode_value(
+                        child,
+                        &pointer(&children_path, &index.to_string()),
+                        depth + 1,
+                        budget,
+                    )
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut style = LongDivStyle::Lefttop;
+            if let Some(options) = fields.get("options") {
+                let options_path = pointer(&fields_path, "options");
+                let map = options
+                    .as_object()
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &options_path))?;
+                closed(map, &["longdivstyle"], &options_path)?;
+                if let Some(value) = map.get("longdivstyle") {
+                    let value_path = pointer(&options_path, "longdivstyle");
+                    style = match value.as_str() {
+                        Some("lefttop") => LongDivStyle::Lefttop,
+                        Some("stackedleftlinetop") => LongDivStyle::Stackedleftlinetop,
+                        Some(_) => {
+                            return Err(refusal(WireErrorCode::InvalidValue, &value_path));
+                        }
+                        None => return Err(refusal(WireErrorCode::InvalidValue, &value_path)),
+                    };
+                }
+            }
+            Ok(Formula::LongDivision(Box::new(LongDivision {
+                style,
+                children: nodes,
+            })))
+        }
         _ => {
             let text = operator_text(class)
                 .ok_or_else(|| refusal(WireErrorCode::UnsupportedClass, &pointer(path, "class")))?;
@@ -1578,17 +1621,35 @@ fn encode_node(
             // over `parameter_one`, so an N-row stack encodes as the nested
             // Stackrel chain that rendering implies. The stack geometry
             // (alignment, row positions, rule positions and lengths, group
-            // shifts) rides an extension map on each Stackrel; carries rows
-            // still have no class and refuse.
+            // shifts) rides an extension map on each Stackrel.
             (
                 "Math::Function::Stackrel",
                 encode_stack_chain(rows, *align, &fields_path, depth, budget)?,
             )
         }
-        // The carries and long-division vocabulary has no slot in the
-        // pinned upstream envelope; refuse instead of inventing classes.
-        Formula::LongDivision(_) => {
-            return Err(refusal(WireErrorCode::UnsupportedClass, path));
+        Formula::LongDivision(division) => {
+            // plurimath's mlongdiv: the head children ride `parameter_one`
+            // in source order; the style rides an options map the way the
+            // table's rules do, and the default style emits none.
+            let children_path = pointer(&fields_path, "parameter_one");
+            let children = division
+                .children
+                .iter()
+                .enumerate()
+                .map(|(index, child)| {
+                    encode_node(
+                        child,
+                        &pointer(&children_path, &index.to_string()),
+                        depth + 1,
+                        budget,
+                    )
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut fields = json!({"parameter_one": children});
+            if division.style != LongDivStyle::Lefttop {
+                fields["options"] = json!({"longdivstyle": "stackedleftlinetop"});
+            }
+            ("Math::Function::Longdiv", fields)
         }
     };
     Ok(json!({"class": class, "fields": fields}))
@@ -1645,9 +1706,9 @@ fn encode_stack_chain(
     Ok(fields)
 }
 
-/// One stack row on the wire: a plain formula sequence, an Msline, or an
-/// Msgroup of rows. The returned map carries the row's geometry for the
-/// enclosing Stackrel.
+/// One stack row on the wire: a plain formula sequence, an Msline, an
+/// Msgroup of rows, or a Scarries row. The returned map carries the row's
+/// geometry for the enclosing Stackrel.
 fn encode_stack_row(
     row: &StackRow,
     row_path: &str,
@@ -1656,7 +1717,43 @@ fn encode_stack_row(
 ) -> Result<(Value, Map<String, Value>), WireError> {
     let row_fields = pointer(row_path, "fields");
     match row {
-        StackRow::Carries { .. } => Err(refusal(WireErrorCode::UnsupportedField, row_path)),
+        StackRow::Carries {
+            position,
+            location,
+            cells,
+        } => {
+            // plurimath's mscarries is a Scarries whose `parameter_one`
+            // wraps its carries: a lone carry is the bare node, several ride
+            // a formula sequence. A carry with a strike or a placement is
+            // plurimath's Scarry carrying an options map; a placeholder is a
+            // Scarry with a null content.
+            let cells_path = pointer(&row_fields, "parameter_one");
+            let mut encoded = Vec::with_capacity(cells.len());
+            for (cell_index, cell) in cells.iter().enumerate() {
+                encoded.push(encode_carry_cell(
+                    cell,
+                    &pointer(&cells_path, &cell_index.to_string()),
+                    depth,
+                    budget,
+                )?);
+            }
+            let value = match encoded.len() {
+                0 => Value::Null,
+                1 => encoded.swap_remove(0),
+                _ => json!({"class": "Math::Formula", "fields": {"value": encoded}}),
+            };
+            let mut options = Map::new();
+            if let Some(position) = position {
+                options.insert("position".into(), json!(position));
+            }
+            if let Some(location) = location {
+                options.insert("location".into(), json!(carry_location_spelling(*location)));
+            }
+            Ok((
+                json!({"class": "Math::Function::Scarries", "fields": {"parameter_one": value}}),
+                options,
+            ))
+        }
         StackRow::Cells { position, cells } => {
             let value_path = pointer(&row_fields, "value");
             let children = cells
@@ -1707,11 +1804,11 @@ fn encode_stack_row(
             let mut children = Vec::with_capacity(group.len());
             for (index, row) in group.iter().enumerate() {
                 let child_path = pointer(&row_fields, &index.to_string());
-                let (value, options) = encode_stack_row(row, &child_path, depth, budget)?;
-                // The Msgroup children carry no per-row map yet; a positioned
-                // inner row refuses instead of dropping its geometry.
+                let (mut value, options) = encode_stack_row(row, &child_path, depth, budget)?;
+                // A group's rows have no Stackrel level of their own, so a
+                // row's geometry rides an options map inside the row node.
                 if !options.is_empty() {
-                    return Err(refusal(WireErrorCode::UnsupportedField, &child_path));
+                    value["fields"]["options"] = Value::Object(options);
                 }
                 children.push(value);
             }
@@ -1731,6 +1828,152 @@ fn encode_stack_row(
             ))
         }
     }
+}
+
+/// One carry on the wire. A carry with nothing to strike and no placement is
+/// plurimath's bare carry, the content itself; anything else is plurimath's
+/// Scarry, with the strike and the placement in an options map.
+fn encode_carry_cell(
+    cell: &CarryCell,
+    cell_path: &str,
+    depth: usize,
+    budget: &mut Budget,
+) -> Result<Value, WireError> {
+    let content_path = pointer(&pointer(cell_path, "fields"), "parameter_one");
+    let content = match &cell.content {
+        Some(content) => Some(encode_node(content, &content_path, depth + 1, budget)?),
+        None => None,
+    };
+    let mut options = Map::new();
+    if let Some(crossout) = cell.crossout {
+        options.insert("crossout".into(), json!(crossout_spelling(crossout)));
+    }
+    if let Some(location) = cell.location {
+        options.insert("location".into(), json!(carry_location_spelling(location)));
+    }
+    if options.is_empty() {
+        if let Some(content) = content {
+            return Ok(content);
+        }
+    }
+    let mut fields = json!({"parameter_one": content.unwrap_or(Value::Null)});
+    if !options.is_empty() {
+        fields["options"] = Value::Object(options);
+    }
+    Ok(json!({"class": "Math::Function::Scarry", "fields": fields}))
+}
+
+/// One carry off the wire: plurimath's bare carry is the content itself; a
+/// Scarry carries its content (null for a placeholder) and its strike and
+/// placement in an options map.
+fn decode_carry_cell(
+    value: &Value,
+    path: &str,
+    depth: usize,
+    budget: &mut Budget,
+) -> Result<CarryCell, WireError> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, path))?;
+    if object.get("class").and_then(Value::as_str) != Some("Math::Function::Scarry") {
+        return Ok(CarryCell {
+            content: Some(decode_value(value, path, depth, budget)?),
+            crossout: None,
+            location: None,
+        });
+    }
+    let fields_path = pointer(path, "fields");
+    let fields = required(object, "fields", path)?
+        .as_object()
+        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &fields_path))?;
+    closed(fields, &["parameter_one", "options"], &fields_path)?;
+    let content_path = pointer(&fields_path, "parameter_one");
+    let content = match required(fields, "parameter_one", &fields_path)? {
+        Value::Null => None,
+        node => Some(decode_value(node, &content_path, depth, budget)?),
+    };
+    let mut crossout = None;
+    let mut location = None;
+    if let Some(options) = fields.get("options") {
+        let options_path = pointer(&fields_path, "options");
+        let map = options
+            .as_object()
+            .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &options_path))?;
+        for (key, value) in map {
+            let key_path = pointer(&options_path, key);
+            let spelling = value
+                .as_str()
+                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+            match key.as_str() {
+                "crossout" => {
+                    crossout = Some(
+                        crossout_from_spelling(spelling)
+                            .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
+                    )
+                }
+                "location" => {
+                    location = Some(
+                        carry_location_from_spelling(spelling)
+                            .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
+                    )
+                }
+                _ => return Err(refusal(WireErrorCode::UnsupportedField, &key_path)),
+            }
+        }
+    }
+    Ok(CarryCell {
+        content,
+        crossout,
+        location,
+    })
+}
+
+/// The MathML `crossout` spellings.
+fn crossout_spelling(crossout: Crossout) -> &'static str {
+    match crossout {
+        Crossout::Updiagonal => "updiagonalstrike",
+        Crossout::Downdiagonal => "downdiagonalstrike",
+        Crossout::Vertical => "verticalstrike",
+        Crossout::Horizontal => "horizontalstrike",
+    }
+}
+
+fn crossout_from_spelling(spelling: &str) -> Option<Crossout> {
+    Some(match spelling {
+        "updiagonalstrike" => Crossout::Updiagonal,
+        "downdiagonalstrike" => Crossout::Downdiagonal,
+        "verticalstrike" => Crossout::Vertical,
+        "horizontalstrike" => Crossout::Horizontal,
+        _ => return None,
+    })
+}
+
+/// The MathML `location` spellings.
+fn carry_location_spelling(location: CarryLocation) -> &'static str {
+    match location {
+        CarryLocation::N => "n",
+        CarryLocation::Nw => "nw",
+        CarryLocation::Ne => "ne",
+        CarryLocation::W => "w",
+        CarryLocation::E => "e",
+        CarryLocation::S => "s",
+        CarryLocation::Sw => "sw",
+        CarryLocation::Se => "se",
+    }
+}
+
+fn carry_location_from_spelling(spelling: &str) -> Option<CarryLocation> {
+    Some(match spelling {
+        "n" => CarryLocation::N,
+        "nw" => CarryLocation::Nw,
+        "ne" => CarryLocation::Ne,
+        "w" => CarryLocation::W,
+        "e" => CarryLocation::E,
+        "s" => CarryLocation::S,
+        "sw" => CarryLocation::Sw,
+        "se" => CarryLocation::Se,
+        _ => return None,
+    })
 }
 
 /// Unwinds the nested Stackrel chain into stack rows: `parameter_two`
@@ -1761,9 +2004,14 @@ fn decode_stack_chain(
     let over = required(fields, "parameter_two", fields_path)?;
     let mut rows = Vec::new();
     if !over.is_null() {
+        let geometry = RowGeometry {
+            map: options,
+            path: pointer(fields_path, "options"),
+            chain: true,
+        };
         rows.push(decode_stack_row(
             over,
-            options,
+            &geometry,
             &pointer(fields_path, "parameter_two"),
             depth,
             budget,
@@ -1808,31 +2056,101 @@ fn decode_stack_chain(
     }
 }
 
-/// A row's geometry map may carry only the keys its row type reads; the
-/// stack alignment is always allowed.
-fn reject_stack_options(
-    options: Option<&Map<String, Value>>,
-    allowed: &[&str],
-    path: &str,
-) -> Result<(), WireError> {
-    if let Some(options) = options {
-        for key in options.keys() {
-            if !allowed.contains(&key.as_str()) {
-                return Err(refusal(
-                    WireErrorCode::UnsupportedField,
-                    &pointer(&pointer(path, "options"), key),
-                ));
-            }
-        }
-    }
-    Ok(())
+/// A stack row's geometry map and where it sits. A row of the chain reads
+/// the enclosing Stackrel's options, which also carry the stack alignment; a
+/// row inside a group reads an options map inside its own node.
+struct RowGeometry<'a> {
+    map: Option<&'a Map<String, Value>>,
+    /// The options map's own JSON Pointer.
+    path: String,
+    /// True for a row of the chain, whose map may carry `stackalign`.
+    chain: bool,
 }
 
-/// One stack row off the wire: a plain formula sequence, an Msline, or an
-/// Msgroup of rows, with its geometry from the enclosing Stackrel's map.
+impl<'a> RowGeometry<'a> {
+    /// The geometry a row node at `path` carries in its own `fields.options`.
+    fn own(object: &'a Map<String, Value>, path: &str) -> Result<Self, WireError> {
+        let fields_path = pointer(path, "fields");
+        let fields = required(object, "fields", path)?
+            .as_object()
+            .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &fields_path))?;
+        let options_path = pointer(&fields_path, "options");
+        let map = match fields.get("options") {
+            None => None,
+            Some(options) => Some(
+                options
+                    .as_object()
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &options_path))?,
+            ),
+        };
+        Ok(Self {
+            map,
+            path: options_path,
+            chain: false,
+        })
+    }
+
+    /// The keys this row's own fields may carry: an inner row also carries
+    /// the options map itself.
+    fn field_names<'key>(&self, own: &[&'key str]) -> Vec<&'key str> {
+        if self.chain {
+            own.to_vec()
+        } else {
+            let mut names = own.to_vec();
+            names.push("options");
+            names
+        }
+    }
+    /// A geometry map may carry only the keys its row type reads; the stack
+    /// alignment belongs to the chain.
+    fn reject(&self, allowed: &[&str]) -> Result<(), WireError> {
+        if let Some(map) = self.map {
+            for key in map.keys() {
+                if !allowed.contains(&key.as_str()) && !(self.chain && key == "stackalign") {
+                    return Err(refusal(
+                        WireErrorCode::UnsupportedField,
+                        &pointer(&self.path, key),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// An integer geometry value, when the map carries the key.
+    fn integer(&self, key: &str) -> Result<Option<i32>, WireError> {
+        self.map
+            .and_then(|map| map.get(key))
+            .map(|value| {
+                let number = value.as_i64().ok_or_else(|| {
+                    refusal(WireErrorCode::InvalidValue, &pointer(&self.path, key))
+                })?;
+                i32::try_from(number)
+                    .map_err(|_| refusal(WireErrorCode::InvalidValue, &pointer(&self.path, key)))
+            })
+            .transpose()
+    }
+
+    /// A spelled geometry value, when the map carries the key.
+    fn spelling<T>(&self, key: &str, read: fn(&str) -> Option<T>) -> Result<Option<T>, WireError> {
+        self.map
+            .and_then(|map| map.get(key))
+            .map(|value| {
+                let spelling = value.as_str().ok_or_else(|| {
+                    refusal(WireErrorCode::InvalidValue, &pointer(&self.path, key))
+                })?;
+                read(spelling)
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &pointer(&self.path, key)))
+            })
+            .transpose()
+    }
+}
+
+/// One stack row off the wire: a plain formula sequence, an Msline, an
+/// Msgroup of rows, or a Scarries row, with its geometry.
 fn decode_stack_row(
     value: &Value,
-    options: Option<&Map<String, Value>>,
+    geometry: &RowGeometry<'_>,
     path: &str,
     depth: usize,
     budget: &mut Budget,
@@ -1844,32 +2162,13 @@ fn decode_stack_row(
         .as_str()
         .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &pointer(path, "class")))?;
     let fields_path = pointer(path, "fields");
-    let option = |key: &str| -> Result<Option<i32>, WireError> {
-        options
-            .and_then(|options| options.get(key))
-            .map(|value| {
-                let number = value.as_i64().ok_or_else(|| {
-                    refusal(
-                        WireErrorCode::InvalidValue,
-                        &pointer(&pointer(path, "options"), key),
-                    )
-                })?;
-                i32::try_from(number).map_err(|_| {
-                    refusal(
-                        WireErrorCode::InvalidValue,
-                        &pointer(&pointer(path, "options"), key),
-                    )
-                })
-            })
-            .transpose()
-    };
     match class {
         "Math::Formula" => {
-            reject_stack_options(options, &["position", "stackalign"], path)?;
+            geometry.reject(&["position"])?;
             let fields = required(object, "fields", path)?
                 .as_object()
                 .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &fields_path))?;
-            closed(fields, &["value"], &fields_path)?;
+            closed(fields, &geometry.field_names(&["value"]), &fields_path)?;
             let value_path = pointer(&fields_path, "value");
             let children = required(fields, "value", &fields_path)?
                 .as_array()
@@ -1890,16 +2189,20 @@ fn decode_stack_row(
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(StackRow::Cells {
-                position: option("position")?,
+                position: geometry.integer("position")?,
                 cells,
             })
         }
         "Math::Function::Msline" => {
-            reject_stack_options(options, &["position", "length", "stackalign"], path)?;
+            geometry.reject(&["position", "length"])?;
             let fields = required(object, "fields", path)?
                 .as_object()
                 .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &fields_path))?;
-            closed(fields, &["parameter_one"], &fields_path)?;
+            closed(
+                fields,
+                &geometry.field_names(&["parameter_one"]),
+                &fields_path,
+            )?;
             if !required(fields, "parameter_one", &fields_path)?.is_null() {
                 return Err(refusal(
                     WireErrorCode::UnsupportedField,
@@ -1907,16 +2210,20 @@ fn decode_stack_row(
                 ));
             }
             Ok(StackRow::Line {
-                position: option("position")?,
-                length: option("length")?,
+                position: geometry.integer("position")?,
+                length: geometry.integer("length")?,
             })
         }
         "Math::Function::Msgroup" => {
-            reject_stack_options(options, &["position", "shift", "stackalign"], path)?;
+            geometry.reject(&["position", "shift"])?;
             let fields = required(object, "fields", path)?
                 .as_object()
                 .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &fields_path))?;
-            closed(fields, &["parameter_one"], &fields_path)?;
+            closed(
+                fields,
+                &geometry.field_names(&["parameter_one"]),
+                &fields_path,
+            )?;
             let value_path = pointer(&fields_path, "parameter_one");
             let children = required(fields, "parameter_one", &fields_path)?
                 .as_array()
@@ -1925,19 +2232,62 @@ fn decode_stack_row(
                 .iter()
                 .enumerate()
                 .map(|(index, child)| {
-                    decode_stack_row(
-                        child,
-                        None,
-                        &pointer(&value_path, &index.to_string()),
-                        depth,
-                        budget,
-                    )
+                    let child_path = pointer(&value_path, &index.to_string());
+                    let object = child
+                        .as_object()
+                        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &child_path))?;
+                    let own = RowGeometry::own(object, &child_path)?;
+                    decode_stack_row(child, &own, &child_path, depth, budget)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(StackRow::Group {
-                position: option("position")?,
-                shift: option("shift")?,
+                position: geometry.integer("position")?,
+                shift: geometry.integer("shift")?,
                 rows,
+            })
+        }
+        "Math::Function::Scarries" => {
+            geometry.reject(&["position", "location"])?;
+            let fields = required(object, "fields", path)?
+                .as_object()
+                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &fields_path))?;
+            closed(
+                fields,
+                &geometry.field_names(&["parameter_one"]),
+                &fields_path,
+            )?;
+            let carries_path = pointer(&fields_path, "parameter_one");
+            let carries = required(fields, "parameter_one", &fields_path)?;
+            // plurimath wraps several carries in a formula sequence and
+            // leaves a lone carry bare; null is a row without carries.
+            let (cells, cells_path): (Vec<&Value>, String) = match carries {
+                Value::Null => (Vec::new(), carries_path),
+                Value::Object(_) if carries["class"] == "Math::Formula" => {
+                    let items_path = pointer(&pointer(&carries_path, "fields"), "value");
+                    let items = carries["fields"]["value"]
+                        .as_array()
+                        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &items_path))?;
+                    (items.iter().collect(), items_path)
+                }
+                Value::Object(_) => (vec![carries], carries_path),
+                _ => return Err(refusal(WireErrorCode::InvalidValue, &carries_path)),
+            };
+            let cells = cells
+                .iter()
+                .enumerate()
+                .map(|(index, cell)| {
+                    let cell_path = if cells.len() == 1 {
+                        cells_path.clone()
+                    } else {
+                        pointer(&cells_path, &index.to_string())
+                    };
+                    decode_carry_cell(cell, &cell_path, depth, budget)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(StackRow::Carries {
+                position: geometry.integer("position")?,
+                location: geometry.spelling("location", carry_location_from_spelling)?,
+                cells,
             })
         }
         _ => Err(refusal(
