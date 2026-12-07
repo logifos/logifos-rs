@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+The fuzz gate now carries a target per parser and one for the font reader,
+beside the facade envelope. The MathML syntax parser takes raw bytes spliced
+with the language's own tokens, and every document that parses is carried on
+through the transformer, the writer and the wire. The JSON decoder takes
+mutated request bytes. The wire decoder takes structurally mutated models -
+nulls, foreign fields and classes, removed keys, repeated and nested spans -
+and every model that decodes is laid out with a real face. The font reader
+takes mutated TrueType and CFF bytes, read directly (scale, metrics,
+outlines, the cmap over real characters) and over the boundary's render,
+which asserts the same invariant as the envelope: ok or a typed refusal,
+never a panic. The iteration count reads `LOGIFOS_FUZZ_ITERATIONS` for a
+sustained run of the same deterministic loop; CI keeps 512 mutations per
+seed family on every platform. A sustained run at 60,000 iterations per
+seed family passes.
+
 An `mtable`'s third rule spelling, `dashed`, now rides `rowlines`,
 `columnlines` and `frame`. The layout draws each dashed rule as a stroke as
 thick as the solid rule, down the same place, in dashes and gaps three
