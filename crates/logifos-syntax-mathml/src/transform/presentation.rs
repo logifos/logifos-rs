@@ -235,15 +235,15 @@ pub(super) fn attributes(
                     style.max_size.is_some()
                 }
                 // columnlines="none" is the table default and carries
-                // nothing; "solid" rides the tree's TableLines. Any other
-                // spelling (dashed, per-column lists) stays a refusal.
+                // nothing; "solid" and "dashed" ride the tree's TableLines.
+                // Any other spelling (per-column lists) stays a refusal.
                 "columnlines" if element.name.local == "mtable" => {
-                    matches!(value.as_str(), "none" | "solid")
+                    matches!(value.as_str(), "none" | "solid" | "dashed")
                 }
-                // The horizontal rules take the same two spellings; an
+                // The horizontal rules take the same three spellings; an
                 // empty list carries nothing.
                 "rowlines" if element.name.local == "mtable" => {
-                    value.is_empty() || matches!(value.as_str(), "none" | "solid")
+                    value.is_empty() || matches!(value.as_str(), "none" | "solid" | "dashed")
                 }
                 // The table's per-column/row alignment lists (Core 3.5):
                 // every token must be a known spelling; the mtable arm
@@ -283,10 +283,10 @@ pub(super) fn attributes(
                     matches!(value.as_str(), "left" | "right")
                 }
                 // frame="none" is the table default and carries nothing;
-                // "solid" rides the tree's outer-edge rules. Any other
-                // spelling stays a refusal.
+                // "solid" and "dashed" ride the tree's outer-edge rules.
+                // Any other spelling stays a refusal.
                 "frame" if element.name.local == "mtable" => {
-                    matches!(value.as_str(), "none" | "solid")
+                    matches!(value.as_str(), "none" | "solid" | "dashed")
                 }
                 // mspace's extents are content, consumed by the mspace arm
                 // (Core 3.2.5); presentation just admits them here.

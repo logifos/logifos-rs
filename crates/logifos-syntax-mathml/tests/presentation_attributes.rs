@@ -504,9 +504,43 @@ fn table_styling_roundtrips_and_refuses_the_wire() {
 }
 
 #[test]
+fn dashed_table_rules_roundtrip() {
+    // MathML-3's third rule spelling rides the tree and writes back
+    // unchanged; "none" is the default and stays unwritten.
+    let source = "<math><mtable rowlines='dashed' columnlines='dashed' frame='dashed'><mtr><mtd><mi>x</mi></mtd><mtd><mi>y</mi></mtd></mtr><mtr><mtd><mi>x</mi></mtd><mtd><mi>y</mi></mtd></mtr></mtable></math>";
+    let formula = transform(&parse(source).unwrap()).unwrap();
+    let Formula::Sequence(children) = &formula else {
+        panic!("missing root row: {formula:?}")
+    };
+    let [Formula::Table(_, style)] = children.as_slice() else {
+        panic!("missing table: {formula:?}")
+    };
+    assert_eq!(style.row_lines, TableLines::Dashed);
+    assert_eq!(style.column_lines, TableLines::Dashed);
+    assert_eq!(style.frame, TableLines::Dashed);
+    let output = write(&formula).unwrap();
+    for attribute in [
+        "rowlines=\"dashed\"",
+        "columnlines=\"dashed\"",
+        "frame=\"dashed\"",
+    ] {
+        assert!(output.contains(attribute), "{attribute}: {output}");
+    }
+    assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
+    let mixed = "<math><mtable columnlines='dashed' frame='solid'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>";
+    let formula = transform(&parse(mixed).unwrap()).unwrap();
+    let output = write(&formula).unwrap();
+    assert!(output.contains("columnlines=\"dashed\""), "{output}");
+    assert!(output.contains("frame=\"solid\""), "{output}");
+    assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
+}
+
+#[test]
 fn invalid_table_styling_values_refuse() {
     for attribute in [
-        "rowlines='dashed'",
+        "rowlines='dotted'",
+        "columnlines='dotted'",
+        "frame='dotted'",
         "columnalign='left middle'",
         "rowalign='under'",
         "rowspacing='wide'",

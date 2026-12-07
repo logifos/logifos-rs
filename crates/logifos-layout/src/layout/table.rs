@@ -7,7 +7,7 @@ use super::{LayoutError, Node, ResolvedStyle};
 use crate::font::math::MathConstant;
 use crate::font::FontProvider;
 use crate::geometry::{add, subtract};
-use crate::{BoxKind, BoxTree, Kern, Metrics, Point, PositionedBox, StackItem};
+use crate::{BoxKind, BoxTree, GeometryError, Kern, Metrics, Point, PositionedBox, StackItem};
 use logifos_model::{ColumnAlign, RowAlign, TableLines, TableStyle};
 
 /// The em and ex shares Core's mtd stylesheet applies as cell padding.
@@ -183,9 +183,10 @@ pub(super) fn table<'a>(
     };
     let thickness = fonts.math_constant_px(MathConstant::FractionRuleThickness, size)?;
 
-    // Solid row rules: one thin filled rule at every interior row boundary,
-    // centered on the gap, spanning the table's full width.
-    if table_style.row_lines == TableLines::Solid {
+    // Row rules: one thin rule at every interior row boundary, centered on
+    // the gap, spanning the table's full width; dashed when authored so.
+    if table_style.row_lines != TableLines::None {
+        let lines = table_style.row_lines;
         let metrics = tree.metrics();
         let mut children = vec![PositionedBox::place(Point::default(), tree)];
         for (index, bottom) in row_bottoms
@@ -196,15 +197,16 @@ pub(super) fn table<'a>(
             let y = add(*bottom, row_gap(index) / 2.0)?;
             children.push(PositionedBox::place(
                 Point::new(0.0, y)?,
-                BoxTree::rule(metrics.width(), thickness, 0.0)?,
+                rule(metrics.width(), thickness, 0.0, lines)?,
             ));
         }
         tree = BoxTree::composed(BoxKind::VBox, metrics, children)?;
     }
 
-    // Solid column rules: one thin filled rule per column boundary, centered
-    // on the boundary, spanning the table's full height.
-    if table_style.column_lines == TableLines::Solid {
+    // Column rules: one thin rule per column boundary, centered on the
+    // boundary, spanning the table's full height; dashed when authored so.
+    if table_style.column_lines != TableLines::None {
+        let lines = table_style.column_lines;
         let metrics = tree.metrics();
         let mut children = Vec::with_capacity(columns);
         children.push(PositionedBox::place(Point::default(), tree));
@@ -219,7 +221,7 @@ pub(super) fn table<'a>(
             let x = subtract(add(boundary, gap / 2.0)?, thickness / 2.0)?;
             children.push(PositionedBox::place(
                 Point::new(x, 0.0)?,
-                BoxTree::rule(thickness, metrics.height(), metrics.depth())?,
+                rule(thickness, metrics.height(), metrics.depth(), lines)?,
             ));
             boundary = add(boundary, gap)?;
         }
@@ -238,9 +240,10 @@ pub(super) fn table<'a>(
         )?;
     }
 
-    // Solid outer frame: thin rules on the table's four edges, centered on
-    // the edge lines.
-    if table_style.frame == TableLines::Solid {
+    // Outer frame: thin rules on the table's four edges, centered on the
+    // edge lines; dashed when authored so.
+    if table_style.frame != TableLines::None {
+        let lines = table_style.frame;
         let metrics = tree.metrics();
         let width = metrics.width();
         let height = add(metrics.height(), metrics.depth())?;
@@ -248,19 +251,19 @@ pub(super) fn table<'a>(
         let half = thickness / 2.0;
         children.push(PositionedBox::place(
             Point::new(0.0, subtract(height, half)?)?,
-            BoxTree::rule(width, thickness, 0.0)?,
+            rule(width, thickness, 0.0, lines)?,
         ));
         children.push(PositionedBox::place(
             Point::new(0.0, 0.0)?,
-            BoxTree::rule(width, thickness, 0.0)?,
+            rule(width, thickness, 0.0, lines)?,
         ));
         children.push(PositionedBox::place(
             Point::new(subtract(half, width)?, 0.0)?,
-            BoxTree::rule(thickness, metrics.height(), metrics.depth())?,
+            rule(thickness, metrics.height(), metrics.depth(), lines)?,
         ));
         children.push(PositionedBox::place(
             Point::new(subtract(width, half)?, 0.0)?,
-            BoxTree::rule(thickness, metrics.height(), metrics.depth())?,
+            rule(thickness, metrics.height(), metrics.depth(), lines)?,
         ));
         tree = BoxTree::composed(BoxKind::HBox, metrics, children)?;
     }
@@ -278,4 +281,13 @@ pub(super) fn table<'a>(
         movable_limits: None,
         max_size_percent: None,
     })
+}
+
+/// One table rule: a filled rule, or a dashed stroke along its long axis
+/// when the table's line style says so.
+fn rule(width: f64, height: f64, depth: f64, lines: TableLines) -> Result<BoxTree, GeometryError> {
+    match lines {
+        TableLines::Dashed => BoxTree::dashed_rule(width, height, depth),
+        TableLines::None | TableLines::Solid => BoxTree::rule(width, height, depth),
+    }
 }

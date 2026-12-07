@@ -236,6 +236,37 @@ pub fn emit(
                     number(node.stroke_width()),
                 ));
             }
+            BoxKind::DashedRule => {
+                if node.ink_bounds().is_some() {
+                    // A stroke down the long axis, in dashes and gaps three
+                    // strokes wide, starting half a stroke in so no dash
+                    // overhangs the rule's box.
+                    let width = node.metrics().width();
+                    let height = node.metrics().total_height();
+                    let stroke = node.stroke_width();
+                    let dash = 3.0 * stroke;
+                    let (from, to) = if width < height {
+                        let x = number(width / 2.0);
+                        (
+                            format!("{x} {}", number(stroke / 2.0)),
+                            format!("{x} {}", number(height - stroke / 2.0)),
+                        )
+                    } else {
+                        let y = number(height / 2.0);
+                        (
+                            format!("{} {y}", number(stroke / 2.0)),
+                            format!("{} {y}", number(width - stroke / 2.0)),
+                        )
+                    };
+                    svg.push_str(&format!(
+                        "<path d=\"M {from} L {to}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-dasharray=\"{} {}\"/>",
+                        options.color.to_ascii_lowercase(),
+                        number(stroke),
+                        number(dash),
+                        number(dash),
+                    ));
+                }
+            }
             BoxKind::Diagonal => {
                 let width = node.metrics().width();
                 let height = node.metrics().total_height();

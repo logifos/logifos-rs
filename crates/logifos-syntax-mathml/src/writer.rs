@@ -473,14 +473,21 @@ impl SyntaxBuilder {
                         value,
                     });
                 };
-                if style.column_lines == logifos_model::TableLines::Solid {
-                    attribute("columnlines", "solid".into());
-                }
-                if style.row_lines == logifos_model::TableLines::Solid {
-                    attribute("rowlines", "solid".into());
-                }
-                if style.frame == logifos_model::TableLines::Solid {
-                    attribute("frame", "solid".into());
+                // "none" is the default spelling and stays unwritten.
+                for (name, lines) in [
+                    ("columnlines", style.column_lines),
+                    ("rowlines", style.row_lines),
+                    ("frame", style.frame),
+                ] {
+                    match lines {
+                        logifos_model::TableLines::None => {}
+                        logifos_model::TableLines::Solid => {
+                            attribute(name, "solid".into());
+                        }
+                        logifos_model::TableLines::Dashed => {
+                            attribute(name, "dashed".into());
+                        }
+                    }
                 }
                 if !style.column_align.is_empty() {
                     let aligns = style

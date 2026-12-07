@@ -988,8 +988,10 @@ fn decode_node(
                     match (key.as_str(), value.as_str()) {
                         ("columnlines", Some("none")) => style.column_lines = TableLines::None,
                         ("columnlines", Some("solid")) => style.column_lines = TableLines::Solid,
+                        ("columnlines", Some("dashed")) => style.column_lines = TableLines::Dashed,
                         ("frame", Some("none")) => style.frame = TableLines::None,
                         ("frame", Some("solid")) => style.frame = TableLines::Solid,
+                        ("frame", Some("dashed")) => style.frame = TableLines::Dashed,
                         _ => {
                             return Err(refusal(WireErrorCode::UnsupportedField, &key_path));
                         }
@@ -1605,11 +1607,12 @@ fn encode_node(
             // carries rules; the defaults decode from its absence.
             let mut fields = json!({"value": encoded});
             let mut options = json!({});
-            if style.column_lines == TableLines::Solid {
-                options["columnlines"] = json!("solid");
-            }
-            if style.frame == TableLines::Solid {
-                options["frame"] = json!("solid");
+            for (key, lines) in [("columnlines", style.column_lines), ("frame", style.frame)] {
+                match lines {
+                    TableLines::None => {}
+                    TableLines::Solid => options[key] = json!("solid"),
+                    TableLines::Dashed => options[key] = json!("dashed"),
+                }
             }
             if !options.as_object().unwrap().is_empty() {
                 fields["options"] = options;
