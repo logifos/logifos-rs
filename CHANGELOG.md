@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+An `mtable`'s third rule spelling, `dashed`, now rides `rowlines`,
+`columnlines` and `frame`. The layout draws each dashed rule as a stroke as
+thick as the solid rule, down the same place, in dashes and gaps three
+strokes wide; the table's metrics do not change. On the wire the dashed
+spelling rides the two rule slots the envelope carries (`columnlines`,
+`frame`), and writing emits it back unchanged. Any other spelling still
+refuses at its attribute. Over the reference corpora this renders 4 outcomes
+that refused (13,266 to 13,270, no failures); the other corpus files carrying
+the spelling refuse for other constructs.
+
 `MIGRATION.md` now states the wire contract as the facade implements it - the
 three operations, their fields and results, the options, the limit ceilings,
 the refusal envelope and every code, in the order a `render` is refused - and

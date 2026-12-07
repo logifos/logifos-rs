@@ -329,6 +329,34 @@ fn rule(width: f64, height: f64, depth: f64) -> BoxTree {
     BoxTree::rule(width, height, depth).unwrap()
 }
 
+#[test]
+fn dashed_rule_is_a_stroke_in_three_stroke_dashes_along_its_long_axis() {
+    // A horizontal rule: the stroke runs down the middle, from half a
+    // stroke in from each end, in dashes and gaps three strokes wide.
+    let tree = BoxTree::dashed_rule(100.0, 2.0, 0.0).unwrap();
+    assert_eq!(tree.stroke_width(), 2.0);
+    let document = emit_default(&tree);
+    assert_eq!(
+        document.as_str(),
+        concat!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100px\" height=\"2px\" viewBox=\"0 0 100 2\">",
+            "<g fill=\"#000000\"><g id=\"box-0\" transform=\"translate(0 0)\">",
+            "<path d=\"M 1 1 L 99 1\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-dasharray=\"6 6\"/>",
+            "</g></g></svg>",
+        )
+    );
+    // A vertical rule is as thick as it is wide.
+    let tree = BoxTree::dashed_rule(1.5, 30.0, 10.0).unwrap();
+    let document = emit_default(&tree);
+    assert!(document
+        .as_str()
+        .contains("<path d=\"M 0.75 0.75 L 0.75 39.25\" fill=\"none\" stroke=\"#000000\" stroke-width=\"1.5\" stroke-dasharray=\"4.5 4.5\"/>"));
+    // A degenerate rule has no ink and paints nothing.
+    let tree = BoxTree::dashed_rule(0.0, 2.0, 0.0).unwrap();
+    assert_eq!(tree.ink_bounds(), None);
+    assert!(!emit_default(&tree).as_str().contains("<path"));
+}
+
 fn kern(amount: f64) -> StackItem {
     Kern::new(amount).unwrap().into()
 }
