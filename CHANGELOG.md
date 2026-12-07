@@ -9,10 +9,11 @@ non-empty `mo` text as an operator (Core 3.2.4: the dictionary tunes spacing,
 it does not gate acceptance), but the layout refused a spelling its
 dictionary did not know with `NOT_IMPLEMENTED`, while every runtime rendered
 it through the facade: 111 corpus documents rendered one way and refused the
-other. The two paths now give one render. A control character in an operator
-still refuses typed, and the display-variant ceiling (16 bytes) still bounds
-an operator spelling. Over the reference corpora this renders REGRADE
-218 outcomes that refused (13,496 to 13,714, no failures).
+other. The native stages now give those documents the render the facade
+already gives them. A control character in an operator still refuses typed,
+and the display-variant ceiling (16 bytes) still bounds an operator
+spelling. Over the reference corpora this renders 218 outcomes that refused
+(13,496 to 13,714, no failures).
 
 A table cell's own `columnalign` and `rowalign` now place the cell (Core
 3.5), overriding its column's and its row's; only a centered `columnalign`
