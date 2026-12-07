@@ -1,0 +1,312 @@
+{
+  "format_version": 1,
+  "date": "2026-12-07T14:50:00.364Z",
+  "runs": {
+    "native_and_mathjax": 15,
+    "boundary": 3
+  },
+  "platform": {
+    "os": "darwin",
+    "arch": "arm64",
+    "node": "v24.14.0"
+  },
+  "engines": {
+    "logifos": "0.1.1",
+    "mathjax": "4.1.3",
+    "katex": "0.19.1"
+  },
+  "note": "logifos is measured twice: through its facade boundary (parse + render requests, the font decoded, hashed and parsed per request) and through its native stages with the font loaded once. A case the native stages refuse after the boundary rendered it is counted in native_refused.",
+  "native_refused": 111,
+  "corpora": [
+    {
+      "corpus": "jeuclid",
+      "cases": 4,
+      "source_bytes": 119526,
+      "logifos": {
+        "refused": 4,
+        "output_bytes": 0
+      },
+      "native": {
+        "refused": 4,
+        "output_bytes": 0
+      },
+      "mathjax": {
+        "n": 1,
+        "mean_ns": 155874.9999385327,
+        "p50_ns": 155874.9999385327,
+        "p90_ns": 155874.9999385327,
+        "min_ns": 155874.9999385327,
+        "max_ns": 155874.9999385327,
+        "refused": 3,
+        "output_bytes": 6284
+      },
+      "shared": {
+        "n": 0,
+        "logifos": null,
+        "native": null,
+        "mathjax": null
+      }
+    },
+    {
+      "corpus": "lasem",
+      "cases": 422,
+      "source_bytes": 1477297,
+      "logifos": {
+        "n": 193,
+        "mean_ns": 26752641.590673573,
+        "p50_ns": 26394626,
+        "p90_ns": 27412417,
+        "min_ns": 25603916,
+        "max_ns": 37222500,
+        "refused": 229,
+        "output_bytes": 6144395
+      },
+      "native": {
+        "n": 192,
+        "mean_ns": 421072.0364583333,
+        "p50_ns": 175417,
+        "p90_ns": 699333,
+        "min_ns": 2458,
+        "max_ns": 8916750,
+        "refused": 230,
+        "output_bytes": 6104158
+      },
+      "mathjax": {
+        "n": 384,
+        "mean_ns": 421962.5494788487,
+        "p50_ns": 250709.000043571,
+        "p90_ns": 823791.9999519363,
+        "min_ns": 30458.000022917986,
+        "max_ns": 8054499.999969266,
+        "refused": 38,
+        "output_bytes": 2804206
+      },
+      "shared": {
+        "n": 179,
+        "logifos": {
+          "n": 179,
+          "mean_ns": 26587639.865921788,
+          "p50_ns": 26384334,
+          "p90_ns": 27290209,
+          "min_ns": 25603916,
+          "max_ns": 31728791
+        },
+        "native": {
+          "n": 179,
+          "mean_ns": 302258.83240223466,
+          "p50_ns": 165083,
+          "p90_ns": 574458,
+          "min_ns": 2458,
+          "max_ns": 4584000
+        },
+        "mathjax": {
+          "n": 179,
+          "mean_ns": 260020.9217865863,
+          "p50_ns": 184541.99994448572,
+          "p90_ns": 541499.9999338761,
+          "min_ns": 30458.000022917986,
+          "max_ns": 1518583.0000555143
+        }
+      }
+    },
+    {
+      "corpus": "mathjax",
+      "cases": 2254,
+      "source_bytes": 2152443,
+      "logifos": {
+        "n": 926,
+        "mean_ns": 26337446.219222464,
+        "p50_ns": 26259083,
+        "p90_ns": 26817958,
+        "min_ns": 25244625,
+        "max_ns": 43864791,
+        "refused": 1328,
+        "output_bytes": 11758706
+      },
+      "native": {
+        "n": 824,
+        "mean_ns": 156380.47936893205,
+        "p50_ns": 58916,
+        "p90_ns": 327875,
+        "min_ns": 1083,
+        "max_ns": 13850709,
+        "refused": 1430,
+        "output_bytes": 9419270
+      },
+      "mathjax": {
+        "n": 2100,
+        "mean_ns": 343527.6219044767,
+        "p50_ns": 99374.99999068677,
+        "p90_ns": 308042.00004786253,
+        "min_ns": 21125.000086613,
+        "max_ns": 361596417.0000516,
+        "refused": 154,
+        "output_bytes": 10192908
+      },
+      "shared": {
+        "n": 764,
+        "logifos": {
+          "n": 764,
+          "mean_ns": 26305042.04450262,
+          "p50_ns": 26221167,
+          "p90_ns": 26754167,
+          "min_ns": 25244625,
+          "max_ns": 43864791
+        },
+        "native": {
+          "n": 764,
+          "mean_ns": 157109.20680628272,
+          "p50_ns": 59209,
+          "p90_ns": 326042,
+          "min_ns": 1083,
+          "max_ns": 13850709
+        },
+        "mathjax": {
+          "n": 764,
+          "mean_ns": 124902.05759355071,
+          "p50_ns": 84792.00000874698,
+          "p90_ns": 281208.00002943724,
+          "min_ns": 21125.000086613,
+          "max_ns": 3735332.9999605194
+        }
+      }
+    },
+    {
+      "corpus": "plurimath-testsuite",
+      "cases": 2112,
+      "source_bytes": 488156,
+      "logifos": {
+        "n": 1900,
+        "mean_ns": 26272456.97736842,
+        "p50_ns": 26248042,
+        "p90_ns": 26787416,
+        "min_ns": 25051792,
+        "max_ns": 33721501,
+        "refused": 212,
+        "output_bytes": 21197488
+      },
+      "native": {
+        "n": 1893,
+        "mean_ns": 148958.99894347598,
+        "p50_ns": 111250,
+        "p90_ns": 310709,
+        "min_ns": 8417,
+        "max_ns": 825625,
+        "refused": 219,
+        "output_bytes": 20915829
+      },
+      "mathjax": {
+        "n": 1790,
+        "mean_ns": 159896.7022333403,
+        "p50_ns": 119332.99992233515,
+        "p90_ns": 297790.9999899566,
+        "min_ns": 20041.999989189208,
+        "max_ns": 1274333.9999578893,
+        "refused": 322,
+        "output_bytes": 7093656
+      },
+      "shared": {
+        "n": 1657,
+        "logifos": {
+          "n": 1657,
+          "mean_ns": 26251611.543150272,
+          "p50_ns": 26232459,
+          "p90_ns": 26750500,
+          "min_ns": 25051792,
+          "max_ns": 33721501
+        },
+        "native": {
+          "n": 1657,
+          "mean_ns": 141754.63789981895,
+          "p50_ns": 101833,
+          "p90_ns": 305208,
+          "min_ns": 8417,
+          "max_ns": 825625
+        },
+        "mathjax": {
+          "n": 1657,
+          "mean_ns": 149385.720577825,
+          "p50_ns": 117458.99997185916,
+          "p90_ns": 271792.0000432059,
+          "min_ns": 33667.00001060963,
+          "max_ns": 737124.9999850988
+        }
+      }
+    },
+    {
+      "corpus": "webkit-mathml",
+      "cases": 4029,
+      "source_bytes": 412655,
+      "logifos": {
+        "n": 2758,
+        "mean_ns": 26018240.0097897,
+        "p50_ns": 26003916,
+        "p90_ns": 26407833,
+        "min_ns": 24751124,
+        "max_ns": 40816541,
+        "refused": 1271,
+        "output_bytes": 8459655
+      },
+      "native": {
+        "n": 2757,
+        "mean_ns": 40670.171563293436,
+        "p50_ns": 24958,
+        "p90_ns": 76083,
+        "min_ns": 1500,
+        "max_ns": 1069417,
+        "refused": 1272,
+        "output_bytes": 8426040
+      },
+      "mathjax": {
+        "n": 2930,
+        "mean_ns": 71050.48464066045,
+        "p50_ns": 39333.99997185916,
+        "p90_ns": 141124.99996554106,
+        "min_ns": 23333.000019192696,
+        "max_ns": 1267874.9999031425,
+        "refused": 1099,
+        "output_bytes": 4823821
+      },
+      "shared": {
+        "n": 2047,
+        "logifos": {
+          "n": 2047,
+          "mean_ns": 26029271.27503664,
+          "p50_ns": 26010833,
+          "p90_ns": 26416750,
+          "min_ns": 24751124,
+          "max_ns": 40816541
+        },
+        "native": {
+          "n": 2047,
+          "mean_ns": 46399.907181240844,
+          "p50_ns": 26459,
+          "p90_ns": 96292,
+          "min_ns": 1500,
+          "max_ns": 1069417
+        },
+        "mathjax": {
+          "n": 2047,
+          "mean_ns": 55908.55153763189,
+          "p50_ns": 36250.00000465661,
+          "p90_ns": 102457.99995027483,
+          "min_ns": 23333.000019192696,
+          "max_ns": 891082.9999949783
+        }
+      }
+    }
+  ],
+  "katex": {
+    "cases": 128,
+    "katex": {
+      "n": 121,
+      "mean_ns": 114552.69421504672,
+      "p50_ns": 79540.99995549768,
+      "p90_ns": 232167.0000674203,
+      "min_ns": 5917.000002227724,
+      "max_ns": 493957.9999772832,
+      "refused": 7,
+      "output_bytes": 701733
+    }
+  }
+}
