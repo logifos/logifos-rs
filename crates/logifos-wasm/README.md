@@ -1,11 +1,13 @@
 # WASM transport artifacts
 
 This unpublished MIT crate wraps `logifos-facade`; all JSON decoding belongs to
-`logifos-json`. Only version negotiation succeeds. Parse returns
-`NOT_IMPLEMENTED`; SVG refuses with `MISSING_FONT` or `UNPINNED_CONTRACT`, and
-PNG returns `UNSUPPORTED_OUTPUT`. No engine operation or successful rendering is
-advertised. Formula/syntax pins remain unresolved. Native and WASM share these
-wire envelopes and errors, independently of their memory-ownership APIs.
+`logifos-json`. The operations are the facade's - `negotiate`, `parse` and
+`render` - over the envelopes `MIGRATION.md` states as implemented; `transform`
+refuses `UNPINNED_CONTRACT` and PNG `UNSUPPORTED_OUTPUT`. The Formula contract
+is the engine's pin and `parse` returns the model with it. Native and WASM share
+these wire envelopes and errors, independently of their memory-ownership APIs.
+The linear memory is capped at 64 MiB: a request whose decoded JSON would
+outgrow it traps the instance instead of refusing (#163).
 
 ## Pinned build
 

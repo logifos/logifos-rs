@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+The WASM artifact can be receipted and checked again, and its transport test
+describes the engine. `scripts/wasm-receipt.py` carries each dependency's own
+license text under the license it declares - MIT, BSD-3-Clause, Zlib,
+Apache-2.0 or Unicode-3.0, one notice per license joined by `OR` - and, for a
+package that declares a license and ships no text (a missing file, or the path
+placeholder a crate keeps for a symlink), the standard text of that license
+with the reason stated; text it cannot recognize still refuses. Since
+`fontisan` began pulling `brotli` the graph has had BSD and Zlib packages, and
+the receipt refused them, so no artifact could be built from 0.1.1 on (#29).
+`crates/logifos-wasm/tests/transport.mjs` asserted the stub facade (no
+implemented operation, `parse` refusing `NOT_IMPLEMENTED`); it now asserts the
+contract as implemented - the negotiation, a parsed model, the typed refusals
+in their order - and renders through a real face when `WASM_TEST_FONT` names
+one. A request within the byte limit whose decoded JSON outgrows the 64 MiB
+linear memory traps the instance instead of refusing (#163); the case stays
+in the test as a todo on it. A `WASM` workflow runs the build and the check on
+main.
+
 The visible-review set (`scripts/build-canon-review.mjs`) gives logifos's
 render one column per grading font, beside each reference renderer's
 artifact for the same input, and writes an index page plus one page per
