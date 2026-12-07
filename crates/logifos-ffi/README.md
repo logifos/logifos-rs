@@ -7,8 +7,8 @@ allocation ownership live here; all JSON request behavior lives in
 [include/logifos.h](include/logifos.h) declares ABI 1. Query
 `logifos_abi_version`, `logifos_schema_version`, `logifos_engine_version` and
 `logifos_features` before calling the transport. Package, ABI and schema
-versions are independent. Feature bits currently advertise only buffer transport
-and versioned JSON negotiation/refusals. Ignore unknown feature bits.
+versions are independent. Feature bits advertise buffer transport, versioned
+JSON and render. Ignore unknown feature bits.
 
 `logifos_request_v1(input, len, out)` borrows input without changing or retaining
 it. Input and output are length-delimited UTF-8 JSON, without a BOM or trailing
@@ -35,24 +35,28 @@ The response allocator is fallible, but Rust/serde intermediate allocations
 still use the standard infallible allocator: process-wide OOM or explicit abort
 cannot be recovered by panic containment.
 
-Only this contract exchange succeeds:
+`negotiate` is the exchange every host can make before anything else:
 
 ```json
 {"abi_version":1,"schema_version":1,"op":"negotiate"}
 ```
 
-Its capabilities report empty implemented operations and outputs and null
-external contract pins. Parse, transform and render refuse; no SVG, metrics or
-successful render placeholder is generated. The facade validates versions,
-closed envelopes, basic options and per-call byte/depth/source ceilings. Font
-byte identity checks validate canonical base64, SHA-256, resource IDs and
-fallback order in the shared facade, including on negotiation. Font-file validity
-and external payload qualification remain unimplemented. SVG requests refuse
-with `MISSING_FONT` or `UNPINNED_CONTRACT`; valid core PNG requests receive
-`UNSUPPORTED_OUTPUT`. Native and WASM use the same negotiated limits and JSON
-boundary. These checks qualify transport and refusals, not font/model validation
-or rendering. An impossibly small response limit receives a bounded `RESOURCE_LIMIT` diagnostic, whose envelope
-may itself exceed that requested limit.
+Its capabilities report the implemented operations (`negotiate`, `parse`,
+`render`), the `svg` output, the pinned formula contract identity and the
+effective limits. `parse` returns the Formula wire model of a MathML source
+with the contract it was encoded against; `render` lays a wire model out with
+the request's fonts and returns the SVG; `transform` refuses
+`UNPINNED_CONTRACT`. The facade validates versions, closed envelopes, options
+and per-call byte/depth/source ceilings. Font byte identity checks validate
+canonical base64, SHA-256, resource IDs and fallback order in the shared
+facade, including on negotiation. An SVG request without fonts refuses
+`MISSING_FONT`, a formula contract other than the pinned one
+`UNSUPPORTED_CONTRACT`, a model outside the wire vocabulary `INVALID_FORMULA`,
+and a PNG request `UNSUPPORTED_OUTPUT`. Native and WASM use the same
+negotiated limits and JSON boundary; `MIGRATION.md` states the contract as
+implemented. An impossibly small response limit receives a bounded
+`RESOURCE_LIMIT` diagnostic, whose envelope may itself exceed that requested
+limit.
 
 The existing `logifos_request_json` and `logifos_string_free` remain as legacy
 NUL-terminated adapters. Their JSON uses the shared versioned envelope. They

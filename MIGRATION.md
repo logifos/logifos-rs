@@ -2,26 +2,30 @@
 
 Lasem is retired: plurimath renders through logifos only, and the `lasem`
 gem receives no further releases. This document maps every consumer-facing
-surface from lasem-ruby to logifos.
+surface from lasem-ruby to logifos, then states the wire contract the
+runtimes share as the engine implements it.
 
 ## Why logifos
 
 * One Rust core with Ruby, TypeScript/WASM and Python runtimes over the same
   wire schemas - no GNOME/Cairo/Pango system stack, no native-extension build
   against system libraries.
-* Deterministic output: the same MathML, font bytes and options produce
-  byte-identical SVGs, on every platform, forever (pins are contracts).
+* Deterministic output: the same MathML, font bytes and options produce the
+  same SVG on every platform. A rendering change is deliberate and re-pins
+  the conformance stage; the contract identities a request carries are
+  asserted, never assumed.
 * A conformance corpus with pinned desired renders (logifos-testsuite) and
-  reference-corpus grading against MathJax, JEuclid, Lasem, KaTeX and WebKit
-  outputs - quality is measured, not claimed.
+  reference-corpus grading against MathJax, JEuclid, Lasem and WebKit
+  outputs - quality is measured, not claimed. (KaTeX is LaTeX source and
+  waits for the plurimath conversion path.)
 
 ## Dependency model
 
 | lasem | logifos |
 | --- | --- |
-| `gem "lasem"` - Ruby native extension built against the Lasem C library, cairo, pango | `gem "logifos"` - Fiddle binding over a portable logifos dylib you supply |
+| `gem "lasem"` - Ruby native extension built against the Lasem C library, cairo, pango | `gem "logifos"` - the engine bundled two ways: an MRI extension (`lib/logifos/<major.minor>/`) and a portable cdylib loaded through ffi when the extension is absent |
 | system font discovery | explicit math fonts per call (OpenType MATH faces such as STIX Two Math or Cambria Math) |
-| SVG, PNG, PDF, PostScript | SVG today; PNG rides svgpng as a later slice |
+| SVG, PNG, PDF, PostScript | SVG; the wire accepts `png` and refuses it typed (`UNSUPPORTED_OUTPUT`) until raster output lands through svgpng |
 
 The engine ships bundled: the platform gems vendor the engine cdylib per
 platform (cross-gem built, smoke-tested by the release train), so a plain
@@ -52,7 +56,7 @@ svg = formula.render(
 `Plurimath::Math.render(text, type, format: :svg, ...)` and the
 `plurimath render` CLI (`--library-path`, `--font`, or the
 `LOGIFOS_LIBRARY_PATH` / `LOGIFOS_FONT` environment variables) share this
-path. `format:` accepts `:svg`; raster formats retired with lasem.
+path. `format:` accepts `:svg` only; raster formats retired with lasem.
 
 ### Direct runtime
 
@@ -65,35 +69,188 @@ runtime = Logifos::NativeRuntime.new
 svg = runtime.render_mathml(mathml, fonts: [font], format: :svg)
 ```
 
+`render_mathml` sends the `parse` operation and then `render` with the model
+and the contract the parse returned, so the contract a render asserts is
+always the engine's own. `runtime.render(model, formula_contract:, format:,
+options:)` and `runtime.request(message)` expose the wire operations directly;
+`runtime.negotiate(options:)` returns the capabilities.
+
 Options map:
 
 | lasem | logifos |
 | --- | --- |
 | `input:` (always `:mathml` for this path) | the parse op accepts MathML source |
 | `output:` (`:svg` survives; `:png`/`:pdf`/`:ps` retire) | `format: :svg` |
-| `ppi:`, `zoom:` | `options.font_size_px:` (CSS pixels) |
+| `ppi:`, `zoom:` | `options.font_size_px:` (CSS pixels; the wire default is 24) |
 | `width:`, `height:` | not authored: the layout derives extents from the math |
 | `offset_x:`, `offset_y:` | not authored: SVG coordinates are already positioned |
 
+## The wire contract as implemented (ABI 1, schema 1)
+
+The normative statement is `crates/logifos-facade/src/wire.rs`; every
+runtime (the Ruby gem, logifos-ts over WASM, logifos-python, the raw FFI)
+enters through it. Messages are length-delimited UTF-8 JSON.
+
+### Requests
+
+Every request carries integer `abi_version: 1` and `schema_version: 1`, an
+`op`, an optional `options` object, and the operation's own fields. Envelopes
+are closed: an unknown request field is `INVALID_REQUEST`, an unknown option
+key is `UNKNOWN_OPTION`.
+
+| `op` | Required fields | Result |
+| --- | --- | --- |
+| `negotiate` | none | capabilities: `kind: "capabilities"`, `abi_versions`, `schema_versions`, `implemented_operations` (`negotiate`, `parse`, `render`), `outputs` (`["svg"]`), the pinned `formula_contract` identity, `syntax_contract: null`, and the effective `limits` |
+| `parse` | `format: "mathml"`, `source` (string) | `model` (the Formula wire model: `{class, fields}`) and the `formula_contract` identity it was encoded against |
+| `render` | `formula` (a Formula wire model), `formula_contract` (an identity), `output` (`"svg"` or `"png"`) | `svg` (string) |
+
+A contract identity is `{origin, revision, schema_path, sha256}`: a non-empty
+origin and schema path, a 40-hex-digit revision and a 64-hex-digit SHA-256.
+`render` accepts exactly the engine's pinned formula contract; anything else
+is `UNSUPPORTED_CONTRACT` at `/formula_contract`.
+
+`transform` (`format`, `direction`, `input`, `input_contract`,
+`output_contract`) is recognized by the envelope and is not advertised: it
+always refuses `UNPINNED_CONTRACT`, at `/mathml_syntax` for
+`syntax_to_formula` and at `/formula` for `formula_to_syntax`. The `parse`
+operation already returns the Formula model; there is no separate
+syntax-value result.
+
+`options` (every operation):
+
+| Option | Shape |
+| --- | --- |
+| `limits` | a subset of the limit names below; each value an integer above zero and at most the ceiling - a caller can lower a limit, never raise it |
+| `font_size_px` | a finite number above 0 and at most 4096 (default 24) |
+| `display` | `"inline"` or `"block"` |
+| `color` | `#rrggbb` |
+| `fonts` | at most 16 resources, each `{id, sha256, bytes_base64, face_index}`, all four required: an id matching `[A-Za-z][A-Za-z0-9_-]{0,63}`, the lowercase hex SHA-256 of the decoded bytes, canonical padded base64, a face index at most 65535 |
+| `fallback_order` | every font id exactly once, in fallback order |
+
+A `render` is refused in this order: the font resources' shape
+(`INVALID_REQUEST`), their byte identity - canonical base64, hash, unique
+ids, a complete fallback order (`FONT_HASH_MISMATCH`, `INVALID_FONT`,
+`RESOURCE_LIMIT`), the presence of at least one font (`MISSING_FONT`), the
+contract (`UNSUPPORTED_CONTRACT`), the model (`INVALID_FORMULA`), the face
+(`INVALID_FONT` when the bytes are not a usable font), then the layout.
+
+The limits, with their ceilings (the defaults):
+
+| Limit | Ceiling |
+| --- | --- |
+| `request_bytes` | 8,388,608 |
+| `json_depth` | 32 |
+| `source_bytes` | 65,536 |
+| `tree_nodes` | 100,000 |
+| `tree_depth` | 128 |
+| `font_count` | 16 |
+| `font_bytes` | 4,194,304 |
+| `total_font_bytes` | 4,194,304 |
+| `response_bytes` | 1,048,576 |
+| `glyphs` | 100,000 |
+
+### Responses
+
+A success is `{"abi_version":1,"schema_version":1,"ok":true,"result":{...}}`.
+A refusal is:
+
+```json
+{"abi_version":1,"schema_version":1,"ok":false,
+ "error":{"code":"TRANSFORM_FAILED","message":"...","path":"/source","stage":"contract"}}
+```
+
+`message` is diagnostic text, not a stable API; `path` is a JSON Pointer into
+the request (the empty string is the whole message). `stage` is `decode` for
+a message that never became JSON and `contract` for every later refusal.
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_JSON`, `INVALID_UTF8` | the message is not strict UTF-8 JSON (duplicate keys, unpaired surrogates and trailing bytes fail) |
+| `UNSUPPORTED_ABI`, `UNSUPPORTED_SCHEMA` | a version other than 1 |
+| `INVALID_REQUEST` | an unknown operation, a missing or misshapen field, an unknown request field, an invalid limit |
+| `UNKNOWN_OPTION` | an unknown option key |
+| `RESOURCE_LIMIT` | a request, source, depth, font or response ceiling was exceeded |
+| `INVALID_SOURCE` | the MathML document did not parse (XML) |
+| `TRANSFORM_FAILED` | a MathML construct the transformer refuses (unsupported element, attribute or structure), with the construct in `message` |
+| `WIRE_FAILED` | the transformed Formula has no wire slot (the message names the class or field) |
+| `INVALID_FORMULA` | a `render` model that does not decode as the wire vocabulary |
+| `UNSUPPORTED_CONTRACT` | a `formula_contract` other than the pinned one |
+| `UNSUPPORTED_OUTPUT` | `output: "png"` |
+| `MISSING_FONT` | a `render` without fonts |
+| `INVALID_FONT`, `FONT_HASH_MISMATCH` | a font resource that is not canonical, unique or hash-true |
+| `NOT_IMPLEMENTED` | a Formula construct or font feature without layout yet |
+| `MISSING_GLYPH`, `MISSING_METRICS` | the face lacks a glyph, or the MATH table constants |
+| `INVALID_GEOMETRY` | the layout produced a non-finite or out-of-range measurement |
+| `RENDER_FAILED` | the SVG emitter refused the laid-out tree |
+| `UNPINNED_CONTRACT` | the `transform` operation |
+
+The `parse` refusals point at `/source`; a `render` refusal from the layout
+points at the whole message and carries `layout failed: ...`.
+
+### Where the target documents differ
+
+`docs/CONTRACT.md`, `contracts/*.schema.json` and `contracts/check.py` state
+the envelope design the facade was built against (card 09), and they have not
+followed the implementation. A runtime must follow the implementation above;
+the known differences are:
+
+* The target's `parse` returns `kind: "syntax"` with an opaque value and
+  leaves the Formula to `transform`; the implementation returns the Formula
+  wire model and `formula_contract` from `parse`, and `transform` refuses.
+* The target's results carry a `kind` (`syntax`, `formula`, `svg` or
+  `capabilities`), and its svg result has `metrics` and `fonts_used` fields;
+  the implementation's results are the three shapes in the table above.
+* The target's limits are `json_depth` 64, `source_bytes` 1,048,576 and
+  `response_bytes` 8,388,608; the implementation enforces 32, 65,536 and
+  1,048,576 (the others agree).
+* The target's `stage` enum names `parse`, `transform`, `font`, `layout`,
+  `svg` and `transport`; the implementation emits `decode` or `contract`.
+  Its codes `INVALID_SOURCE`, `TRANSFORM_FAILED`, `WIRE_FAILED`,
+  `INVALID_FORMULA`, `UNSUPPORTED_CONTRACT`, `RENDER_FAILED`,
+  `MISSING_METRICS` and `INVALID_GEOMETRY` are not in the schema's enum,
+  which in turn lists `CONTRACT_MISMATCH`, `INVALID_MODEL`,
+  `UNSUPPORTED_SYNTAX`, `ALLOCATION_FAILED` and `INTERNAL_ERROR`, codes the
+  facade never emits.
+* `contracts/pins.json` keeps the formula pin null; the engine pins the
+  formula contract in `logifos-model` (`FORMULA_CONTRACT`) and asserts it.
+
+### Evolution
+
+* 0.1.0 - ABI 1, schema 1: `negotiate`, `parse` and `render` as above.
+* 0.1.1 - no envelope change. The Formula wire vocabulary grew (an `ms`
+  string literal, the elementary-stack options map, a null entry for an empty
+  multiscript slot); the wire mirror of each change is in
+  `crates/logifos-model/src/wire.rs` and recorded in `CHANGELOG.md`.
+
 ## What refuses, and how
 
-logifos refuses instead of guessing - a typed error names the construct:
+logifos refuses instead of guessing - a typed error names the construct.
 
-* `UnsupportedRenderFormat` / `UnsupportedRenderEngine` - the format or
-  engine name is not one the registry knows.
-* `RenderingUnavailable` - the logifos gem or dylib is missing; the message
-  says exactly what to add.
-* `RenderingFailed` - the engine refused: layout errors surface their kind
-  (`MISSING_GLYPH` for a face without the glyph, `NOT_IMPLEMENTED` for
-  constructs without layout yet, `RESOURCE_LIMIT` for runaway trees).
-* `Logifos::EngineError` (direct runtime) - carries `code`, `path`, `stage`
-  for programmatic handling.
+Through plurimath, the renderer raises plurimath's errors:
+`Plurimath::Errors::RenderingUnavailable` when the `logifos` gem or its
+engine cannot load, `UnsupportedRenderFormat` / `UnsupportedRenderEngine`
+for a format or engine name the registry does not know, and
+`RenderingFailed`, which wraps the engine's own error.
+
+On the direct runtime the gem's errors are `Logifos::Error` and its
+subclasses:
+
+* `Logifos::LibraryError` / `CompatibilityError` - the requested library
+  could not be loaded, or does not speak ABI 1 / schema 1.
+* `Logifos::ProtocolError` - a response that is not a valid wire envelope.
+* `Logifos::TransportError` - a native call failed before producing JSON
+  (`INVALID_REQUEST`, `ALLOCATION_FAILED`, `INTERNAL_ERROR`).
+* `Logifos::EngineError` - a typed refusal from the core; it carries `code`,
+  `path` and `stage` for programmatic handling (`MISSING_GLYPH` for a face
+  without the glyph, `NOT_IMPLEMENTED` for constructs without layout yet,
+  `RESOURCE_LIMIT` for runaway trees).
 
 ## Runtimes
 
-The same wire schemas (ABI 1, schema 1) serve every runtime: the Ruby gem,
-logifos-ts (WASM through the facade), logifos-python, and the raw FFI for
-other hosts. Migrate once; the surface is shared.
+The same wire schemas (ABI 1, schema 1) serve every runtime: the Ruby gem
+`logifos`, the npm package `logifos` (logifos-ts, WASM through the facade),
+the PyPI package `logifos` (logifos-python), and the raw FFI for other hosts.
+Migrate once; the surface is shared.
 
 ## Releases
 

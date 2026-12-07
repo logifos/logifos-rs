@@ -1,9 +1,14 @@
 # Facade wire contract, version 1
 
-This is the target portable contract. The current Rust facade is a bootstrap
-stub and does **not** implement it. The checker validates authored transport
-messages; its results are not parser, renderer, font-backend or ABI execution
-results. No successful engine outputs or geometry baselines are supplied here.
+This is the target portable contract. The Rust facade implements ABI 1 and
+schema 1 with shapes of its own: `negotiate`, `parse` and `render` succeed,
+and their envelopes differ from this document and from `contracts/` in the
+ways `MIGRATION.md` lists under "Where the target documents differ". A
+runtime follows the implementation (`crates/logifos-facade/src/wire.rs`)
+until this document and the schemas are brought back in line with it. The
+checker validates authored transport messages; its results are not parser,
+renderer, font-backend or ABI execution results. No successful engine outputs
+or geometry baselines are supplied here.
 
 ## Authority and external payloads
 
