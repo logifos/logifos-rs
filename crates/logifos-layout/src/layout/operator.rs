@@ -16,13 +16,23 @@ pub(super) fn is_fence(text: &str) -> bool {
     matches!((chars.next(), chars.next()), (Some(c), None) if FENCES.contains(&c))
 }
 
+/// An `mo` spelling with whitespace inside: the old word operators such as
+/// `there exists`. The wire carries such a spelling as plurimath's generic
+/// Symbol with the words, so it lays out as symbol text, not as an operator.
+pub(super) fn is_symbol_text(text: &str) -> bool {
+    text.chars()
+        .any(|character| character.is_ascii_whitespace())
+}
+
 pub(super) fn validate(text: &str) -> Result<(), LayoutError> {
-    if text.len() > 16 {
-        return Err(LayoutError::ResourceLimit);
-    }
-    // Empty operators lay out as nothing; large ones as display variants.
-    if !operator::is_operator_text(text) {
+    // A control character is never token content.
+    if text.chars().any(char::is_control) {
         return Err(LayoutError::UnsupportedOperator(text.to_owned()));
+    }
+    // Large operators stretch into display variants, which is bounded work;
+    // a spelling that is symbol text has no variants to choose from.
+    if text.len() > 16 && !is_symbol_text(text) {
+        return Err(LayoutError::ResourceLimit);
     }
     Ok(())
 }
