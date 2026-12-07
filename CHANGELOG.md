@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+The engine side of the plurimath conversion boundary lands (#94). Each case
+of the KaTeX corpus is now its own derived source file, so
+`scripts/export-formula-wire.py` feeds exactly a case's LaTeX to plurimath's
+native facade and writes a derived corpus: a converted case as a
+`formula_wire` document, a refused one as the new `conversion_refused`
+document, whose refusal the grader records at a `conversion` stage with the
+converter's code as its category. The script verifies the facade's
+provenance before writing its receipt: the checkout's contract definition
+must be the pinned bytes, and the library must not be older than the
+checkout. A wire refusal's stage entry now carries a `detail`, the class
+around the refused position and its JSON pointer, and the `wire_census`
+example decodes every node of every exported model on its own, so a gap is
+never hidden behind the first refusal on its path.
+
 An `mo` spelling with whitespace inside - the old word operators such as
 `there exists`, or a collapsed `a a` - now lays out through the native stages
 as the symbol text the wire already carries it as. The transformer admits any

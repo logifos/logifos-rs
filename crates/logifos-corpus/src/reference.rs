@@ -13,8 +13,8 @@ use std::{collections::BTreeMap, ffi::OsStr, path::Path};
 
 use crate::{read_bounded, report_json};
 
-/// One extracted replayable case. `path` is corpus-dir relative; the hash
-/// pins the whole source file, which may hold several cases.
+/// One extracted replayable case. `path` is corpus-dir relative to the file
+/// holding exactly this case's input; the hash pins those bytes.
 pub struct ExtractedCase {
     pub id: String,
     pub kind: &'static str,
@@ -55,8 +55,10 @@ fn walk(dir: &Path, extension: &OsStr) -> Result<Vec<String>, String> {
 }
 
 /// The KaTeX screenshotter data: each YAML entry is the LaTeX input, either
-/// as a plain string or under a `tex` key. The file hash is shared by all
-/// of a file's cases.
+/// as a plain string or under a `tex` key. Every entry carrying one
+/// materializes as a derived file under `derived/` (the corpus directory is
+/// gitignored), so a case's `path` and hash pin exactly its own source: the
+/// bytes the plurimath export (`scripts/export-formula-wire.py`) converts.
 fn katex_cases(dir: &Path) -> Result<Vec<ExtractedCase>, String> {
     let relative = "screenshotter/ss_data.yaml";
     let bytes = read_bounded(&dir.join(relative)).map_err(|_| "unreadable corpus entry")?;
@@ -67,29 +69,40 @@ fn katex_cases(dir: &Path) -> Result<Vec<ExtractedCase>, String> {
         .next()
         .ok_or("unexpected ss_data.yaml shape")?;
     let mapping = document.as_hash().ok_or("unexpected ss_data.yaml shape")?;
-    let tex = yaml_rust2::Yaml::String("tex".into());
-    let mut names = BTreeMap::new();
+    let tex_key = yaml_rust2::Yaml::String("tex".into());
+    let mut sources = BTreeMap::new();
     for (key, value) in mapping {
         let yaml_rust2::Yaml::String(name) = key else {
             return Err("unexpected ss_data.yaml shape".into());
         };
-        let value_tex = matches!(value, yaml_rust2::Yaml::String(_))
-            || matches!(
-                value.as_hash().and_then(|h| h.get(&tex)),
-                Some(yaml_rust2::Yaml::String(_))
-            );
-        names.insert(name.clone(), value_tex);
+        let tex = value.as_str().map(str::to_owned).or_else(|| {
+            value
+                .as_hash()
+                .and_then(|h| h.get(&tex_key))
+                .and_then(|tex| tex.as_str())
+                .map(str::to_owned)
+        });
+        sources.insert(name, tex);
     }
-    Ok(names
-        .into_iter()
-        .filter(|(_, has_tex)| *has_tex)
-        .map(|(name, _)| ExtractedCase {
+    let derived = dir.join("derived");
+    std::fs::create_dir_all(&derived).map_err(|_| "derived dir is unwritable")?;
+    let mut cases = Vec::new();
+    for (name, tex) in sources {
+        let Some(tex) = tex.filter(|tex| !tex.is_empty()) else {
+            continue;
+        };
+        let file = format!("{}.tex", name.replace('/', "__"));
+        let path = format!("derived/{file}");
+        std::fs::write(derived.join(&file), tex).map_err(|_| "derived case is unwritable")?;
+        let written = read_bounded(&dir.join(&path)).map_err(|_| "unreadable corpus entry")?;
+        cases.push(ExtractedCase {
             id: format!("ss_data/{name}"),
             kind: "latex",
-            path: relative.to_owned(),
-            sha256: file_hash(&bytes),
-        })
-        .collect())
+            path,
+            sha256: file_hash(&written),
+        });
+    }
+    Ok(cases)
 }
 
 /// Byte spans of literal `<math>…</math>` roots inside an HTML document.
