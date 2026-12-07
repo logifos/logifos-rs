@@ -294,3 +294,96 @@ fn dashed_table_rules_draw_dashed_strokes_where_solid_rules_stand() {
         assert_eq!(dashed.stroke, width.min(height + depth));
     }
 }
+
+/// Core 3.5: a cell's own columnalign and rowalign override its column's
+/// and its row's.
+#[test]
+fn a_cells_own_alignments_override_its_column_and_row() {
+    use logifos_model::PresentationStyle;
+    let mut fonts = provider();
+    let own = |column: Option<ColumnAlign>, vertical: Option<RowAlign>| Formula::Styled {
+        style: PresentationStyle {
+            column_align: column,
+            row_align: vertical,
+            ..Default::default()
+        },
+        content: Box::new(cell(vec![symbol("x")])),
+    };
+    // A narrow cell above a wide one in a centered column.
+    let column_rows =
+        |first: Formula| vec![vec![first], vec![cell(vec![symbol("x"), symbol("x")])]];
+    // A cell without an alignment of its own carries no style at all.
+    let by_cell = |align: Option<ColumnAlign>| {
+        let first = match align {
+            Some(align) => own(Some(align), None),
+            None => cell(vec![symbol("x")]),
+        };
+        table(column_rows(first), TableStyle::default())
+    };
+    let by_table = |align: ColumnAlign| {
+        table(
+            column_rows(cell(vec![symbol("x")])),
+            TableStyle {
+                column_align: vec![align],
+                ..TableStyle::default()
+            },
+        )
+    };
+    for align in [ColumnAlign::Left, ColumnAlign::Center, ColumnAlign::Right] {
+        let cell = layout(&by_cell(Some(align)), &mut fonts, options()).unwrap();
+        let table = layout(&by_table(align), &mut fonts, options()).unwrap();
+        let bare = layout(&by_cell(None), &mut fonts, options()).unwrap();
+        assert_eq!(cell.glyphs[0].origin, table.glyphs[0].origin, "{align:?}");
+        if align == ColumnAlign::Center {
+            assert_eq!(cell.glyphs[0].origin, bare.glyphs[0].origin);
+        } else {
+            assert_ne!(cell.glyphs[0].origin, bare.glyphs[0].origin, "{align:?}");
+        }
+    }
+    let left = layout(&by_cell(Some(ColumnAlign::Left)), &mut fonts, options()).unwrap();
+    let center = layout(&by_cell(Some(ColumnAlign::Center)), &mut fonts, options()).unwrap();
+    let right = layout(&by_cell(Some(ColumnAlign::Right)), &mut fonts, options()).unwrap();
+    assert!(left.glyphs[0].origin.x() < center.glyphs[0].origin.x());
+    assert!(center.glyphs[0].origin.x() < right.glyphs[0].origin.x());
+
+    // A short cell beside a tall one, in a row the table pins to the top:
+    // the cell's own row alignment moves it to the bottom.
+    let row_rows = |first: Formula| {
+        vec![vec![
+            first,
+            cell(vec![Formula::Fraction(
+                Box::new(symbol("x")),
+                Box::new(symbol("x")),
+            )]),
+        ]]
+    };
+    let with_row = |vertical: Option<RowAlign>| {
+        let first = match vertical {
+            Some(vertical) => own(None, Some(vertical)),
+            None => cell(vec![symbol("x")]),
+        };
+        table(
+            row_rows(first),
+            TableStyle {
+                row_align: vec![RowAlign::Top],
+                ..TableStyle::default()
+            },
+        )
+    };
+    let pinned = layout(&with_row(None), &mut fonts, options()).unwrap();
+    let to_bottom = layout(&with_row(Some(RowAlign::Bottom)), &mut fonts, options()).unwrap();
+    let table_bottom = layout(
+        &table(
+            row_rows(cell(vec![symbol("x")])),
+            TableStyle {
+                row_align: vec![RowAlign::Bottom],
+                ..TableStyle::default()
+            },
+        ),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    assert!(to_bottom.glyphs[0].origin.y() > pinned.glyphs[0].origin.y());
+    assert_eq!(to_bottom.glyphs[0].origin, table_bottom.glyphs[0].origin);
+}
