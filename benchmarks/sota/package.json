@@ -1,0 +1,10 @@
+{
+  "name": "logifos-sota",
+  "private": true,
+  "description": "Head-to-head render timing: logifos against MathJax and KaTeX over the reference corpora.",
+  "type": "module",
+  "dependencies": {
+    "katex": "=0.19.1",
+    "yaml": "=2.9.1"
+  }
+}
