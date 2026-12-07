@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+The fuzz gate now carries a target per parser and one for the font reader,
+beside the facade envelope. The MathML syntax parser takes raw bytes spliced
+with the language's own tokens, and every document that parses is carried on
+through the transformer, the writer and the wire. The JSON decoder takes
+mutated request bytes. The wire decoder takes structurally mutated models -
+nulls, foreign fields and classes, removed keys, repeated and nested spans -
+and every model that decodes is laid out with a real face. The font reader
+takes mutated TrueType and CFF bytes, read directly (scale, metrics,
+outlines, the cmap over real characters) and over the boundary's render,
+which asserts the same invariant as the envelope: ok or a typed refusal,
+never a panic. The iteration count reads `LOGIFOS_FUZZ_ITERATIONS` for a
+sustained run of the same deterministic loop; CI keeps 512 mutations per
+seed family on every platform. A sustained run at 60,000 iterations per
+seed family passes.
+
 An `mtable`'s third rule spelling, `dashed`, now rides `rowlines`,
 `columnlines` and `frame`. The layout draws each dashed rule as a stroke as
 thick as the solid rule, down the same place, in dashes and gaps three
@@ -11,6 +26,22 @@ spelling rides the two rule slots the envelope carries (`columnlines`,
 refuses at its attribute. Over the reference corpora this renders 4 outcomes
 that refused (13,266 to 13,270, no failures); the other corpus files carrying
 the spelling refuse for other constructs.
+
+Spellings that have no effect on a static left-to-right render are admitted
+and carry nothing, where they refused before. An `mstyle` `mathsize` of
+`small` or `big` reads like `normal`: Core admits only a length-percentage,
+MathML-3 leaves the keywords' proportions unspecified, and the pinned MathJax
+carries no case for them. `dir` - `ltr` or `rtl`, on any element - belongs to
+the embedding page: the engine lays every formula out left to right, as
+MathJax's output does. An `mstyle` `decimalpoint` is checked as one character
+and carried nowhere, because the stack pass aligns on the cell's right edge.
+The `groupalign` list on a table, its rows, its cells and an alignment marker
+is checked against its four keywords. The alignment markers `malignmark` and
+`maligngroup` are read as empty, as MathJax and plurimath read them; a marker
+with content refuses as a structure error. A spelling outside its vocabulary,
+or on an element that does not own it, still refuses at its attribute. Over
+the reference corpora this renders 54 outcomes that refused (13,412 to
+13,466 on top of #147, no failures).
 
 `MIGRATION.md` now states the wire contract as the facade implements it - the
 three operations, their fields and results, the options, the limit ceilings,

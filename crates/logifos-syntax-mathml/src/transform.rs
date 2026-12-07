@@ -332,6 +332,13 @@ impl Transformer {
         match element.name.local.as_str() {
             "semantics" => self.semantics(element, location, depth),
             "maction" => self.action(element, location, depth),
+            // MathML-3's alignment markers name a point and a group for an
+            // alignment no Core renderer lays out: MathJax and plurimath
+            // read them as empty.
+            "malignmark" | "maligngroup" => {
+                self.empty_element(element, location, depth)?;
+                Ok(Formula::Sequence(Vec::new()))
+            }
             "mfenced" => self.mfenced(element, location, depth),
             "menclose" => self.menclose(element, location, depth),
             "mstyle" | "merror" | "mpadded" | "mphantom" => {
