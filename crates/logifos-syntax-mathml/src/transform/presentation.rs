@@ -180,9 +180,15 @@ pub(super) fn attributes(
                     };
                     style.accent.is_some()
                 }
+                // A cell's own alignments (Core 3.5) override its column's
+                // and its row's.
                 "columnalign" if element.name.local == "mtd" => {
-                    style.column_align = (value == "center").then_some(ColumnAlign::Center);
+                    style.column_align = ColumnAlign::parse(value);
                     style.column_align.is_some()
+                }
+                "rowalign" if element.name.local == "mtd" => {
+                    style.row_align = RowAlign::parse(value);
+                    style.row_align.is_some()
                 }
                 // The fraction child alignments (Core 3.3.2): the fraction
                 // layout places each child on the grid accordingly.

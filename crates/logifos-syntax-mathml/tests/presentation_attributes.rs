@@ -86,13 +86,49 @@ fn table_rows_and_cells_refuse_attributes_instead_of_losing_them() {
             "/root/children/0/children/0/attributes/0",
         ),
         (
-            "<math><mtable><mtr><mtd columnalign='left'/></mtr></mtable></math>",
+            "<math><mtable><mtr><mtd columnalign='justify'/></mtr></mtable></math>",
             "/root/children/0/children/0/children/0/attributes/0",
         ),
     ] {
         let error = transform(&parse(source).unwrap()).unwrap_err();
         assert_eq!(error.kind, TransformErrorKind::UnsupportedAttribute);
         assert_eq!(error.location, path);
+    }
+}
+
+#[test]
+fn cell_alignments_ride_their_cell_and_write_back() {
+    // Core 3.5: a cell's own columnalign and rowalign override its column's
+    // and its row's; they ride the cell's own style and write back.
+    let source = "<math><mtable columnalign='left' rowalign='top'><mtr><mtd columnalign='right' rowalign='bottom'><mi>x</mi></mtd><mtd columnalign='center'><mi>y</mi></mtd><mtd><mi>z</mi></mtd></mtr></mtable></math>";
+    let formula = transform(&parse(source).unwrap()).unwrap();
+    let output = write(&formula).unwrap();
+    assert!(
+        output.contains("<mtd columnalign=\"right\" rowalign=\"bottom\"><mi>x</mi></mtd>"),
+        "{output}"
+    );
+    assert!(
+        output.contains("<mtd columnalign=\"center\"><mi>y</mi></mtd>"),
+        "{output}"
+    );
+    assert!(output.contains("<mtd><mi>z</mi></mtd>"), "{output}");
+    assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
+    // The wire has no slot for a cell's own alignments.
+    assert!(formula.to_wire().is_err());
+    // Outside the two vocabularies the spellings refuse at the cell.
+    for attribute in ["columnalign='justify'", "rowalign='middle'"] {
+        let source =
+            format!("<math><mtable><mtr><mtd {attribute}><mi>x</mi></mtd></mtr></mtable></math>");
+        let error = transform(&parse(&source).unwrap()).unwrap_err();
+        assert_eq!(
+            error.kind,
+            TransformErrorKind::UnsupportedAttribute,
+            "{attribute}"
+        );
+        assert_eq!(
+            error.location,
+            "/root/children/0/children/0/children/0/attributes/0"
+        );
     }
 }
 
@@ -256,6 +292,13 @@ fn writer_refuses_attributes_attached_to_wrong_model_constructs() {
         (
             PresentationStyle {
                 column_align: Some(ColumnAlign::Center),
+                ..Default::default()
+            },
+            Formula::Sequence(vec![]),
+        ),
+        (
+            PresentationStyle {
+                row_align: Some(logifos_model::RowAlign::Top),
                 ..Default::default()
             },
             Formula::Sequence(vec![]),

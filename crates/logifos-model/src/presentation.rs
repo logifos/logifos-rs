@@ -31,6 +31,9 @@ pub struct PresentationStyle {
     pub right_space: Option<MathSpace>,
     pub accent: Option<bool>,
     pub column_align: Option<ColumnAlign>,
+    /// A table cell's own vertical alignment (Core 3.5 `mtd@rowalign`),
+    /// overriding its row's; mirroring `column_align`.
+    pub row_align: Option<crate::RowAlign>,
     /// The mstyle floor the script-size scaling never drops below.
     pub script_min_size: Option<Length>,
     /// The mo stretch ceiling (Core 3.2.4): a percentage of the natural
@@ -376,5 +379,6 @@ impl PresentationStyle {
             && (self.accent.is_none()
                 || matches!(content, Formula::Over(..) | Formula::UnderOver(..)))
             && (self.column_align.is_none() || (cell && matches!(content, Formula::Sequence(_))))
+            && (self.row_align.is_none() || (cell && matches!(content, Formula::Sequence(_))))
     }
 }

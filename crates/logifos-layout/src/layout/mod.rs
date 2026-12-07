@@ -669,7 +669,7 @@ fn build_construct<'a>(
             for row in rows {
                 let mut cells = Vec::with_capacity(row.len());
                 for cell in row {
-                    let cell = match cell {
+                    let (content, column, vertical) = match cell {
                         Formula::Styled {
                             style: hints,
                             content,
@@ -677,12 +677,17 @@ fn build_construct<'a>(
                             if !hints.valid_for(content, false, true) {
                                 return Err(LayoutError::InvalidOptions);
                             }
-                            // Explicit center matches the table's existing alignment.
-                            content.as_ref()
+                            (content.as_ref(), hints.column_align, hints.row_align)
                         }
-                        _ => cell,
+                        _ => (cell, None, None),
                     };
-                    cells.push(build(cell, fonts, style, budget, depth + 1)?);
+                    let node = build(content, fonts, style, budget, depth + 1)?;
+                    // The cell's own alignments ride beside its node.
+                    cells.push(table::Cell {
+                        node,
+                        column,
+                        vertical,
+                    });
                 }
                 built.push(cells);
             }
