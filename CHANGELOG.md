@@ -27,6 +27,16 @@ testsuite's 2,112 documents the wire probe's refusals fall from 70 to 35,
 the rest being five case families of operator stretch and spacing hints
 and `mspace`. Renders do not change.
 
+An `maction` now renders the child its `selection` names (MathML-3 3.7.1):
+the first by default, and the first again for an index that names no child.
+plurimath reads the element the same way. The `actiontype` names the
+interaction and has no effect on a static render. The other children are the
+interaction's alternative states and are not read, like the annotations of a
+`semantics` element, so an unsupported element in one of them does not
+refuse; a `selection` that is not a positive integer refuses at its
+attribute. Over the reference corpora this renders 146 outcomes that refused
+(13,266 to 13,412, no failures).
+
 ## 0.1.1 (2026-12-06)
 
 Three MathML spellings now read back as the identical tree, restoring the

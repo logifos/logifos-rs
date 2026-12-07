@@ -315,6 +315,14 @@ pub(super) fn attributes(
                         "newline" | "nobreak" | "good" | "bad" | "auto"
                     )
                 }
+                // MathML-3 3.7.1: the action type names the interaction and
+                // has no effect on a static render; `selection` is a positive
+                // integer naming the child shown, which the maction arm
+                // reads.
+                "actiontype" if element.name.local == "maction" => true,
+                "selection" if element.name.local == "maction" => {
+                    matches!(value.trim().parse::<usize>(), Ok(index) if index > 0)
+                }
                 // malignmark marks an alignment point inside token content;
                 // the alignment model does not exist yet, so its edge
                 // spelling drops with the marker.

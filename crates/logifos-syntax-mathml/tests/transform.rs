@@ -404,11 +404,62 @@ fn standalone_annotations_refuse() {
 }
 
 #[test]
-fn actions_and_glyphs_refuse() {
-    unsupported(&[
-        ("maction", "<maction><mi>x</mi></maction>"),
-        ("mglyph", "<mglyph/>"),
-    ]);
+fn glyphs_refuse_and_actions_render_the_selected_child() {
+    unsupported(&[("mglyph", "<mglyph/>")]);
+    // MathML-3 3.7.1: an action shows the child its `selection` names, the
+    // first by default and the first again for an index that names no
+    // child. The action type names the interaction and changes nothing.
+    let first = converted("<math><maction><mi>x</mi><mi>y</mi></maction></math>");
+    assert_eq!(first, converted("<math><mi>x</mi></math>"));
+    for spelling in [
+        "<maction selection=\"2\"><mi>x</mi><mi>y</mi></maction>",
+        "<maction actiontype=\"toggle\" selection=\"2\"><mi>x</mi><mi>y</mi></maction>",
+        "<maction actiontype=\"statusline\"><mi>x</mi><mi>y</mi></maction>",
+    ] {
+        let shown = converted(&format!("<math>{spelling}</math>"));
+        let expected = if spelling.contains("statusline") {
+            "x"
+        } else {
+            "y"
+        };
+        assert_eq!(
+            shown,
+            converted(&format!("<math><mi>{expected}</mi></math>")),
+            "{spelling}"
+        );
+    }
+    assert_eq!(
+        converted("<math><maction selection=\"7\"><mi>x</mi><mi>y</mi></maction></math>"),
+        converted("<math><mi>x</mi></math>")
+    );
+    // An empty action paints nothing, like an empty row.
+    assert_eq!(
+        converted("<math><maction/></math>"),
+        converted("<math><mrow/></math>")
+    );
+    // The other children are the interaction's alternative states: an
+    // unsupported element in one of them is not read, in the shown child
+    // it refuses.
+    assert_eq!(
+        converted("<math><maction><mi>x</mi><mglyph/></maction></math>"),
+        converted("<math><mi>x</mi></math>")
+    );
+    refused(
+        "<math><maction selection=\"2\"><mi>x</mi><mglyph/></maction></math>",
+        TransformErrorKind::UnsupportedElement,
+        "mglyph",
+        "/root/children/0/children/1",
+    );
+    // A selection that is not a positive integer refuses at its attribute.
+    for selection in ["0", "first", "-1", "1.5"] {
+        let error = refused(
+            &format!("<math><maction selection=\"{selection}\"><mi>x</mi></maction></math>"),
+            TransformErrorKind::UnsupportedAttribute,
+            "maction",
+            "/root/children/0/attributes/0",
+        );
+        assert_eq!(error.attribute.unwrap().local, "selection");
+    }
 }
 
 #[test]
