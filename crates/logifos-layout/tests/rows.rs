@@ -901,8 +901,8 @@ fn unit_of(fonts: &mut FontProvider, constant: logifos_layout::font::math::MathC
 #[test]
 fn unsupported_operators_and_missing_glyphs_refuse_typed() {
     assert_eq!(
-        layout(&operator(" + "), &mut provider(&font()), options(0)).unwrap_err(),
-        LayoutError::UnsupportedOperator(" + ".into())
+        layout(&operator("a\u{1}b"), &mut provider(&font()), options(0)).unwrap_err(),
+        LayoutError::UnsupportedOperator("a\u{1}b".into())
     );
     let error = layout(&symbol("q"), &mut provider(&font()), options(0)).unwrap_err();
     assert!(matches!(error,LayoutError::Font(ref e) if e.kind == FontErrorKind::MissingGlyph));
@@ -2043,4 +2043,39 @@ fn maxsize_caps_the_fence_stretch_at_the_natural_extent() {
     )
     .unwrap();
     assert!(stretched.glyphs.len() >= 9);
+}
+
+#[test]
+fn an_mo_spelling_with_spaces_lays_out_as_its_symbol_text() {
+    // Core 3.2.4: the dictionary tunes an operator's spacing, it does not
+    // gate its acceptance. A spelling with whitespace inside - the old word
+    // operators such as "there exists", or the collapsed "a a" - crosses
+    // the wire as plurimath's generic Symbol, and the boundary renders it
+    // as that text. The native stages now give the same render, where they
+    // refused UnsupportedOperator before.
+    let bytes = builder(&[
+        ('a', 1),
+        ('e', 1),
+        ('h', 1),
+        ('i', 1),
+        ('r', 1),
+        ('s', 1),
+        ('t', 1),
+        ('v', 1),
+        ('x', 1),
+        ('+', 4),
+        (' ', 1),
+    ])
+    .finish();
+    let mut fonts = provider(&bytes);
+    for text in ["there exists", "a a", " + "] {
+        let as_operator = layout(&operator(text), &mut fonts, options(0));
+        let as_symbol = layout(&symbol(text), &mut fonts, options(0)).unwrap();
+        assert_eq!(as_operator.unwrap(), as_symbol, "{text}");
+    }
+    // A spelling the dictionary lacks but without whitespace keeps its
+    // operator spacing class, and renders.
+    let spaced = layout(&operator("xa"), &mut fonts, options(0)).unwrap();
+    let plain = layout(&symbol("xa"), &mut fonts, options(0)).unwrap();
+    assert_eq!(spaced.glyphs.len(), plain.glyphs.len());
 }

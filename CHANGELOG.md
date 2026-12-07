@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+An `mo` spelling with whitespace inside - the old word operators such as
+`there exists`, or a collapsed `a a` - now lays out through the native stages
+as the symbol text the wire already carries it as. The transformer admits any
+non-empty `mo` text as an operator (Core 3.2.4: the dictionary tunes spacing,
+it does not gate acceptance), but the layout refused a spelling its
+dictionary did not know with `NOT_IMPLEMENTED`, while every runtime rendered
+it through the facade: 111 corpus documents rendered one way and refused the
+other. The two paths now give one render. A control character in an operator
+still refuses typed, and the display-variant ceiling (16 bytes) still bounds
+an operator spelling. Over the reference corpora this renders REGRADE
+218 outcomes that refused (13,496 to 13,714, no failures).
+
 A table cell's own `columnalign` and `rowalign` now place the cell (Core
 3.5), overriding its column's and its row's; only a centered `columnalign`
 was admitted before, as a spelling equal to the default. The alignments ride
