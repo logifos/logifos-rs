@@ -270,7 +270,7 @@ test('native and WASM: identical negotiated versions, limits and typed errors', 
 });
 
 test('receipt: rejects changed glue, WASM, versions, missing files and unlisted files', () => {
-    const scratch = mkdtempSync(join(tmpdir(), 'wasm-receipts-'));
+    assert(process.env.WASM_CONTRACT_DIR, 'contract directory path required');    const scratch = mkdtempSync(join(tmpdir(), 'wasm-receipts-'));
     try {
         const candidate = join(scratch, 'candidate');
         cpSync(root, candidate, { recursive: true });

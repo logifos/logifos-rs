@@ -17,8 +17,12 @@ contract as implemented - the negotiation, a parsed model, the typed refusals
 in their order - and renders through a real face when `WASM_TEST_FONT` names
 one. A request within the byte limit whose decoded JSON outgrows the 64 MiB
 linear memory traps the instance instead of refusing (#163); the case stays
-in the test as a todo on it. A `WASM` workflow runs the build and the check on
-main.
+in the test as a todo on it. A `WASM` workflow, ported from parsanol-rs, runs
+the build and the check on pull requests that touch the WASM path and on main.
+`scripts/build-wasm.sh` fetches the lockfile itself, because the receipt reads
+every package in it through `cargo metadata --offline`, and remaps the cargo
+home and the checkout to fixed names, so the WASM bytes do not depend on the
+build machine.
 
 The visible-review set (`scripts/build-canon-review.mjs`) gives logifos's
 render one column per grading font, beside each reference renderer's
