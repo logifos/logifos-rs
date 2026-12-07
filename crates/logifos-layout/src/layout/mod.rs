@@ -496,7 +496,16 @@ fn build_construct<'a>(
         Formula::Symbol(text) => token::token(text, None, fonts, style, budget),
         Formula::Operator(text) => {
             operator::validate(text)?;
-            token::token(text, Some(text), fonts, style, budget)
+            // Core 3.2.4: the dictionary tunes an operator's spacing, it
+            // does not gate its acceptance. A spelling with whitespace
+            // inside is symbol text on the wire, and the boundary renders
+            // it as such; the native stages lay it out the same way, so the
+            // two paths give one render.
+            if operator::is_symbol_text(text) {
+                token::token(text, None, fonts, style, budget)
+            } else {
+                token::token(text, Some(text), fonts, style, budget)
+            }
         }
         Formula::Fraction(..) | Formula::Bevelled(..) | Formula::Sqrt(_) | Formula::Root(..)
             if style.color.is_some() =>

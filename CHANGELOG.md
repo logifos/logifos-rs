@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+An `mo` spelling with whitespace inside - the old word operators such as
+`there exists`, or a collapsed `a a` - now lays out through the native stages
+as the symbol text the wire already carries it as. The transformer admits any
+non-empty `mo` text as an operator (Core 3.2.4: the dictionary tunes spacing,
+it does not gate acceptance), but the layout refused a spelling its
+dictionary did not know with `NOT_IMPLEMENTED`, while every runtime rendered
+it through the facade: 111 corpus documents rendered one way and refused the
+other. The native stages now give those documents the render the facade
+already gives them. A control character in an operator still refuses typed,
+and the display-variant ceiling (16 bytes) still bounds an operator
+spelling. Over the reference corpora this renders 218 outcomes that refused
+(13,496 to 13,714, no failures).
+
 The head-to-head render timing lands (`benchmarks/sota/`, `docs/BENCHMARKS.md`):
 a facade example times every corpus case over the boundary and through the
 native stages with the font loaded once, and a harness runs MathJax and KaTeX
