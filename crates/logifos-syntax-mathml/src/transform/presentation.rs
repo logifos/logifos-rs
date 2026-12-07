@@ -208,9 +208,16 @@ pub(super) fn attributes(
                     style.script_min_size.is_some()
                 }
                 // The mstyle absolute size (Core 3.1.4): a positive
-                // length-percentage; "normal" is the inherited size.
+                // length-percentage; the keywords are the inherited size.
                 "mathsize" if element.name.local == "mstyle" => {
-                    if value.eq_ignore_ascii_case("normal") {
+                    // "normal" is the inherited size. MathML-3's "small" and
+                    // "big" leave the proportions unspecified, and Core
+                    // admits only a length-percentage: MathJax 4 gives them
+                    // no effect, so they carry nothing like "normal".
+                    if ["normal", "small", "big"]
+                        .iter()
+                        .any(|keyword| value.eq_ignore_ascii_case(keyword))
+                    {
                         true
                     } else {
                         style.math_size = positive_length(value);
@@ -323,11 +330,35 @@ pub(super) fn attributes(
                 "selection" if element.name.local == "maction" => {
                     matches!(value.trim().parse::<usize>(), Ok(index) if index > 0)
                 }
-                // malignmark marks an alignment point inside token content;
-                // the alignment model does not exist yet, so its edge
-                // spelling drops with the marker.
+                // The alignment markers are read as empty, so their own
+                // hints carry nothing with them: the marker's edge, and the
+                // group alignment list on the marker, the table, its rows
+                // and its cells.
                 "edge" if element.name.local == "malignmark" => {
                     matches!(value.as_str(), "left" | "right")
+                }
+                "groupalign"
+                    if matches!(
+                        element.name.local.as_str(),
+                        "maligngroup" | "mtable" | "mtr" | "mlabeledtr" | "mtd"
+                    ) =>
+                {
+                    groupalign_ok(value)
+                }
+                // MathML-3's decimal alignment character for
+                // stackalign="decimalpoint": one character. The stack pass
+                // aligns on the cell's right edge, so it carries nothing.
+                "decimalpoint" if element.name.local == "mstyle" => value.chars().count() == 1,
+                // Core 2.1.5 lists `dir` among the attributes common to every
+                // element. The direction belongs to the embedding page: the
+                // engine lays every formula out left to right, as MathJax's
+                // output does, so both spellings carry nothing.
+                "dir"
+                    if ["ltr", "rtl"]
+                        .iter()
+                        .any(|way| value.eq_ignore_ascii_case(way)) =>
+                {
+                    true
                 }
                 // bevelled flips the fraction's layout; both boolean
                 // spellings are accepted and the mfrac arm consumes it.
@@ -391,6 +422,15 @@ fn positive_length(value: &str) -> Option<logifos_model::Length> {
 }
 
 /// A positive, finite number: the scriptsizemultiplier grammar.
+/// MathML-3's `groupalign` list: brace-wrapped, comma-separated groups of
+/// the four alignment keywords. The values are checked, never carried.
+fn groupalign_ok(value: &str) -> bool {
+    value
+        .split(['{', '}', ',', ' ', '\t', '\n', '\r'])
+        .filter(|token| !token.is_empty())
+        .all(|token| matches!(token, "left" | "center" | "right" | "decimalpoint"))
+}
+
 fn positive_number(value: &str) -> Option<f64> {
     let number = value.trim().parse::<f64>().ok()?;
     (number.is_finite() && number > 0.0).then_some(number)

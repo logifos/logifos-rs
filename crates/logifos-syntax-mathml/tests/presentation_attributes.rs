@@ -346,7 +346,7 @@ fn invalid_sizing_values_refuse() {
     for attribute in [
         "mathsize='-1em'",
         "mathsize='0'",
-        "mathsize='small'",
+        "mathsize='tiny'",
         "scriptsizemultiplier='0'",
         "scriptsizemultiplier='-2'",
         "scriptsizemultiplier='2em'",
@@ -357,6 +357,70 @@ fn invalid_sizing_values_refuse() {
             error.kind,
             TransformErrorKind::UnsupportedAttribute,
             "{attribute}"
+        );
+    }
+}
+
+#[test]
+fn keywords_without_an_effect_carry_nothing() {
+    // Core admits mathsize only as a length-percentage: MathML-3's "small"
+    // and "big" leave the proportions unspecified and MathJax 4 gives them
+    // no effect, so they carry nothing like "normal" and stay unwritten.
+    for keyword in ["normal", "small", "big", "Small", "BIG"] {
+        let source = format!("<math><mstyle mathsize='{keyword}'><mi>x</mi></mstyle></math>");
+        let formula = transform(&parse(&source).unwrap()).unwrap();
+        assert_eq!(
+            formula,
+            transform(&parse("<math><mstyle><mi>x</mi></mstyle></math>").unwrap()).unwrap(),
+            "{keyword}"
+        );
+        assert!(!write(&formula).unwrap().contains("mathsize"), "{keyword}");
+    }
+    // The direction (it belongs to the embedding page: every formula lays
+    // out left to right, as MathJax's output does), MathML-3's decimal
+    // alignment character (the stack pass aligns on the cell's right edge)
+    // and the group alignment list are checked spellings that carry nothing.
+    for (name, source) in [
+        (
+            "dir",
+            "<math dir='ltr'><mstyle dir='LTR'><mi>x</mi></mstyle></math>",
+        ),
+        (
+            "dir",
+            "<math dir='rtl'><mstyle dir='RtL'><mi>x</mi></mstyle></math>",
+        ),
+        (
+            "decimalpoint",
+            "<math><mstyle decimalpoint=','><mstack stackalign='decimalpoint'><mn>1,5</mn></mstack></mstyle></math>",
+        ),
+        (
+            "groupalign",
+            "<math><mtable groupalign='{left, right} {right decimalpoint}'><mtr groupalign='left'><mtd groupalign='{decimalpoint}'><mi>x</mi></mtd></mtr></mtable></math>",
+        ),
+    ] {
+        let formula = transform(&parse(source).unwrap()).unwrap();
+        let output = write(&formula).unwrap();
+        assert!(!output.contains(name), "{name}: {output}");
+        assert_eq!(transform(&parse(&output).unwrap()).unwrap(), formula);
+    }
+    // Outside their owner, or their vocabulary, the spellings refuse.
+    for source in [
+        "<math><mi mathsize='small'>x</mi></math>",
+        "<math><mstyle mathsize='tiny'><mi>x</mi></mstyle></math>",
+        "<math><mstyle decimalpoint='ab'><mi>x</mi></mstyle></math>",
+        "<math><mstyle decimalpoint=''><mi>x</mi></mstyle></math>",
+        "<math><mstack decimalpoint=','><mn>1</mn></mstack></math>",
+        "<math><mi groupalign='left'>x</mi></math>",
+        "<math><mtable groupalign='{justify}'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
+        "<math><maligngroup groupalign='justify'/><mi>x</mi></math>",
+        "<math dir='sideways'><mi>x</mi></math>",
+        "<math><mstyle dir=''><mi>x</mi></mstyle></math>",
+    ] {
+        let error = transform(&parse(source).unwrap()).unwrap_err();
+        assert_eq!(
+            error.kind,
+            TransformErrorKind::UnsupportedAttribute,
+            "{source}"
         );
     }
 }

@@ -375,10 +375,6 @@ fn tables_map_rows_of_anonymous_row_cells() {
 
 #[test]
 fn loose_table_content_refuses_at_the_offending_element() {
-    unsupported(&[
-        ("maligngroup", "<maligngroup/>"),
-        ("malignmark", "<malignmark/>"),
-    ]);
     refused(
         "<math><mtable><mtd><mi>x</mi></mtd></mtable></math>",
         TransformErrorKind::UnsupportedElement,
@@ -473,6 +469,59 @@ fn glyphs_refuse_and_actions_render_the_selected_child() {
 }
 
 #[test]
+fn alignment_markers_read_as_empty() {
+    // MathML-3's alignment markers name a point and a group for an
+    // alignment no Core renderer lays out; MathJax and plurimath read them
+    // as empty, so each is an empty child of its row.
+    let empty = Formula::Sequence(Vec::new());
+    for marker in [
+        "<malignmark/>",
+        "<malignmark edge='right'/>",
+        "<maligngroup/>",
+        "<maligngroup groupalign='{left right}'/>",
+    ] {
+        assert_eq!(
+            converted(&format!(
+                "<math><mrow><mi>x</mi>{marker}<mi>y</mi></mrow></math>"
+            )),
+            Formula::Sequence(vec![Formula::Sequence(vec![
+                identifier("x"),
+                empty.clone(),
+                identifier("y")
+            ])]),
+            "{marker}"
+        );
+    }
+    assert_eq!(
+        converted(
+            "<math><mtable><mtr><mtd><mn>1</mn><maligngroup/><mn>2</mn></mtd></mtr></mtable></math>"
+        ),
+        Formula::Sequence(vec![Formula::Table(
+            vec![vec![Formula::Sequence(vec![
+                symbol("1"),
+                empty.clone(),
+                symbol("2")
+            ])]],
+            TableStyle::default()
+        )])
+    );
+    // A marker with content is a structure error; an edge outside the two
+    // spellings refuses at the attribute.
+    refused(
+        "<math><malignmark><mi>x</mi></malignmark></math>",
+        TransformErrorKind::InvalidStructure,
+        "mi",
+        "/root/children/0/children/0",
+    );
+    refused(
+        "<math><malignmark edge='center'/></math>",
+        TransformErrorKind::UnsupportedAttribute,
+        "malignmark",
+        "/root/children/0/attributes/0",
+    );
+}
+
+#[test]
 fn content_math_unknown_elements_and_nested_math_refuse() {
     unsupported(&[
         ("apply", "<apply><plus/><ci>x</ci><cn>2</cn></apply>"),
@@ -500,7 +549,7 @@ fn inherited_presentation_attributes_refuse_at_their_owner() {
         "mathbackground='white'",
         "mathvariant='unknown'",
         "mathsize='12pt'",
-        "dir='ltr'",
+        "dir='sideways'",
         "displaystyle='invalid'",
         "scriptlevel='256'",
         "display='invalid'",
