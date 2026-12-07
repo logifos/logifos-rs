@@ -1,28 +1,34 @@
-# WASM: the reproducible artifact and its transport tests
+# WASM artifact and transport tests
 #
-# Ported from parsanol-rs's `wasm.yml` (a push to main and a dispatch). Here
-# the check is the engine's own: `scripts/build-wasm.sh` builds the artifact
-# with the pinned toolchain and `scripts/check-wasm.sh` verifies its receipt
-# and runs `crates/logifos-wasm/tests/transport.mjs` over it, against the
-# native consumer. Nothing ran this path before, which is how the receipt
-# and the transport test came to describe an older engine (#29, #163).
+# Ported from parsanol-rs's `wasm.yml`. This workflow builds the receipted
+# WASM artifact with the pinned toolchain and runs the tests that require it:
+# the receipt check and `crates/logifos-wasm/tests/transport.mjs` in Node,
+# against the native consumer. Nothing ran this path before, which is how the
+# receipt and the transport test came to describe an older engine (#29, #163).
 
 name: WASM
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "**.rs"
+      - "crates/logifos-wasm/tests/**"
+      - "scripts/*wasm*"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "contracts/**"
+      - ".github/workflows/wasm.yml"
   push:
     branches: [main]
     paths:
-      - '**.rs'
-      - '**/Cargo.toml'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'contracts/**'
-      - 'scripts/build-wasm.sh'
-      - 'scripts/check-wasm.sh'
-      - 'scripts/wasm-receipt.py'
-      - '.github/workflows/wasm.yml'
+      - "**.rs"
+      - "crates/logifos-wasm/tests/**"
+      - "scripts/*wasm*"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "contracts/**"
+      - ".github/workflows/wasm.yml"
 
 # Cancel in-progress runs for the same branch
 concurrency:
@@ -34,25 +40,44 @@ permissions:
 
 jobs:
   wasm:
-    name: WASM artifact and transport
+    name: WASM Tests
     runs-on: ubuntu-latest
     env:
-      CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
       WASM_CONTRACT_DIR: ${{ github.workspace }}/contracts
-      WASM_BINDGEN: ${{ runner.temp }}/wasm-tools/bin/wasm-bindgen
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Install WASM toolchain
+
+      - name: Install Rust
         run: |
           rustup toolchain install 1.95.0 --profile minimal --no-self-update
           rustup target add --toolchain 1.95.0 wasm32-unknown-unknown
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
       - name: Install pinned wasm-bindgen CLI
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-install
         run: rustup run 1.95.0 cargo install wasm-bindgen-cli --version 0.2.130 --locked -j 2 --root "${RUNNER_TEMP}/wasm-tools"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
       - name: Build the verified artifact
-        run: |
-          rustup run 1.95.0 cargo fetch --locked
-          bash scripts/build-wasm.sh "${RUNNER_TEMP}/logifos-wasm"
+        env:
+          WASM_BINDGEN: ${{ runner.temp }}/wasm-tools/bin/wasm-bindgen
+        run: bash scripts/build-wasm.sh "${RUNNER_TEMP}/logifos-wasm"
+
       - name: Check the receipt and run the transport tests
         run: bash scripts/check-wasm.sh "${RUNNER_TEMP}/logifos-wasm"
+
+      - name: Upload tested WASM runtime
+        uses: actions/upload-artifact@v7
+        with:
+          name: logifos-wasm
+          path: ${{ runner.temp }}/logifos-wasm
+          if-no-files-found: error
