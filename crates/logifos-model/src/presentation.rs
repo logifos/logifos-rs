@@ -178,6 +178,16 @@ impl MathColor {
             "blue" => Some(Self::Blue),
             hex => {
                 let digits = hex.strip_prefix('#')?;
+                // CSS's short hex expands each digit: #f00 is #ff0000.
+                let digits = match digits.len() {
+                    6 => digits.to_owned(),
+                    3 if digits.bytes().all(|b| b.is_ascii_hexdigit()) => digits
+                        .bytes()
+                        .flat_map(|b| [b, b])
+                        .map(|b| b as char)
+                        .collect(),
+                    _ => return None,
+                };
                 if digits.len() != 6 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
                     return None;
                 }
@@ -340,11 +350,24 @@ impl PresentationStyle {
                 | Formula::PaddedBox { .. }
                 | Formula::Phantom(_)
         );
+        // A variant or color names a token: a Symbol, or an Operator carrying
+        // a symbol-table character (plurimath's Greek letters arrive as
+        // operator-table classes, rs#94).
         let variant_symbol = (self.math_variant.is_some() || self.math_color.is_some())
-            && matches!(content, Formula::Symbol(_));
+            && matches!(content, Formula::Symbol(_) | Formula::Operator(_));
         self != Self::default()
             && !matches!(content, Formula::Styled { .. })
             && (grouping
+                // Displaystyle alone rides on any content: MathML Core lets
+                // mstyle carry it over a bare token, where it is a no-op the
+                // style keeps - and plurimath wraps every converted formula
+                // in exactly that (#94).
+                || (self.displaystyle.is_some()
+                    && self
+                        == Self {
+                            displaystyle: self.displaystyle,
+                            ..Self::default()
+                        })
                 || variant_symbol
                 || (self.math_background.is_some() && matches!(content, Formula::Space(..)))
                 || matches!(
@@ -359,6 +382,11 @@ impl PresentationStyle {
                 && self.math_variant.is_none()
                 && self.math_color.is_none())
                 || (grouping && !cell)
+                // Displaystyle alone rides on any content: MathML Core lets
+                // mstyle carry it over a bare token, where it is a no-op the
+                // style keeps - and plurimath wraps every converted formula
+                // in exactly that (#94).
+                || (self.displaystyle.is_some() && self.script_level.is_none())
                 || (variant_symbol
                     && self.display.is_none()
                     && self.displaystyle.is_none()

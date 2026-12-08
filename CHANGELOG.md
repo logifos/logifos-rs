@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+Plurimath's conversion vocabulary decodes: `Math::Number`, `Function::Text`,
+`Function::{Left,Right}`, `Function::{Vec,Dot,Ubrace}`, the named functions,
+`Function::Sum`, `Function::Int`, `Function::Base`, `Function::Rule`,
+`Function::Color`, the `Table::{Array,Matrix,Pmatrix}` environments with their
+`Tr`/`Td` rows (the cell alignment builds the table's per-column alignment),
+and `Stackrel`'s two-argument `\stackrel{top}{base}` shape (its chain shape
+keeps decoding as the engine's stacks). Every decode targets the tree the
+native MathML path builds for the same construct, so a converted formula
+renders like a native one: of the KaTeX corpus's 29 documents plurimath
+converts, 28 now render through the engine (one refuses MISSING_GLYPH: the
+font lacks a codepoint, which is the correct refusal). Decode also accepts
+plurimath's descriptive `input_string` and `left_right_wrapper` fields on
+`Math::Formula` without carrying them, its LaTeX font commands in a FontStyle's
+`parameter_two` when they name the class's own variant, short CSS hex colors
+(`#f00`), a variant or color over an operator-table token, and displaystyle
+over any content - MathML Core lets mstyle carry it over a bare token, and
+plurimath wraps every converted formula in exactly that. Three native
+documents that refused at the layout for the same reason now render.
+
 The wire accepts plurimath's descriptive `input_string` and `left_right_wrapper`
 fields on `Math::Formula` and does not carry them: they describe the source text
 plurimath parsed and a wrapper preference, not the formula, and the writer never

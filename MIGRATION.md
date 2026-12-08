@@ -216,6 +216,13 @@ the known differences are:
 
 ### Evolution
 
+* Unreleased - the conversion vocabulary decodes: `Math::Number`,
+  `Function::Text`, `Function::{Left,Right}`, `Function::{Vec,Dot,Ubrace}`,
+  the named functions, `Function::{Sum,Int,Base,Rule,Color}`, the
+  `Table::{Array,Matrix,Pmatrix}` environments with `Tr`/`Td` rows, and
+  `Stackrel`'s two-argument shape as an over; decode also accepts plurimath's
+  LaTeX font commands, short CSS hex colors, a variant or color over an
+  operator-table token, and displaystyle over any content (rs#94).
 * Unreleased - decode accepts plurimath's descriptive `input_string` and
   `left_right_wrapper` on `Math::Formula` and does not carry them (rs#94);
   the writer never emits them.

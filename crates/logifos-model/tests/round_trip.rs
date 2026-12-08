@@ -41,6 +41,19 @@ fn round_trips(wire: &Value) {
     assert_eq!(&output, wire);
 }
 
+fn accent_shape(class: &str, inner: Value) -> Value {
+    json!({"class": class, "fields": {"attributes": {}, "parameter_one": inner}})
+}
+
+/// A plurimath shape decodes to the native tree and re-encodes as the
+/// canonical spelling of that tree.
+fn decodes_to(wire: &Value, expected: &Formula, canonical: &Value) {
+    let typed = Formula::try_from(wire).unwrap();
+    assert_eq!(&typed, expected);
+    assert_eq!(&typed.to_wire().unwrap(), canonical, "canonical spelling");
+    assert_eq!(Formula::try_from(canonical).unwrap(), typed);
+}
+
 fn refused(wire: &Value, code: WireErrorCode, path: &str) {
     let snapshot = wire.clone();
     assert_eq!(
@@ -230,6 +243,297 @@ fn malformed_round_trips_refuse_instead_of_coercing_or_defaulting() {
 }
 
 #[test]
+fn plurimaths_conversion_vocabulary_decodes_to_the_native_shapes() {
+    let number = json!({"class": "Math::Number", "fields": {
+        "base": Value::Null, "mini_sub_sized": false, "mini_sup_sized": false, "value": "1"}});
+    decodes_to(&number, &Formula::Symbol("1".into()), &symbol("1"));
+    let mut based = number.clone();
+    based["fields"]["base"] = json!({"class": "Math::Symbols::Symbol", "fields": {"value": null}});
+    refused(&based, WireErrorCode::UnsupportedField, "/fields/base");
+    let mut sized = number.clone();
+    sized["fields"]["mini_sub_sized"] = json!(true);
+    refused(
+        &sized,
+        WireErrorCode::UnsupportedField,
+        "/fields/mini_sub_sized",
+    );
+
+    let text = json!({"class": "Math::Function::Text",
+        "fields": {"lang": Value::Null, "parameter_one": "if x"}});
+    decodes_to(&text, &Formula::Symbol("if x".into()), &symbol("if x"));
+
+    let fence = |class: &str, delimiter: Value| json!({"class": class, "fields": {"parameter_one": delimiter}});
+    let lround = json!({"class": "Math::Symbols::Paren::Lround", "fields": {"value": null}});
+    let rround = json!({"class": "Math::Symbols::Paren::Rround", "fields": {"value": null}});
+    decodes_to(
+        &fence("Math::Function::Left", json!("(")),
+        &Formula::Operator("(".into()),
+        &lround,
+    );
+    decodes_to(
+        &fence("Math::Function::Right", json!(")")),
+        &Formula::Operator(")".into()),
+        &rround,
+    );
+    // A null delimiter renders as plurimath's empty <mo/>: a no-op token.
+    decodes_to(
+        &fence("Math::Function::Left", Value::Null),
+        &Formula::Sequence(vec![]),
+        &sequence(vec![]),
+    );
+
+    let over = |base: &Formula, accent: &str| {
+        Formula::Over(
+            Box::new(base.clone()),
+            Box::new(Formula::Operator(accent.into())),
+        )
+    };
+    let canonical_accent = |accent: &str| Formula::Operator(accent.into()).to_wire().unwrap();
+    let overset = |inner: Value, accent: Value| {
+        json!({"class": "Math::Function::Overset", "fields": {
+        "parameter_one": inner, "parameter_two": accent}})
+    };
+    decodes_to(
+        &accent_shape("Math::Function::Vec", symbol("x")),
+        &over(&Formula::Symbol("x".into()), "\u{2192}"),
+        &overset(symbol("x"), canonical_accent("\u{2192}")),
+    );
+    decodes_to(
+        &accent_shape("Math::Function::Dot", symbol("s")),
+        &over(&Formula::Symbol("s".into()), "."),
+        &overset(symbol("s"), canonical_accent(".")),
+    );
+    let braced = sequence(vec![symbol("x")]);
+    let under = |base: &Formula, accent: &str| {
+        Formula::Under(
+            Box::new(base.clone()),
+            Box::new(Formula::Operator(accent.into())),
+        )
+    };
+    let underset = |inner: Value, accent: Value| {
+        json!({"class": "Math::Function::Underset", "fields": {
+        "parameter_one": inner, "parameter_two": accent}})
+    };
+    let braced_typed = Formula::Sequence(vec![Formula::Symbol("x".into())]);
+    decodes_to(
+        &accent_shape("Math::Function::Ubrace", braced.clone()),
+        &under(&braced_typed, "\u{23df}"),
+        &underset(braced, canonical_accent("\u{23df}")),
+    );
+    let mut decorated = accent_shape("Math::Function::Vec", symbol("x"));
+    decorated["fields"]["attributes"] = json!({"stretchy": false});
+    refused(
+        &decorated,
+        WireErrorCode::UnsupportedField,
+        "/fields/attributes",
+    );
+
+    let function = |name: &str, argument: &Formula| {
+        Formula::Sequence(vec![Formula::Symbol(name.into()), argument.clone()])
+    };
+    let named = |class: &str, argument: Value| {
+        json!({"class": class, "fields": {
+        "parameter_one": argument, "parameter_two": Value::Null}})
+    };
+    decodes_to(
+        &named("Math::Function::Sin", symbol("x")),
+        &function("sin", &Formula::Symbol("x".into())),
+        &sequence(vec![symbol("sin"), symbol("x")]),
+    );
+    decodes_to(
+        &named("Math::Function::Log", Value::Null),
+        &Formula::Sequence(vec![Formula::Symbol("log".into())]),
+        &sequence(vec![symbol("log")]),
+    );
+
+    let big = |class: &str, lower: Value, upper: Value, body: Value| {
+        json!({"class": class, "fields": {
+        "parameter_one": lower, "parameter_two": upper, "parameter_three": body}})
+    };
+    decodes_to(
+        &big("Math::Function::Sum", symbol("i"), symbol("n"), symbol("x")),
+        &Formula::Sequence(vec![
+            Formula::UnderOver(
+                Box::new(Formula::Operator("\u{2211}".into())),
+                Box::new(Formula::Symbol("i".into())),
+                Box::new(Formula::Symbol("n".into())),
+            ),
+            Formula::Symbol("x".into()),
+        ]),
+        &sequence(vec![
+            json!({"class": "Math::Function::Underover", "fields": {
+                "parameter_one": {"class": "Math::Symbols::Sum", "fields": {"value": null}},
+                "parameter_two": symbol("i"),
+                "parameter_three": symbol("n")}}),
+            symbol("x"),
+        ]),
+    );
+    decodes_to(
+        &big("Math::Function::Int", Value::Null, Value::Null, Value::Null),
+        &Formula::Sequence(vec![Formula::Operator("\u{222b}".into())]),
+        &sequence(vec![json!({"class": "Math::Symbols::Int", "fields": {"value": null}})]),
+    );
+    refused(
+        &big("Math::Function::Sum", symbol("i"), Value::Null, Value::Null),
+        WireErrorCode::UnsupportedField,
+        "/fields",
+    );
+
+    decodes_to(
+        &binary("Math::Function::Base", symbol("base"), symbol("2")),
+        &Formula::Subscript(
+            Box::new(Formula::Symbol("base".into())),
+            Box::new(Formula::Symbol("2".into())),
+        ),
+        &binary("Math::Function::Base", symbol("base"), symbol("2")),
+    );
+    // Plurimath renders its Rule as an empty token; decode matches that.
+    decodes_to(
+        &json!({"class": "Math::Function::Rule", "fields": {
+            "parameter_one": Value::Null, "parameter_two": Value::Null, "parameter_three": Value::Null}}),
+        &Formula::Sequence(vec![]),
+        &sequence(vec![]),
+    );
+}
+
+#[test]
+fn plurimaths_color_short_hex_and_stacking_decode() {
+    // The color name rides a Symbol in plurimath's shape and a Text in the
+    // canonical one; the short CSS hex expands.
+    let plurimath = json!({"class": "Math::Function::Color", "fields": {
+        "parameter_one": {"class": "Math::Symbols::Symbol", "fields": {"value": "#f00"}},
+        "parameter_two": symbol("y")}});
+    let canonical = json!({"class": "Math::Function::Color", "fields": {
+        "parameter_one": {"class": "Math::Function::Text", "fields": {"parameter_one": "#ff0000"}},
+        "parameter_two": symbol("y")}});
+    let typed = Formula::try_from(&plurimath).unwrap();
+    assert_eq!(typed, Formula::try_from(&canonical).unwrap());
+    // The writer emits the canonical shape.
+    assert_eq!(typed.to_wire().unwrap(), canonical);
+    refused(
+        &json!({"class": "Math::Function::Color", "fields": {
+            "parameter_one": {"class": "Math::Symbols::Symbol", "fields": {"value": "chartreuse"}},
+            "parameter_two": symbol("y")}}),
+        WireErrorCode::UnsupportedClass,
+        "/fields/parameter_one/value",
+    );
+
+    // Plurimath stacks the font style outside the row's displaystyle; the
+    // pair flattens into one Styled, which the layout accepts.
+    let stacked = json!({"class": "Math::Function::FontStyle::Normal", "fields": {
+        "parameter_one": {"class": "Math::Formula", "fields": {
+            "displaystyle": true, "left_right_wrapper": true, "value": [symbol("A")]}},
+        "parameter_two": "mathrm"}});
+    let typed = Formula::try_from(&stacked).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                math_variant: Some(logifos_model::MathVariant::Normal),
+                displaystyle: Some(true),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("A".into())),
+        }
+    );
+}
+
+#[test]
+fn plurimaths_tables_and_stackrel_decode_to_the_native_shapes() {
+    let cell = |content: Value, align: Value| {
+        json!({"class": "Math::Function::Td", "fields": {
+        "parameter_one": [content], "parameter_two": align}})
+    };
+    let row =
+        |cells: Value| json!({"class": "Math::Function::Tr", "fields": {"parameter_one": cells}});
+    let table = |rows: Value| {
+        json!({"class": "Math::Function::Table::Array", "fields": {
+        "open_paren": Value::Null, "close_paren": Value::Null, "options": {}, "value": rows}})
+    };
+    // The cell alignment builds the per-column alignment; unknown keys refuse.
+    let aligned = table(json!([row(json!([
+        cell(symbol("1"), json!({"columnalign": "left"})),
+        cell(symbol("2"), Value::Null)
+    ]))]));
+    let typed = Formula::try_from(&aligned).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Table(
+            vec![vec![
+                Formula::Sequence(vec![Formula::Symbol("1".into())]),
+                Formula::Sequence(vec![Formula::Symbol("2".into())]),
+            ]],
+            logifos_model::TableStyle {
+                column_align: vec![
+                    logifos_model::ColumnAlign::Left,
+                    logifos_model::ColumnAlign::Center
+                ],
+                ..logifos_model::TableStyle::default()
+            },
+        )
+    );
+    let mut foreign = aligned.clone();
+    foreign["fields"]["value"][0]["fields"]["parameter_one"][0]["fields"]["parameter_two"] =
+        json!({"columnalign": "up"});
+    refused(
+        &foreign,
+        WireErrorCode::UnsupportedField,
+        "/fields/value/0/fields/parameter_one/0/fields/parameter_two/columnalign",
+    );
+    // The star of an unnumbered environment renders like the plain one.
+    let mut starred = aligned.clone();
+    starred["fields"]["options"] = json!({"asterisk": true});
+    assert_eq!(Formula::try_from(&starred).unwrap(), typed);
+
+    // Pmatrix's round fences wrap the table: plurimath's own MathML emits
+    // mtable, and the fences ride its fields.
+    let pmatrix = json!({"class": "Math::Function::Table::Pmatrix", "fields": {
+        "open_paren": {"class": "Math::Symbols::Paren::Lround", "fields": {"value": null}},
+        "close_paren": {"class": "Math::Symbols::Paren::Rround", "fields": {"value": null}},
+        "options": {}, "value": [row(json!([cell(symbol("1"), Value::Null)]))] }});
+    let typed = Formula::try_from(&pmatrix).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Sequence(vec![
+            Formula::Operator("(".into()),
+            Formula::Table(
+                vec![vec![Formula::Sequence(vec![Formula::Symbol("1".into())])]],
+                logifos_model::TableStyle {
+                    column_align: vec![logifos_model::ColumnAlign::Center],
+                    ..logifos_model::TableStyle::default()
+                },
+            ),
+            Formula::Operator(")".into()),
+        ])
+    );
+}
+
+#[test]
+fn plurimaths_stackrel_rides_the_over_construct() {
+    // \stackrel{def}{=}: plurimath's own MathML is a mover with the base
+    // below and the label above; the chain shape stays the engine's stacks.
+    let mover = json!({"class": "Math::Function::Stackrel", "fields": {
+        "parameter_one": {"class": "Math::Function::Text", "fields": {"parameter_one": "def"}},
+        "parameter_two": symbol("=")}});
+    let typed = Formula::try_from(&mover).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Over(
+            Box::new(Formula::Sequence(vec![Formula::Symbol("=".into())])),
+            Box::new(Formula::Sequence(vec![Formula::Symbol("def".into())])),
+        )
+    );
+    // The chain shape keeps decoding as the engine's stacks (the mstack
+    // vocabulary rides it).
+    let stack = json!({"class": "Math::Function::Stackrel", "fields": {
+        "parameter_one": {"class": "Math::Function::Stackrel", "fields": {
+            "parameter_one": Value::Null, "parameter_two": sequence(vec![symbol("2")])}},
+        "parameter_two": sequence(vec![symbol("1")])}});
+    let typed = Formula::try_from(&stack).unwrap();
+    assert!(matches!(typed, Formula::Stack(_, rows) if rows.len() == 2));
+}
+
+#[test]
 fn plurimaths_descriptive_fields_are_accepted_and_not_carried() {
     let plain = sequence(vec![symbol("x"), symbol("y")]);
     let described = json!({"class": "Math::Formula", "fields": {
@@ -274,7 +578,7 @@ fn unknown_class_round_trips_refuse_at_any_depth() {
     for class in [
         "",
         "Math::Unknown",
-        "Math::Number",
+        "Math::Number::Unknown",
         "Math::Fraction",
         "Math::Symbol",
         "Other::Symbol",
