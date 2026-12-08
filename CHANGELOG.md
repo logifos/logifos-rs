@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+The wire accepts plurimath's descriptive `input_string` and `left_right_wrapper`
+fields on `Math::Formula` and does not carry them: they describe the source text
+plurimath parsed and a wrapper preference, not the formula, and the writer never
+emits them. Every formula plurimath converts now decodes past its envelope; of
+the KaTeX corpus's 29 convertible documents 6 decode whole and 23 refuse at the
+classes the wire does not know yet (rs#94).
+
 The WASM artifact can be receipted and checked again, and its transport test
 describes the engine. `scripts/wasm-receipt.py` carries each dependency's own
 license text under the license it declares - MIT, BSD-3-Clause, Zlib,

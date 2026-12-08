@@ -216,6 +216,9 @@ the known differences are:
 
 ### Evolution
 
+* Unreleased - decode accepts plurimath's descriptive `input_string` and
+  `left_right_wrapper` on `Math::Formula` and does not carry them (rs#94);
+  the writer never emits them.
 * 0.1.0 - ABI 1, schema 1: `negotiate`, `parse` and `render` as above.
 * 0.1.1 - no envelope change. The Formula wire vocabulary grew (an `ms`
   string literal, the elementary-stack options map, a null entry for an empty
