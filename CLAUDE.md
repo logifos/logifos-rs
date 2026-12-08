@@ -24,9 +24,10 @@ python3 scripts/export-formula-wire.py --facade <libplurimath_facade> --plurimat
 LOGIFOS_FUZZ_ITERATIONS=60000 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos-facade --test fuzz_gate    # a sustained fuzz run (CI keeps 512 mutations per seed family)
 cargo bench --locked -j 1 -p logifos-facade --bench pipeline   # the criterion target; CI keeps a baseline per commit
 node benchmarks/sota/bench.mjs   # the head-to-head timing receipt (docs/BENCHMARKS.md); needs the canon MathJax environment and benchmarks/sota/node_modules
+bash scripts/build-wasm.sh "$TMPDIR/logifos-wasm" && WASM_TEST_FONT="$PWD/corpus/fonts/stix-two-math/STIXTwoMath-Regular.ttf" bash scripts/check-wasm.sh "$TMPDIR/logifos-wasm"   # the WASM artifact, its receipt and its transport test: Rust 1.95.0 from rustup, wasm-bindgen 0.2.130, and CARGO_TARGET_DIR, WASM_CONTRACT_DIR and WASM_BINDGEN set (crates/logifos-wasm/README.md); here also RUSTC="$(rustup which --toolchain 1.95.0 rustc)" because Homebrew's rustc shadows rustup's
 ```
 
-CI checks: `gh api repos/logifos/logifos-rs/commits/<sha>/check-runs`. "Spell Check" is a known `jwt:expired` infra flake; "Format and Lint" failures are real.
+CI checks: `gh api repos/logifos/logifos-rs/commits/<sha>/check-runs`. "Spell Check" is a known `jwt:expired` infra flake; "Format and Lint" failures are real. The `WASM` workflow runs the two WASM scripts on pull requests that touch the WASM path and on main.
 
 ## Crates
 

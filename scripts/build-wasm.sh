@@ -10,9 +10,18 @@ output=${1:?Usage: bash scripts/build-wasm.sh NEW_OUTPUT_DIRECTORY}
 [[ "$("$WASM_BINDGEN" --version)" == 'wasm-bindgen 0.2.130' ]] || { echo 'wasm-bindgen 0.2.130 required' >&2; exit 1; }
 [[ ! -e "$output" ]] || { echo 'Output directory must be new' >&2; exit 1; }
 [[ $(df -Pm . | awk 'NR==2 {print $4}') -ge 600 ]] || { echo 'Insufficient disk space' >&2; exit 1; }
-# A fixed linear-memory ceiling bounds growth. Traps require a fresh instance.
-unset CARGO_ENCODED_RUSTFLAGS
-export RUSTFLAGS="-C link-arg=--max-memory=67108864"
+# The receipt reads the whole lockfile through cargo metadata --offline: more
+# packages than this target compiles.
+rustup run 1.95.0 cargo fetch --locked
+# Compiler-generated paths name the cargo home and this checkout by fixed
+# names, so the bytes do not depend on where a machine keeps them (the host
+# toolchain still decides them: its standard library carries its own symbol
+# hashes). A fixed linear-memory ceiling bounds growth. Traps require a fresh
+# instance.
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
+flags=(--remap-path-prefix="$cargo_home=/cargo" --remap-path-prefix="$(cd -- "$cargo_home" && pwd -P)=/cargo" --remap-path-prefix="$repo_root=/source" -C link-arg=--max-memory=67108864)
+unset RUSTFLAGS
+export CARGO_ENCODED_RUSTFLAGS="$(IFS=$'\037'; echo "${flags[*]}")"
 rustup run 1.95.0 cargo build --release --package logifos-wasm --target wasm32-unknown-unknown --locked -j 2
 mkdir -p -- "$output"
 output=$(cd -- "$output" && pwd)

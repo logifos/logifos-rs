@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+The WASM artifact can be receipted and checked again, and its transport test
+describes the engine. `scripts/wasm-receipt.py` carries each dependency's own
+license text under the license it declares - MIT, BSD-3-Clause, Zlib,
+Apache-2.0 or Unicode-3.0; for each group of licenses joined by `OR` it
+carries one notice, preferring BSD-3-Clause - and, for a
+package that declares a license and ships no text (a missing file, or the path
+placeholder a crate keeps for a symlink), the standard text of that license
+with the reason stated; text it cannot recognize still refuses. Since
+`fontisan` began pulling `brotli` the graph has had BSD and Zlib packages, and
+the receipt refused them, so no artifact could be built from 0.1.1 on (#29).
+`crates/logifos-wasm/tests/transport.mjs` asserted the stub facade (no
+implemented operation, `parse` refusing `NOT_IMPLEMENTED`); it now asserts the
+contract as implemented - the negotiation, a parsed model, the typed refusals
+in their order - and renders through a real face when `WASM_TEST_FONT` names
+one. A request within the byte limit whose decoded JSON outgrows the 64 MiB
+linear memory traps the instance instead of refusing (#163); the case stays
+in the test as a todo on it. A `WASM` workflow, ported from parsanol-rs, runs
+the build and the check on pull requests that touch the WASM path and on main.
+`scripts/build-wasm.sh` fetches the lockfile itself, because the receipt reads
+every package in it through `cargo metadata --offline`, and remaps the cargo
+home and the checkout to fixed names, so the WASM bytes no longer depend on
+the build machine's paths (they still differ between host triples, through the
+standard library). The crate README's transport budget paragraph states the
+limits as implemented and the memory the workflow measured.
+
 The visible-review set (`scripts/build-canon-review.mjs`) gives logifos's
 render one column per grading font, beside each reference renderer's
 artifact for the same input, and writes an index page plus one page per
