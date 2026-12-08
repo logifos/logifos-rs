@@ -31,8 +31,9 @@ The output directory must be new. The build fetches the lockfile, uses the pinne
 the cargo home and the checkout to fixed names, so the bytes do not depend on
 where a machine keeps them. The host toolchain still decides them: a build on
 another host triple differs in the standard library's symbol hashes. It emits
-separate `nodejs` CommonJS and `web` ES module packages, declarations, MIT notice,
-dependency MIT/Unicode notices and `receipt.json`. Both packages are private; there is no publication command.
+separate `nodejs` CommonJS and `web` ES module packages, declarations, the MIT
+notice, the dependencies' license notices and `receipt.json`. Both packages are
+private; there is no publication command.
 Generation uses bindgen's documented [deployment targets](https://wasm-bindgen.github.io/wasm-bindgen/reference/deployment.html).
 The receipt binds exact source files, Cargo.lock, toolchain, the authoritative
 request/response/pin files, and every generated glue/WASM/package file. Missing,
@@ -71,22 +72,29 @@ and configured limit refusals return JSON and allow immediate reuse.
 
 ## Budget qualification
 
-Initial transport budgets are 256 KiB complete request, 64 KiB UTF-8 source,
-32 JSON container levels, 128 KiB decoded individual/total font bytes, 16 font
-resources and 16 KiB complete response. Native uses the same ceilings. Callers
-may lower limits, never raise them. A response too small to hold an envelope
-returns a minimal `RESOURCE_LIMIT` envelope bounded by the hard response ceiling;
-no partial success is emitted. Tree/glyph ceilings retain the wire contract's
-100,000 nodes/glyphs and tree depth 128; these are not measured renderer budgets
-and cannot qualify unimplemented operations. Font tests check supplied byte
-identity only, not usable font files, outlines or MATH data.
+Transport limits as `negotiate` reports them: 8 MiB complete request, 64 KiB
+UTF-8 source, 32 JSON container levels, 4 MiB decoded font bytes per font and
+in total, 16 font resources and 1 MiB complete response. Native uses the same
+ceilings. Callers may lower limits, never raise them. A response too small to
+hold an envelope returns a minimal `RESOURCE_LIMIT` envelope bounded by the hard
+response ceiling; no partial success is emitted. Tree and glyph ceilings keep
+the wire contract's 100,000 nodes, 100,000 glyphs and tree depth 128; these are
+not measured renderer budgets and cannot qualify unimplemented operations.
 
-The named Node checks measure exact request/source/font boundaries, nesting,
-malformed UTF-8/JSON, duplicate keys, caller reductions, refusal/recovery, independent
-reply ownership, and warmed linear-memory growth over 64 repeated worst-case
-transport cycles. On Node 24.22.2, 256 KiB dense JSON arrays brought warmed linear
-memory to 7,602,176 bytes, unchanged after 64 reuse cycles. The checks print fresh
-memory and Node measurements for each tested candidate; these observations
-justify only this initial bounded transport budget.
-Rendering and browser resource/performance budgets require their own measurements.
+The Node checks measure the exact request, source and font boundaries, nesting,
+malformed UTF-8 and JSON, duplicate keys, caller reductions, refusal and
+recovery, independent reply ownership, and warmed linear-memory growth over 64
+repeated worst-case transport cycles: an 8 MiB request at the limit, a 64 KiB
+source and a 4 MiB font each time. One check renders a parsed model through a
+real face when `WASM_TEST_FONT` names a font file; the other font checks test
+supplied byte identity only, not usable font files, outlines or MATH data. On
+the Linux runner of the `WASM` workflow (Node 24.22.3) and on macOS (Node
+24.14.0), the warmed instance held 25,427,968 bytes of linear memory, unchanged
+after 64 reuse cycles. The checks print the limits and the memory and Node
+measurements for each tested candidate. These observations qualify the
+transport budget only: rendering and browser resource or performance budgets
+require their own measurements. The request budget is not yet qualified against
+the memory ceiling: a request within it whose decoded JSON outgrows the 64 MiB
+linear memory traps the instance instead of refusing, and the test carries that
+case as a todo (#163).
 The checker also compares native wire results and rejects tampered receipts.

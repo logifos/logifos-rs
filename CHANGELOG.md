@@ -5,7 +5,8 @@
 The WASM artifact can be receipted and checked again, and its transport test
 describes the engine. `scripts/wasm-receipt.py` carries each dependency's own
 license text under the license it declares - MIT, BSD-3-Clause, Zlib,
-Apache-2.0 or Unicode-3.0, one notice per license joined by `OR` - and, for a
+Apache-2.0 or Unicode-3.0; for each group of licenses joined by `OR` it
+carries one notice, preferring BSD-3-Clause - and, for a
 package that declares a license and ships no text (a missing file, or the path
 placeholder a crate keeps for a symlink), the standard text of that license
 with the reason stated; text it cannot recognize still refuses. Since
@@ -23,7 +24,8 @@ the build and the check on pull requests that touch the WASM path and on main.
 every package in it through `cargo metadata --offline`, and remaps the cargo
 home and the checkout to fixed names, so the WASM bytes no longer depend on
 the build machine's paths (they still differ between host triples, through the
-standard library).
+standard library). The crate README's transport budget paragraph states the
+limits as implemented and the memory the workflow measured.
 
 The visible-review set (`scripts/build-canon-review.mjs`) gives logifos's
 render one column per grading font, beside each reference renderer's
