@@ -230,6 +230,46 @@ fn malformed_round_trips_refuse_instead_of_coercing_or_defaulting() {
 }
 
 #[test]
+fn plurimaths_descriptive_fields_are_accepted_and_not_carried() {
+    let plain = sequence(vec![symbol("x"), symbol("y")]);
+    let described = json!({"class": "Math::Formula", "fields": {
+        "value": [symbol("x"), symbol("y")],
+        "input_string": "\\frac{a}{b}", "left_right_wrapper": true}});
+    let typed = Formula::try_from(&described).unwrap();
+    assert_eq!(typed, Formula::try_from(&plain).unwrap());
+    assert_eq!(typed.to_wire().unwrap(), plain);
+    // With the display hint, a lone child round trips untouched.
+    let hinted = json!({"class": "Math::Formula", "fields": {
+        "value": [symbol("x")], "displaystyle": true,
+        "input_string": "x", "left_right_wrapper": false}});
+    let hinted_plain = json!({"class": "Math::Formula",
+        "fields": {"value": [symbol("x")], "displaystyle": true}});
+    let typed = Formula::try_from(&hinted).unwrap();
+    assert_eq!(typed.to_wire().unwrap(), hinted_plain);
+}
+
+#[test]
+fn descriptive_fields_refuse_wrong_types_and_unknown_fields_still_refuse() {
+    refused(
+        &json!({"class": "Math::Formula", "fields": {"value": [symbol("x")], "input_string": 1}}),
+        WireErrorCode::InvalidValue,
+        "/fields/input_string",
+    );
+    refused(
+        &json!({"class": "Math::Formula",
+            "fields": {"value": [symbol("x")], "left_right_wrapper": "yes"}}),
+        WireErrorCode::InvalidValue,
+        "/fields/left_right_wrapper",
+    );
+    refused(
+        &json!({"class": "Math::Formula",
+            "fields": {"value": [symbol("x")], "input_string": "x", "wrapper": true}}),
+        WireErrorCode::UnsupportedField,
+        "/fields/wrapper",
+    );
+}
+
+#[test]
 fn unknown_class_round_trips_refuse_at_any_depth() {
     for class in [
         "",
@@ -440,32 +480,43 @@ fn exact_node_limit_round_trips_and_the_next_node_refuses_both_directions() {
 }
 
 #[test]
-fn upstream_constructor_information_is_refused_even_when_default_valued() {
-    // left_right_wrapper stays constructor information with no retained
-    // meaning. displaystyle moved to the retained-hint class and round
-    // trips (see root_display_hint_round_trips_below).
-    for value in [json!(true), json!(false), Value::Null] {
-        let mut wire = sequence(vec![symbol("kept")]);
-        wire["fields"]["left_right_wrapper"] = value.clone();
-        refused(
-            &wire,
-            WireErrorCode::UnsupportedField,
-            "/fields/left_right_wrapper",
-        );
-        refused(
-            &sequence(vec![symbol("before"), wire, symbol("after")]),
-            WireErrorCode::UnsupportedField,
-            "/fields/value/1/fields/left_right_wrapper",
-        );
-    }
-    let wire = json!({
-        "class": "Math::Formula",
-        "fields": {"value": [symbol("kept")], "displaystyle": true, "left_right_wrapper": true}
-    });
+fn plurimaths_envelope_fields_are_accepted_but_not_carried() {
+    // Plurimath describes every Math::Formula it emits with the source text it
+    // parsed and a wrapper preference (rs#94: what plurimath converts must
+    // decode). Both describe the input, not the formula: decode accepts them
+    // at any depth and drops them; the writer never emits them.
+    let mut wire = sequence(vec![symbol("kept")]);
+    wire["fields"]["input_string"] = json!("\\frac{a}{b}");
+    wire["fields"]["left_right_wrapper"] = json!(true);
+    let typed = Formula::try_from(&wire).unwrap();
+    assert_eq!(typed.to_wire().unwrap(), sequence(vec![symbol("kept")]));
+    let nested = sequence(vec![symbol("before"), wire, symbol("after")]);
+    let typed = Formula::try_from(&nested).unwrap();
+    assert_eq!(
+        typed.to_wire().unwrap(),
+        sequence(vec![
+            symbol("before"),
+            json!({"class": "Math::Formula", "fields": {"value": [symbol("kept")]}}),
+            symbol("after")
+        ])
+    );
     refused(
-        &wire,
-        WireErrorCode::UnsupportedField,
+        &json!({"class": "Math::Formula",
+            "fields": {"value": [symbol("kept")], "input_string": Value::Null}}),
+        WireErrorCode::InvalidValue,
+        "/fields/input_string",
+    );
+    refused(
+        &json!({"class": "Math::Formula",
+            "fields": {"value": [symbol("kept")], "left_right_wrapper": Value::Null}}),
+        WireErrorCode::InvalidValue,
         "/fields/left_right_wrapper",
+    );
+    refused(
+        &json!({"class": "Math::Formula",
+            "fields": {"value": [symbol("kept")], "constructor": true}}),
+        WireErrorCode::UnsupportedField,
+        "/fields/constructor",
     );
 }
 

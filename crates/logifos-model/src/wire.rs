@@ -240,6 +240,30 @@ fn closed(object: &Map<String, Value>, allowed: &[&str], path: &str) -> Result<(
     Ok(())
 }
 
+/// Plurimath describes its `Math::Formula` with two extra fields - the source
+/// text it parsed and a wrapper preference. They describe the input, not the
+/// formula: decode accepts them and does not carry them, and the writer never
+/// emits them.
+fn accept_descriptive(fields: &Map<String, Value>, fields_path: &str) -> Result<(), WireError> {
+    if let Some(text) = fields.get("input_string") {
+        if !text.is_string() {
+            return Err(refusal(
+                WireErrorCode::InvalidValue,
+                &pointer(fields_path, "input_string"),
+            ));
+        }
+    }
+    if let Some(wrapper) = fields.get("left_right_wrapper") {
+        if !wrapper.is_boolean() {
+            return Err(refusal(
+                WireErrorCode::InvalidValue,
+                &pointer(fields_path, "left_right_wrapper"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn required<'a>(
     object: &'a Map<String, Value>,
     key: &str,
@@ -507,7 +531,17 @@ fn decode_node(
     }
     match class {
         "Math::Formula" => {
-            closed(fields, &["value", "displaystyle"], &fields_path)?;
+            closed(
+                fields,
+                &[
+                    "value",
+                    "displaystyle",
+                    "input_string",
+                    "left_right_wrapper",
+                ],
+                &fields_path,
+            )?;
+            accept_descriptive(fields, &fields_path)?;
             let value_path = pointer(&fields_path, "value");
             let children = required(fields, "value", &fields_path)?
                 .as_array()
@@ -2189,7 +2223,12 @@ fn decode_stack_row(
             let fields = required(object, "fields", path)?
                 .as_object()
                 .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &fields_path))?;
-            closed(fields, &geometry.field_names(&["value"]), &fields_path)?;
+            closed(
+                fields,
+                &geometry.field_names(&["value", "input_string", "left_right_wrapper"]),
+                &fields_path,
+            )?;
+            accept_descriptive(fields, &fields_path)?;
             let value_path = pointer(&fields_path, "value");
             let children = required(fields, "value", &fields_path)?
                 .as_array()
