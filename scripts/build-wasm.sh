@@ -14,8 +14,10 @@ output=${1:?Usage: bash scripts/build-wasm.sh NEW_OUTPUT_DIRECTORY}
 # packages than this target compiles.
 rustup run 1.95.0 cargo fetch --locked
 # Compiler-generated paths name the cargo home and this checkout by fixed
-# names, so the bytes do not depend on the build machine. A fixed linear-memory
-# ceiling bounds growth. Traps require a fresh instance.
+# names, so the bytes do not depend on where a machine keeps them (the host
+# toolchain still decides them: its standard library carries its own symbol
+# hashes). A fixed linear-memory ceiling bounds growth. Traps require a fresh
+# instance.
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
 flags=(--remap-path-prefix="$cargo_home=/cargo" --remap-path-prefix="$(cd -- "$cargo_home" && pwd -P)=/cargo" --remap-path-prefix="$repo_root=/source" -C link-arg=--max-memory=67108864)
 unset RUSTFLAGS

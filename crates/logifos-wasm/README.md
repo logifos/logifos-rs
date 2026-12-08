@@ -29,7 +29,8 @@ The repository stays on `stable`; only the WASM build selects Rust 1.95.0.
 The output directory must be new. The build fetches the lockfile, uses the pinned tool versions,
 `--locked`, release optimization and a 64 MiB linear-memory maximum, and remaps
 the cargo home and the checkout to fixed names, so the bytes do not depend on
-the build machine. It emits
+where a machine keeps them. The host toolchain still decides them: a build on
+another host triple differs in the standard library's symbol hashes. It emits
 separate `nodejs` CommonJS and `web` ES module packages, declarations, MIT notice,
 dependency MIT/Unicode notices and `receipt.json`. Both packages are private; there is no publication command.
 Generation uses bindgen's documented [deployment targets](https://wasm-bindgen.github.io/wasm-bindgen/reference/deployment.html).
