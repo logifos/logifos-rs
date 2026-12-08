@@ -371,7 +371,9 @@ fn plurimaths_conversion_vocabulary_decodes_to_the_native_shapes() {
     decodes_to(
         &big("Math::Function::Int", Value::Null, Value::Null, Value::Null),
         &Formula::Sequence(vec![Formula::Operator("\u{222b}".into())]),
-        &sequence(vec![json!({"class": "Math::Symbols::Int", "fields": {"value": null}})]),
+        &sequence(vec![
+            json!({"class": "Math::Symbols::Int", "fields": {"value": null}}),
+        ]),
     );
     refused(
         &big("Math::Function::Sum", symbol("i"), Value::Null, Value::Null),
