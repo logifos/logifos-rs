@@ -305,11 +305,11 @@ pub struct TableStyle {
 }
 
 impl TableStyle {
-    /// True when a field extends beyond the two options the wire carries.
+    /// True when a field extends beyond the options the wire carries. The
+    /// per-column and per-row alignments ride the options map as their
+    /// MathML spellings; the row lines, spacings, width and side do not.
     pub fn exceeds_wire(&self) -> bool {
         self.row_lines != TableLines::None
-            || !self.column_align.is_empty()
-            || !self.row_align.is_empty()
             || !self.row_spacing.is_empty()
             || !self.column_spacing.is_empty()
             || self.width.is_some()

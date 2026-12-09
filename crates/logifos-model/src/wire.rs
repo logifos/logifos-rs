@@ -1649,6 +1649,26 @@ fn decode_node(
                         ("frame", Some("none")) => style.frame = TableLines::None,
                         ("frame", Some("solid")) => style.frame = TableLines::Solid,
                         ("frame", Some("dashed")) => style.frame = TableLines::Dashed,
+                        // The alignment lists are space-separated spellings
+                        // (rs#161); a column nobody names keeps the default.
+                        ("columnalign", Some(list)) => {
+                            for word in list.split_whitespace() {
+                                style.column_align.push(
+                                    crate::ColumnAlign::parse(word).ok_or_else(|| {
+                                        refusal(WireErrorCode::UnsupportedField, &key_path)
+                                    })?,
+                                );
+                            }
+                        }
+                        ("rowalign", Some(list)) => {
+                            for word in list.split_whitespace() {
+                                style
+                                    .row_align
+                                    .push(crate::RowAlign::parse(word).ok_or_else(|| {
+                                        refusal(WireErrorCode::UnsupportedField, &key_path)
+                                    })?);
+                            }
+                        }
                         _ => {
                             return Err(refusal(WireErrorCode::UnsupportedField, &key_path));
                         }
@@ -2297,13 +2317,38 @@ fn encode_node(
             }
             let value_path = pointer(&fields_path, "value");
             let mut encoded = Vec::with_capacity(rows.len());
+            let mut row_align_maps = Vec::with_capacity(rows.len());
             for (index, row) in rows.iter().enumerate() {
                 let row_path = pointer(&value_path, &index.to_string());
                 let cells_path = pointer(&row_path, "fields/parameter_one");
                 let mut cells = Vec::with_capacity(row.len());
+                let mut row_aligns = Vec::with_capacity(row.len());
                 for (cell_index, cell) in row.iter().enumerate() {
                     let cell_path = pointer(&cells_path, &cell_index.to_string());
                     let content_path = pointer(&cell_path, "fields/parameter_one");
+                    // Core 3.5: a cell's own alignments override its column's,
+                    // so a cell scoped to only them lifts into the table's
+                    // per-column alignment (rs#161) and the cell carries its
+                    // bare content.
+                    let (cell, cell_align) = match cell {
+                        Formula::Styled {
+                            style:
+                                style @ crate::PresentationStyle {
+                                    column_align: Some(align),
+                                    ..
+                                },
+                            content,
+                        } if *style
+                            == crate::PresentationStyle {
+                                column_align: style.column_align,
+                                ..crate::PresentationStyle::default()
+                            } =>
+                        {
+                            (content.as_ref(), Some(*align))
+                        }
+                        other => (other, None),
+                    };
+                    row_aligns.push(cell_align);
                     let content = cell
                         .sequence()
                         .ok_or_else(|| refusal(WireErrorCode::UnsupportedField, &content_path))?;
@@ -2325,9 +2370,12 @@ fn encode_node(
                     "class": "Math::Function::Tr",
                     "fields": {"parameter_one": cells},
                 }));
+                row_align_maps.push(row_aligns);
             }
-            // Minimal emission: the options map appears only when the tree
-            // carries rules; the defaults decode from its absence.
+            // The options map appears only when the tree carries rules or
+            // alignments; the defaults decode from its absence. The
+            // alignment lists are the MathML space-separated spellings
+            // (rs#161).
             let mut fields = json!({"value": encoded});
             let mut options = json!({});
             for (key, lines) in [("columnlines", style.column_lines), ("frame", style.frame)] {
@@ -2336,6 +2384,45 @@ fn encode_node(
                     TableLines::Solid => options[key] = json!("solid"),
                     TableLines::Dashed => options[key] = json!("dashed"),
                 }
+            }
+            let align_spelling = |align: &crate::ColumnAlign| match align {
+                crate::ColumnAlign::Left => "left",
+                crate::ColumnAlign::Center => "center",
+                crate::ColumnAlign::Right => "right",
+            };
+            let row_spelling = |align: &crate::RowAlign| match align {
+                crate::RowAlign::Top => "top",
+                crate::RowAlign::Center => "center",
+                crate::RowAlign::Bottom => "bottom",
+                crate::RowAlign::Baseline => "baseline",
+            };
+            // A cell's own alignment overrides its column's (Core 3.5): the
+            // lifted cell alignments win for the columns they name.
+            let mut column_align = style.column_align.clone();
+            for row_aligns in &row_align_maps {
+                for (column, align) in row_aligns.iter().enumerate() {
+                    if let Some(align) = align {
+                        if column >= column_align.len() {
+                            column_align.resize(column + 1, crate::ColumnAlign::Center);
+                        }
+                        column_align[column] = *align;
+                    }
+                }
+            }
+            if !column_align.is_empty() {
+                options["columnalign"] = json!(column_align
+                    .iter()
+                    .map(align_spelling)
+                    .collect::<Vec<_>>()
+                    .join(" "));
+            }
+            if !style.row_align.is_empty() {
+                options["rowalign"] = json!(style
+                    .row_align
+                    .iter()
+                    .map(row_spelling)
+                    .collect::<Vec<_>>()
+                    .join(" "));
             }
             if !options.as_object().unwrap().is_empty() {
                 fields["options"] = options;
