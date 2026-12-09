@@ -2,9 +2,7 @@ use logifos_model::{Formula, PresentationStyle, TableStyle, WireErrorCode};
 
 #[test]
 fn unmapped_syntax_nodes_refuse_wire_output_without_losing_content() {
-    // Space has no source-class mapping (plurimath drops plain mspace), so
-    // it refuses rather than losing its placement. A MultiScripts empty slot
-    // is not in that category: it crosses as a null entry in the parallel
+    // A MultiScripts empty slot crosses as a null entry in the parallel
     // script list and decodes back to the same pair.
     let child = Box::new(Formula::Symbol("private".into()));
     let hole = Formula::MultiScripts {
@@ -18,26 +16,35 @@ fn unmapped_syntax_nodes_refuse_wire_output_without_losing_content() {
     let wire = hole.to_wire().expect("the empty slot crosses as a null");
     assert!(wire.to_string().contains("null"), "{wire}");
     assert_eq!(Formula::from_wire(wire.as_object().unwrap()).unwrap(), hole);
+    // Space crosses as the engine's Mspace carrier (rs#161): plurimath drops
+    // the token, but the measured width/height/depth is the engine's to keep.
     let node = Formula::Space(None, None, None);
-    let error = node.to_wire().unwrap_err();
-    assert_eq!(error.code, WireErrorCode::UnsupportedClass);
-    assert_eq!(error.path, "");
-    let error = Formula::Table(
+    let wire = node.to_wire().unwrap();
+    assert_eq!(wire["class"], "Math::Function::Mspace");
+    assert_eq!(Formula::from_wire(wire.as_object().unwrap()).unwrap(), node);
+    // Inside containers the Space still crosses: the table carries it as a
+    // cell's Mspace, the sequence as its member.
+    let table = Formula::Table(
         vec![vec![Formula::Sequence(vec![node.clone()])]],
         TableStyle::default(),
     )
     .to_wire()
-    .unwrap_err();
-    assert_eq!(error.code, WireErrorCode::UnsupportedClass);
+    .unwrap();
+    assert!(table.to_string().contains("Mspace"), "{table}");
     assert_eq!(
-        error.path,
-        "/fields/value/0/fields~1parameter_one/0/fields~1parameter_one/0"
+        Formula::from_wire(table.as_object().unwrap()).unwrap(),
+        Formula::Table(
+            vec![vec![Formula::Sequence(vec![node.clone()])]],
+            TableStyle::default(),
+        )
     );
-    let error = Formula::Sequence(vec![Formula::Sequence(vec![]), node])
+    let sequence = Formula::Sequence(vec![Formula::Sequence(vec![]), node.clone()])
         .to_wire()
-        .unwrap_err();
-    assert_eq!(error.code, WireErrorCode::UnsupportedClass);
-    assert_eq!(error.path, "/fields/value/1");
+        .unwrap();
+    assert_eq!(
+        Formula::from_wire(sequence.as_object().unwrap()).unwrap(),
+        Formula::Sequence(vec![Formula::Sequence(vec![]), node])
+    );
 }
 
 #[test]
