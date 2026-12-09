@@ -9,10 +9,18 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// How many parsed faces the boundary retains at most. Inserting beyond the
-/// capacity clears the cache first, so the retained memory stays bounded and
-/// a request stream that cycles fonts never accumulates them.
-const FACE_CACHE_ENTRIES: usize = 4;
+/// How many parsed faces the boundary retains at most: one. A real math face
+/// parses into several megabytes of decoded outlines and tables, and the
+/// cache lives inside the WASM artifact's 64 MiB linear memory beside the
+/// request's own allocations - retaining more risks the allocation trap a
+/// typed limit cannot recover from. The dominant batch shape (one grading
+/// face for every request) is exactly what one entry serves; inserting a
+/// different face clears the cache first, so the retained memory stays
+/// bounded and a request stream that cycles fonts never accumulates them.
+const FACE_CACHE_ENTRIES: usize = 1;
+
+/// The parsed faces the boundary may retain, keyed by verified content.
+type FaceCacheMap = HashMap<(String, u16), Arc<FontFace>>;
 
 /// The boundary's content-addressed face cache (rs#153): a render request
 /// re-parses the same face bytes over and over, and the parse dominated the
@@ -21,8 +29,8 @@ const FACE_CACHE_ENTRIES: usize = 4;
 /// check still runs on every request - so a hit serves exactly the bytes the
 /// caller sent. The cache retains engine-owned derived data keyed by content
 /// identity, not caller state: no request identity, no options, no bytes.
-fn face_cache() -> &'static Mutex<HashMap<(String, u16), Arc<FontFace>>> {
-    static CACHE: OnceLock<Mutex<HashMap<(String, u16), Arc<FontFace>>>> = OnceLock::new();
+fn face_cache() -> &'static Mutex<FaceCacheMap> {
+    static CACHE: OnceLock<Mutex<FaceCacheMap>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -299,7 +307,8 @@ fn execute(
     {
         return Err(fail("RESOURCE_LIMIT", "/source"));
     }
-    let font_count = fonts(options, limits)?;
+    let validated_fonts = fonts(options, limits)?;
+    let font_count = validated_fonts.len();
     let result = match operation {
         "negotiate" => json!({"kind":"capabilities", "abi_versions":[1],"schema_versions":[1],
             "implemented_operations":["negotiate","parse","render"],"outputs":["svg"],
@@ -335,25 +344,7 @@ fn execute(
                     .ok_or_else(|| fail("INVALID_REQUEST", "/formula"))?,
             )
             .map_err(|_| fail("INVALID_FORMULA", "/formula"))?;
-            let mut owned: Vec<(String, String, Vec<u8>, u16)> = Vec::new();
-            for (index, font) in options
-                .get("fonts")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
-                let path = format!("/options/fonts/{index}");
-                let data = STANDARD
-                    .decode(text(&font["bytes_base64"], &path)?)
-                    .map_err(|_| fail("INVALID_FONT", &path))?;
-                owned.push((
-                    text(&font["id"], &path)?.to_owned(),
-                    text(&font["sha256"], &path)?.to_owned(),
-                    data,
-                    font["face_index"].as_u64().unwrap_or(0) as u16,
-                ));
-            }
+            let owned = validated_fonts;
             let order: Vec<&str> = options
                 .get("fallback_order")
                 .and_then(Value::as_array)
@@ -477,7 +468,14 @@ fn font_envelopes(options: &Value) -> Result<()> {
     Ok(())
 }
 
-fn fonts(options: &Value, limits: &Limits) -> Result<usize> {
+/// One validated request font: the id, its proven sha256 spelling, the
+/// decoded bytes, and the face index within the collection.
+type OwnedFont = (String, String, Vec<u8>, u16);
+
+/// Validates the request's font options and returns the decoded, hash-verified
+/// faces in request order: the decode and the hash are paid here, once, and
+/// the render arm reuses the bytes instead of decoding the base64 again.
+fn fonts(options: &Value, limits: &Limits) -> Result<Vec<OwnedFont>> {
     let no_fonts = Vec::new();
     let resources = match options.get("fonts") {
         Some(value) => value.as_array().ok_or_else(|| invalid("/options/fonts"))?,
@@ -488,6 +486,7 @@ fn fonts(options: &Value, limits: &Limits) -> Result<usize> {
     }
     let mut ids = BTreeSet::new();
     let mut total = 0;
+    let mut owned = Vec::with_capacity(resources.len());
     for (index, font) in resources.iter().enumerate() {
         let path = format!("/options/fonts/{index}");
         let id = text(&font["id"], &path)?;
@@ -512,6 +511,12 @@ fn fonts(options: &Value, limits: &Limits) -> Result<usize> {
         if data.is_empty() {
             return Err(fail("INVALID_FONT", &path));
         }
+        owned.push((
+            id.to_owned(),
+            hash.to_owned(),
+            data,
+            font["face_index"].as_u64().unwrap_or(0) as u16,
+        ));
     }
     let order = match options.get("fallback_order") {
         Some(value) => value
@@ -526,5 +531,5 @@ fn fonts(options: &Value, limits: &Limits) -> Result<usize> {
     if ordered != ids || ordered.len() != order.len() {
         return Err(fail("INVALID_FONT", "/options/fallback_order"));
     }
-    Ok(resources.len())
+    Ok(owned)
 }
