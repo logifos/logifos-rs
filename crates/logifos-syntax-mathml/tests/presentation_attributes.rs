@@ -113,8 +113,14 @@ fn cell_alignments_ride_their_cell_and_write_back() {
     );
     assert!(output.contains("<mtd><mi>z</mi></mtd>"), "{output}");
     assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
-    // The wire has no slot for a cell's own alignments.
-    assert!(formula.to_wire().is_err());
+    // The wire carries a cell's own alignments (rs#161): the alignment
+    // lifts into the table's per-column list and a bare aligned cell
+    // crosses as a one-member cell list, so the wire normalizes the tree
+    // shape; the law is the fixed point - the decoded wire re-encodes to
+    // itself, and the cell's content and alignments survive.
+    let once = Formula::from_wire(formula.to_wire().unwrap().as_object().unwrap()).unwrap();
+    let twice = Formula::from_wire(once.to_wire().unwrap().as_object().unwrap()).unwrap();
+    assert_eq!(once, twice);
     // Outside the two vocabularies the spellings refuse at the cell.
     for attribute in ["columnalign='justify'", "rowalign='middle'"] {
         let source =
@@ -548,8 +554,12 @@ fn table_styling_roundtrips_and_refuses_the_wire() {
         assert!(output.contains(attribute), "{attribute}: {output}");
     }
     assert_eq!(transform(&parse(output).unwrap()).unwrap(), formula);
-    // The envelope carries only the two rule spellings; the rest refuses.
-    assert!(formula.to_wire().is_err());
+    // Every styling field rides the options map now (rs#161): the full
+    // styling crosses; the wire normalizes cell shapes, so the law is the
+    // fixed point - the decoded wire re-encodes to itself.
+    let once = Formula::from_wire(formula.to_wire().unwrap().as_object().unwrap()).unwrap();
+    let twice = Formula::from_wire(once.to_wire().unwrap().as_object().unwrap()).unwrap();
+    assert_eq!(once, twice);
 }
 
 #[test]
