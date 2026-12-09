@@ -15,7 +15,10 @@ pub use presentation::{
 
 mod operator_wire;
 mod wire;
-pub use wire::{ContractPin, WireError, WireErrorCode, FORMULA_CONTRACT, MAX_DEPTH, MAX_NODES};
+pub use wire::{
+    canonical_operator_spelling, ContractPin, WireError, WireErrorCode, FORMULA_CONTRACT,
+    MAX_DEPTH, MAX_NODES,
+};
 
 /// The unit of an authored CSS length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

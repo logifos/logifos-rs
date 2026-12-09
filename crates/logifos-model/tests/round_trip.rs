@@ -641,6 +641,8 @@ fn every_supported_shape_refuses_additional_information_even_when_null() {
     for name in ["Plus", "Minus", "Equal", "Asterisk", "Times"] {
         nodes.push(json!({"class": format!("Math::Symbols::{name}"), "fields": {"value": null}}));
     }
+    // The marker-carrying Symbol's additional keys are pinned in its own
+    // test: null options are its no-op spelling, everything else refuses.
     for node in nodes {
         for value in [
             Value::Null,
@@ -707,15 +709,28 @@ fn named_operators_refuse_missing_or_overridden_values() {
 fn arbitrary_operators_ride_the_generic_symbol_class() {
     // plurimath's own tree carries any operator spelling no Symbols class
     // claims as the generic Symbols::Symbol holding the text, so the wire
-    // mirrors that instead of refusing.
+    // mirrors that and marks the carrier as an operator: the token keeps
+    // its operator spacing through the round trip (rs#155c).
     for text in ["", "arbitrary"] {
         let node = Formula::Operator(text.into());
         let wire = node.to_wire().unwrap();
         assert_eq!(wire["class"], "Math::Symbols::Symbol");
         assert_eq!(wire["fields"]["value"], text);
+        assert_eq!(wire["fields"]["options"], json!({"operator": true}));
         let decoded = Formula::from_wire(wire.as_object().unwrap()).unwrap();
-        assert_eq!(decoded, Formula::Symbol(text.into()));
+        assert_eq!(decoded, Formula::Operator(text.into()));
     }
+    // A marker-less Symbol stays a symbol, and a lying or foreign marker
+    // refuses instead of reinterpreting.
+    let plain = symbol("a");
+    let decoded = Formula::from_wire(plain.as_object().unwrap()).unwrap();
+    assert_eq!(decoded, Formula::Symbol("a".into()));
+    let mut lying = plain.clone();
+    lying["fields"]["options"] = json!({"operator": false});
+    refused(&lying, WireErrorCode::UnsupportedField, "/fields/options");
+    let mut foreign = plain.clone();
+    foreign["fields"]["options"] = json!({"edition": "longdividend"});
+    refused(&foreign, WireErrorCode::UnsupportedField, "/fields/options");
 }
 #[test]
 fn bootstrap_field_alias_is_refused_instead_of_reinterpreted() {

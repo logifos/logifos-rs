@@ -335,6 +335,16 @@ fn operator_class(text: &str) -> Option<&'static str> {
         .or_else(|| lookup_sorted(crate::operator_wire::OPERATOR_CLASSES, text))
 }
 
+/// The spelling the wire's operator table canonically carries for `text`,
+/// when the table knows it under a different spelling (`-` is plurimath's
+/// Minus, whose spelling is the minus sign). The MathML token path uses it
+/// so a native formula renders and re-encodes exactly like its wire form
+/// (rs#155b).
+pub fn canonical_operator_spelling(text: &str) -> Option<&'static str> {
+    let class = operator_class(text)?;
+    operator_text(class)
+}
+
 fn operator_text(class: &str) -> Option<&'static str> {
     hand_operator_text(class).or_else(|| lookup_sorted(crate::operator_wire::OPERATOR_TEXTS, class))
 }
@@ -879,13 +889,38 @@ fn decode_node(
             }
         }
         "Math::Symbols::Symbol" => {
-            closed(fields, &["value"], &fields_path)?;
+            closed(fields, &["value", "options"], &fields_path)?;
             let text = required(fields, "value", &fields_path)?
                 .as_str()
                 .ok_or_else(|| {
                     refusal(WireErrorCode::InvalidValue, &pointer(&fields_path, "value"))
                 })?;
-            Ok(Formula::Symbol(text.to_owned()))
+            // Additional information refuses even when null; the one
+            // legitimate payload is the operator marker (rs#155c). A Symbol
+            // with no options at all stays plurimath's plain symbol.
+            let options = match fields.get("options") {
+                None => return Ok(Formula::Symbol(text.to_owned())),
+                Some(Value::Null) => {
+                    return Err(refusal(
+                        WireErrorCode::UnsupportedField,
+                        &pointer(&fields_path, "options"),
+                    ))
+                }
+                Some(options) => options,
+            };
+            let is_operator_marker = options.as_object().is_some_and(|map| {
+                map.len() == 1 && map.get("operator").and_then(Value::as_bool) == Some(true)
+            });
+            if is_operator_marker {
+                // The engine's carrier for an operator the table lacks: the
+                // token keeps its operator spacing (rs#155c).
+                Ok(Formula::Operator(text.to_owned()))
+            } else {
+                Err(refusal(
+                    WireErrorCode::UnsupportedField,
+                    &pointer(&fields_path, "options"),
+                ))
+            }
         }
         "Math::Function::Linebreak" => {
             closed(fields, &["parameter_one", "attributes"], &fields_path)?;
@@ -1907,11 +1942,15 @@ fn encode_node(
         Formula::Symbol(text) => ("Math::Symbols::Symbol", json!({"value": text})),
         Formula::Operator(text) => {
             // A spelling with no Symbols class rides plurimath's generic
-            // Symbols::Symbol carrying the text, exactly as plurimath's own
-            // tree holds unknown operators.
+            // Symbols::Symbol carrying the text, with an operator marker: the
+            // token's operator spacing is the engine's to keep, and the
+            // decode hands it back as an operator (rs#155c).
             match operator_class(text) {
                 Some(class) => (class, json!({"value": null})),
-                None => ("Math::Symbols::Symbol", json!({"value": text})),
+                None => (
+                    "Math::Symbols::Symbol",
+                    json!({"value": text, "options": {"operator": true}}),
+                ),
             }
         }
         Formula::Fraction(first, second)
