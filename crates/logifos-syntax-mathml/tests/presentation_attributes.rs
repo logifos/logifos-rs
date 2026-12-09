@@ -218,6 +218,9 @@ fn additional_attribute_families_preserve_values_and_owning_elements() {
             assert!(formula.to_wire().is_ok(), "accent crosses: {source}");
         }
     }
+    // The lspace/rspace family and the mtd's cell alignment ride the hint
+    // carrier now (rs#161): the wire carries them, so the assert flips from
+    // must-refuse to must-round-trip.
     bodies.push("<mtable><mtr><mtd columnalign=\"center\"><mi>x</mi></mtd><mtd columnalign=\"center\"></mtd></mtr></mtable>".into());
     for body in bodies {
         let source = format!("<math>{body}</math>");
@@ -229,7 +232,10 @@ fn additional_attribute_families_preserve_values_and_owning_elements() {
             formula,
             "{source}"
         );
-        assert!(formula.to_wire().is_err(), "wire must not lose attributes");
+        assert!(
+            formula.to_wire().is_ok(),
+            "wire must carry the hints: {source}"
+        );
     }
 }
 

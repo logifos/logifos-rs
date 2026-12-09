@@ -335,7 +335,268 @@ fn operator_class(text: &str) -> Option<&'static str> {
         .or_else(|| lookup_sorted(crate::operator_wire::OPERATOR_CLASSES, text))
 }
 
-/// The spelling the wire's operator table canonically carries for `text`,
+/// The wire's hint carrier: `Math::Formula::Styled` with a `hints` map whose
+/// keys are the MathML attribute spellings. A logifos extension (rs#161):
+/// plurimath carries several of these hints only implicitly, and its model
+/// has no wrapper for most of them, so the decode maps each key to the
+/// PresentationStyle field the layout already resolves.
+fn hints_map(style: &crate::PresentationStyle, displaystyle: Option<bool>) -> Value {
+    let mut hints = serde_json::Map::new();
+    let mut insert = |key: &str, value: Value| {
+        hints.insert(key.to_owned(), value);
+    };
+    if let Some(displaystyle) = displaystyle.or(style.displaystyle) {
+        insert("displaystyle", json!(displaystyle));
+    }
+    match style.script_level {
+        Some(crate::ScriptLevel::Absolute(n)) => insert("scriptlevel", json!(n)),
+        Some(crate::ScriptLevel::Add(n)) => insert("scriptlevel", json!(format!("+{n}"))),
+        Some(crate::ScriptLevel::Subtract(n)) => insert("scriptlevel", json!(format!("-{n}"))),
+        None => {}
+    }
+    if let Some(variant) = style.math_variant {
+        insert("mathvariant", json!(variant.spelling()));
+    }
+    if let Some(color) = style.math_color {
+        insert("mathcolor", json!(color.spelling()));
+    }
+    if let Some(color) = style.math_background {
+        insert("mathbackground", json!(color.spelling()));
+    }
+    if let Some(size) = style.math_size {
+        insert("mathsize", json!(size.to_css()));
+    }
+    if let Some(size) = style.script_min_size {
+        insert("scriptminsize", json!(size.to_css()));
+    }
+    if let Some(size) = style.max_size {
+        insert("maxsize", json!(size.to_css()));
+    }
+    if let Some(multiplier) = style.script_size_multiplier {
+        insert("scriptsizemultiplier", json!(multiplier));
+    }
+    if let Some(space) = style.left_space {
+        insert("lspace", json!(space.to_css()));
+    }
+    if let Some(space) = style.right_space {
+        insert("rspace", json!(space.to_css()));
+    }
+    if let Some(stretchy) = style.stretchy {
+        insert("stretchy", json!(stretchy));
+    }
+    if let Some(accent) = style.accent {
+        insert("accent", json!(accent));
+    }
+    if let Some(movable) = style.movable_limits {
+        insert("movablelimits", json!(movable));
+    }
+    if let Some(symmetric) = style.symmetric {
+        insert("symmetric", json!(symmetric));
+    }
+    let align_spelling = |align: &crate::ColumnAlign| match align {
+        crate::ColumnAlign::Left => "left",
+        crate::ColumnAlign::Center => "center",
+        crate::ColumnAlign::Right => "right",
+    };
+    let row_spelling = |align: &crate::RowAlign| match align {
+        crate::RowAlign::Top => "top",
+        crate::RowAlign::Center => "center",
+        crate::RowAlign::Bottom => "bottom",
+        crate::RowAlign::Baseline => "baseline",
+    };
+    let indent_spelling = |align: &crate::IndentAlign| match align {
+        crate::IndentAlign::Auto => "auto",
+        crate::IndentAlign::Left => "left",
+        crate::IndentAlign::Center => "center",
+        crate::IndentAlign::Right => "right",
+        crate::IndentAlign::Id => "id",
+    };
+    if let Some(align) = style.indent_align {
+        insert("indentalign", json!(indent_spelling(&align)));
+    }
+    if let Some(align) = style.column_align {
+        insert("columnalign", json!(align_spelling(&align)));
+    }
+    if let Some(align) = style.row_align {
+        insert("rowalign", json!(row_spelling(&align)));
+    }
+    if let Some(align) = style.numerator_align {
+        insert("numalign", json!(align_spelling(&align)));
+    }
+    if let Some(align) = style.denominator_align {
+        insert("denomalign", json!(align_spelling(&align)));
+    }
+    Value::Object(hints)
+}
+
+fn styled_from_hints(
+    hints: &Value,
+    hints_path: &str,
+    content: &[Value],
+    value_path: &str,
+    depth: usize,
+    budget: &mut Budget,
+) -> Result<Formula, WireError> {
+    let map = hints
+        .as_object()
+        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, hints_path))?;
+    if map.is_empty() {
+        return Err(refusal(WireErrorCode::InvalidValue, hints_path));
+    }
+    let mut style = crate::PresentationStyle::default();
+    let mut displaystyle = None;
+    for (key, value) in map {
+        let key_path = pointer(hints_path, key);
+        match key.as_str() {
+            "displaystyle" => {
+                displaystyle = Some(
+                    value
+                        .as_bool()
+                        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
+                );
+            }
+            "scriptlevel" => {
+                let level = value
+                    .as_str()
+                    .and_then(crate::ScriptLevel::parse)
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                style.script_level = Some(level);
+            }
+            "mathvariant" => {
+                let name = value
+                    .as_str()
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                style.math_variant = Some(
+                    crate::MathVariant::parse(name)
+                        .ok_or_else(|| refusal(WireErrorCode::UnsupportedField, &key_path))?,
+                );
+            }
+            "mathcolor" | "mathbackground" => {
+                let name = value
+                    .as_str()
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                let color = crate::MathColor::parse(name)
+                    .ok_or_else(|| refusal(WireErrorCode::UnsupportedField, &key_path))?;
+                if key == "mathcolor" {
+                    style.math_color = Some(color);
+                } else {
+                    style.math_background = Some(color);
+                }
+            }
+            "mathsize" | "scriptminsize" | "maxsize" => {
+                let spelling = value
+                    .as_str()
+                    .and_then(crate::Length::parse)
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                match key.as_str() {
+                    "mathsize" => style.math_size = Some(spelling),
+                    "scriptminsize" => style.script_min_size = Some(spelling),
+                    _ => style.max_size = Some(spelling),
+                }
+            }
+            "scriptsizemultiplier" => {
+                let multiplier = value
+                    .as_f64()
+                    .filter(|m| m.is_finite() && *m > 0.0)
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                style.script_size_multiplier = Some(multiplier);
+            }
+            "lspace" | "rspace" => {
+                let spelling = value
+                    .as_str()
+                    .and_then(crate::MathSpace::parse)
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                if key == "lspace" {
+                    style.left_space = Some(spelling);
+                } else {
+                    style.right_space = Some(spelling);
+                }
+            }
+            "stretchy" => {
+                style.stretchy = Some(
+                    value
+                        .as_bool()
+                        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
+                );
+            }
+            "accent" => {
+                style.accent = Some(
+                    value
+                        .as_bool()
+                        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
+                );
+            }
+            "movablelimits" => {
+                style.movable_limits = Some(
+                    value
+                        .as_bool()
+                        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
+                );
+            }
+            "symmetric" => {
+                style.symmetric = Some(
+                    value
+                        .as_bool()
+                        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
+                );
+            }
+            "indentalign" => {
+                let name = value
+                    .as_str()
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                style.indent_align = Some(
+                    crate::IndentAlign::parse(name)
+                        .ok_or_else(|| refusal(WireErrorCode::UnsupportedField, &key_path))?,
+                );
+            }
+            "columnalign" | "numalign" | "denomalign" => {
+                let name = value
+                    .as_str()
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                let align = crate::ColumnAlign::parse(name)
+                    .ok_or_else(|| refusal(WireErrorCode::UnsupportedField, &key_path))?;
+                match key.as_str() {
+                    "columnalign" => style.column_align = Some(align),
+                    "numalign" => style.numerator_align = Some(align),
+                    _ => style.denominator_align = Some(align),
+                }
+            }
+            "rowalign" => {
+                let name = value
+                    .as_str()
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                style.row_align = Some(
+                    crate::RowAlign::parse(name)
+                        .ok_or_else(|| refusal(WireErrorCode::UnsupportedField, &key_path))?,
+                );
+            }
+            _ => return Err(refusal(WireErrorCode::UnsupportedField, &key_path)),
+        }
+    }
+    let mut nodes = Vec::with_capacity(content.len());
+    for (index, child) in content.iter().enumerate() {
+        nodes.push(decode_value(
+            child,
+            &pointer(value_path, &index.to_string()),
+            depth + 1,
+            budget,
+        )?);
+    }
+    let content = if nodes.len() == 1 {
+        nodes.pop().unwrap()
+    } else {
+        Formula::Sequence(nodes)
+    };
+    if displaystyle.is_some() {
+        style.displaystyle = displaystyle;
+    }
+    Ok(Formula::Styled {
+        style,
+        content: Box::new(content),
+    })
+}
+
+/// The spelling the wire's operator table canonically carries for `text`,/// The spelling the wire's operator table canonically carries for `text`,
 /// when the table knows it under a different spelling (`-` is plurimath's
 /// Minus, whose spelling is the minus sign). The MathML token path uses it
 /// so a native formula renders and re-encodes exactly like its wire form
@@ -1067,6 +1328,16 @@ fn decode_node(
             )?;
             Ok(Formula::Root(Box::new(radicand), Box::new(index)))
         }
+        "Math::Formula::Styled" => {
+            closed(fields, &["hints", "value"], &fields_path)?;
+            let hints = required(fields, "hints", &fields_path)?;
+            let hints_path = pointer(&fields_path, "hints");
+            let value_path = pointer(&fields_path, "value");
+            let children = required(fields, "value", &fields_path)?
+                .as_array()
+                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &value_path))?;
+            styled_from_hints(hints, &hints_path, children, &value_path, depth, budget)
+        }
         "Math::Formula::Mstyle" => {
             closed(fields, &["value"], &fields_path)?;
             let value_path = pointer(&fields_path, "value");
@@ -1378,6 +1649,26 @@ fn decode_node(
                         ("frame", Some("none")) => style.frame = TableLines::None,
                         ("frame", Some("solid")) => style.frame = TableLines::Solid,
                         ("frame", Some("dashed")) => style.frame = TableLines::Dashed,
+                        // The alignment lists are space-separated spellings
+                        // (rs#161); a column nobody names keeps the default.
+                        ("columnalign", Some(list)) => {
+                            for word in list.split_whitespace() {
+                                style.column_align.push(
+                                    crate::ColumnAlign::parse(word).ok_or_else(|| {
+                                        refusal(WireErrorCode::UnsupportedField, &key_path)
+                                    })?,
+                                );
+                            }
+                        }
+                        ("rowalign", Some(list)) => {
+                            for word in list.split_whitespace() {
+                                style
+                                    .row_align
+                                    .push(crate::RowAlign::parse(word).ok_or_else(|| {
+                                        refusal(WireErrorCode::UnsupportedField, &key_path)
+                                    })?);
+                            }
+                        }
                         _ => {
                             return Err(refusal(WireErrorCode::UnsupportedField, &key_path));
                         }
@@ -1756,7 +2047,16 @@ fn encode_node(
                 (None, redundant) => redundant,
             };
             if carries {
-                return Err(refusal(WireErrorCode::UnsupportedClass, path));
+                // A hint the dedicated carriers below cannot express rides
+                // the generic hint carrier (rs#161): every hint crosses as a
+                // MathML-spelled key, nothing drops.
+                let content =
+                    encode_node(content, &pointer(&fields_path, "value"), depth + 1, budget)?;
+                let hints = hints_map(style, displaystyle);
+                return Ok(json!({
+                    "class": "Math::Formula::Styled",
+                    "fields": {"hints": hints, "value": [content]},
+                }));
             }
             let content = encode_node(content, &pointer(&fields_path, "value"), depth + 1, budget)?;
             let content = match style.math_color {
@@ -2017,13 +2317,38 @@ fn encode_node(
             }
             let value_path = pointer(&fields_path, "value");
             let mut encoded = Vec::with_capacity(rows.len());
+            let mut row_align_maps = Vec::with_capacity(rows.len());
             for (index, row) in rows.iter().enumerate() {
                 let row_path = pointer(&value_path, &index.to_string());
                 let cells_path = pointer(&row_path, "fields/parameter_one");
                 let mut cells = Vec::with_capacity(row.len());
+                let mut row_aligns = Vec::with_capacity(row.len());
                 for (cell_index, cell) in row.iter().enumerate() {
                     let cell_path = pointer(&cells_path, &cell_index.to_string());
                     let content_path = pointer(&cell_path, "fields/parameter_one");
+                    // Core 3.5: a cell's own alignments override its column's,
+                    // so a cell scoped to only them lifts into the table's
+                    // per-column alignment (rs#161) and the cell carries its
+                    // bare content.
+                    let (cell, cell_align) = match cell {
+                        Formula::Styled {
+                            style:
+                                style @ crate::PresentationStyle {
+                                    column_align: Some(align),
+                                    ..
+                                },
+                            content,
+                        } if *style
+                            == crate::PresentationStyle {
+                                column_align: style.column_align,
+                                ..crate::PresentationStyle::default()
+                            } =>
+                        {
+                            (content.as_ref(), Some(*align))
+                        }
+                        other => (other, None),
+                    };
+                    row_aligns.push(cell_align);
                     let content = cell
                         .sequence()
                         .ok_or_else(|| refusal(WireErrorCode::UnsupportedField, &content_path))?;
@@ -2045,9 +2370,12 @@ fn encode_node(
                     "class": "Math::Function::Tr",
                     "fields": {"parameter_one": cells},
                 }));
+                row_align_maps.push(row_aligns);
             }
-            // Minimal emission: the options map appears only when the tree
-            // carries rules; the defaults decode from its absence.
+            // The options map appears only when the tree carries rules or
+            // alignments; the defaults decode from its absence. The
+            // alignment lists are the MathML space-separated spellings
+            // (rs#161).
             let mut fields = json!({"value": encoded});
             let mut options = json!({});
             for (key, lines) in [("columnlines", style.column_lines), ("frame", style.frame)] {
@@ -2056,6 +2384,45 @@ fn encode_node(
                     TableLines::Solid => options[key] = json!("solid"),
                     TableLines::Dashed => options[key] = json!("dashed"),
                 }
+            }
+            let align_spelling = |align: &crate::ColumnAlign| match align {
+                crate::ColumnAlign::Left => "left",
+                crate::ColumnAlign::Center => "center",
+                crate::ColumnAlign::Right => "right",
+            };
+            let row_spelling = |align: &crate::RowAlign| match align {
+                crate::RowAlign::Top => "top",
+                crate::RowAlign::Center => "center",
+                crate::RowAlign::Bottom => "bottom",
+                crate::RowAlign::Baseline => "baseline",
+            };
+            // A cell's own alignment overrides its column's (Core 3.5): the
+            // lifted cell alignments win for the columns they name.
+            let mut column_align = style.column_align.clone();
+            for row_aligns in &row_align_maps {
+                for (column, align) in row_aligns.iter().enumerate() {
+                    if let Some(align) = align {
+                        if column >= column_align.len() {
+                            column_align.resize(column + 1, crate::ColumnAlign::Center);
+                        }
+                        column_align[column] = *align;
+                    }
+                }
+            }
+            if !column_align.is_empty() {
+                options["columnalign"] = json!(column_align
+                    .iter()
+                    .map(align_spelling)
+                    .collect::<Vec<_>>()
+                    .join(" "));
+            }
+            if !style.row_align.is_empty() {
+                options["rowalign"] = json!(style
+                    .row_align
+                    .iter()
+                    .map(row_spelling)
+                    .collect::<Vec<_>>()
+                    .join(" "));
             }
             if !options.as_object().unwrap().is_empty() {
                 fields["options"] = options;

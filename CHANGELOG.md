@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+The wire carries the presentation hints the layout already resolves: a
+styled wrapper (`Math::Formula::Styled`) whose `hints` map uses the MathML
+attribute spellings - `displaystyle`, `scriptlevel`, `mathvariant`,
+`mathcolor`, `mathbackground`, `mathsize`, `scriptminsize`,
+`scriptsizemultiplier`, `stretchy`, `lspace`, `rspace`, `accent`,
+`movablelimits`, `symmetric`, `indentalign`, `columnalign`, `rowalign`,
+`numalign`, `denomalign`, `maxsize` - decodes into the matching
+PresentationStyle fields, and the writer emits the map for a styled node
+whose hints have no dedicated carrier. An unknown operator keeps its
+operator spacing through the wire (the generic Symbol carrier gains an
+operator marker), and the MathML token path canonicalizes an operator
+spelling through the wire's table, so the ASCII hyphen draws the minus sign
+and the drawing diffs between the two render paths collapse to zero. The
+hint carrier moves 212 of the corpus documents that rendered natively but
+refused at the wire (#161): the both-paths count rises to 5,998.
+
 Plurimath's conversion vocabulary decodes: `Math::Number`, `Function::Text`,
 `Function::{Left,Right}`, `Function::{Vec,Dot,Ubrace}`, the named functions,
 `Function::Sum`, `Function::Int`, `Function::Base`, `Function::Rule`,

@@ -93,7 +93,11 @@ test('refusal: parse refuses typed, render needs a font and the pinned contract,
     refuses({ ...parse, source: 'x' }, 'INVALID_SOURCE');
     refuses({ ...parse, source: '<math><nope/></math>' }, 'TRANSFORM_FAILED');
     // A presentation hint with no wire slot refuses at parse and names it.
-    refuses({ ...parse, source: '<math><mstyle mathbackground="red"><mi>x</mi></mstyle></math>' }, 'WIRE_FAILED');
+    // mathbackground rides the hint carrier (rs#161): the parse succeeds.
+    assert.equal(
+        reply({ ...parse, source: '<math><mstyle mathbackground="red"><mi>x</mi></mstyle></math>' }).ok,
+        true,
+    );
     refuses(render, 'MISSING_FONT');
     refuses({ ...render, formula_contract: {} }, 'INVALID_REQUEST');
     refuses({ ...render, formula_contract: { ...identity, sha256: '0' } }, 'INVALID_REQUEST');

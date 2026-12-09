@@ -511,6 +511,79 @@ fn plurimaths_tables_and_stackrel_decode_to_the_native_shapes() {
 }
 
 #[test]
+fn the_hint_carrier_rides_its_mathml_spellings() {
+    // A logifos extension (rs#161): a styled wrapper whose hints map carries
+    // the MathML attribute spellings, decoded into the fields the layout
+    // resolves, and re-encoded as the same map.
+    let wire = json!({"class": "Math::Formula::Styled", "fields": {
+        "hints": {
+            "mathbackground": "#fff",
+            "stretchy": false,
+            "lspace": "0.2778em",
+            "scriptlevel": "+1",
+            "indentalign": "center"},
+        "value": [symbol("x")]}});
+    let typed = Formula::try_from(&wire).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                math_background: logifos_model::MathColor::parse("#ffffff"),
+                stretchy: Some(false),
+                left_space: logifos_model::MathSpace::parse("0.2778em"),
+                script_level: Some(logifos_model::ScriptLevel::Add(1)),
+                indent_align: Some(logifos_model::IndentAlign::Center),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+    let encoded = typed.to_wire().unwrap();
+    assert_eq!(encoded["fields"]["hints"]["mathbackground"], "#ffffff");
+    assert_eq!(encoded["fields"]["hints"]["scriptlevel"], "+1");
+    assert_eq!(
+        Formula::from_wire(encoded.as_object().unwrap()).unwrap(),
+        typed
+    );
+    // A multi-child value is the row's sequence.
+    let multi = json!({"class": "Math::Formula::Styled", "fields": {
+        "hints": {"stretchy": true},
+        "value": [symbol("x"), symbol("+")]}});
+    let typed = Formula::try_from(&multi).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                stretchy: Some(true),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Sequence(vec![
+                Formula::Symbol("x".into()),
+                Formula::Symbol("+".into()),
+            ])),
+        }
+    );
+    // An unknown key, an empty map and a malformed value refuse.
+    let mut unknown = multi.clone();
+    unknown["fields"]["hints"]["dpi"] = json!(96);
+    refused(
+        &unknown,
+        WireErrorCode::UnsupportedField,
+        "/fields/hints/dpi",
+    );
+    let empty = json!({"class": "Math::Formula::Styled", "fields": {
+        "hints": {}, "value": [symbol("x")]}});
+    refused(&empty, WireErrorCode::InvalidValue, "/fields/hints");
+    let malformed = json!({"class": "Math::Formula::Styled", "fields": {
+        "hints": {"scriptlevel": "later"}, "value": [symbol("x")]}});
+    refused(
+        &malformed,
+        WireErrorCode::InvalidValue,
+        "/fields/hints/scriptlevel",
+    );
+}
+
+#[test]
 fn plurimaths_stackrel_rides_the_over_construct() {
     // \stackrel{def}{=}: plurimath's own MathML is a mover with the base
     // below and the label above; the chain shape stays the engine's stacks.
