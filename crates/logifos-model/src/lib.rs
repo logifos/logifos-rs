@@ -634,11 +634,28 @@ mod tests {
             "fields": {"value": [rows], "options": {"columnlines": "dotted"}},
         });
         assert!(Formula::from_wire(unknown.as_object().unwrap()).is_err());
-        let foreign = json!({
+        // The rule spellings and the alignment lists ride the options map now
+        // (rs#161); an unknown spelling inside a known key still refuses.
+        let rowlines = json!({
             "class": "Math::Function::Table",
             "fields": {"value": [rows], "options": {"rowlines": "solid"}},
         });
-        assert!(Formula::from_wire(foreign.as_object().unwrap()).is_err());
+        let formula = Formula::from_wire(rowlines.as_object().unwrap()).unwrap();
+        assert_eq!(
+            formula,
+            Formula::Table(
+                vec![vec![]],
+                TableStyle {
+                    row_lines: TableLines::Solid,
+                    ..TableStyle::default()
+                },
+            )
+        );
+        let dotted = json!({
+            "class": "Math::Function::Table",
+            "fields": {"value": [rows], "options": {"rowlines": "dotted"}},
+        });
+        assert!(Formula::from_wire(dotted.as_object().unwrap()).is_err());
         let bare_cell = json!({
             "class": "Math::Function::Table",
             "fields": {"value": [{"class": "Math::Symbols::Symbol", "fields": {"value": "x"}}]},

@@ -1516,6 +1516,30 @@ fn decode_node(
                 content: Box::new(content),
             })
         }
+        "Math::Function::Mspace" => {
+            closed(fields, &["width", "height", "depth"], &fields_path)?;
+            // A logifos extension (rs#161): plurimath drops mspace, and the
+            // token is the engine's measured width/height/depth trio. Each
+            // length is optional and carries as its CSS spelling.
+            let length = |name: &str| -> Result<Option<crate::Length>, WireError> {
+                match fields.get(name) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(Value::String(spelling)) => {
+                        Ok(Some(crate::Length::parse(spelling).ok_or_else(|| {
+                            refusal(WireErrorCode::InvalidValue, &pointer(&fields_path, name))
+                        })?))
+                    }
+                    Some(_) => Err(refusal(
+                        WireErrorCode::InvalidValue,
+                        &pointer(&fields_path, name),
+                    )),
+                }
+            };
+            let width = length("width")?;
+            let height = length("height")?;
+            let depth = length("depth")?;
+            Ok(Formula::Space(width, height, depth))
+        }
         "Math::Function::Ms" => {
             closed(fields, &["parameter_one"], &fields_path)?;
             let text = required(fields, "parameter_one", &fields_path)?
@@ -1669,6 +1693,35 @@ fn decode_node(
                                     })?);
                             }
                         }
+                        ("rowlines", Some("solid")) => style.row_lines = TableLines::Solid,
+                        ("rowlines", Some("dashed")) => style.row_lines = TableLines::Dashed,
+                        ("rowlines", Some("none")) => style.row_lines = TableLines::None,
+                        ("rowspacing", Some(list)) => {
+                            for word in list.split_whitespace() {
+                                style
+                                    .row_spacing
+                                    .push(crate::Length::parse(word).ok_or_else(|| {
+                                        refusal(WireErrorCode::InvalidValue, &key_path)
+                                    })?);
+                            }
+                        }
+                        ("columnspacing", Some(list)) => {
+                            for word in list.split_whitespace() {
+                                style
+                                    .column_spacing
+                                    .push(crate::Length::parse(word).ok_or_else(|| {
+                                        refusal(WireErrorCode::InvalidValue, &key_path)
+                                    })?);
+                            }
+                        }
+                        ("width", Some(width)) => {
+                            style.width =
+                                Some(crate::Length::parse(width).ok_or_else(|| {
+                                    refusal(WireErrorCode::InvalidValue, &key_path)
+                                })?);
+                        }
+                        ("side", Some("left")) => style.side = Some(crate::LabelSide::Left),
+                        ("side", Some("right")) => style.side = Some(crate::LabelSide::Right),
                         _ => {
                             return Err(refusal(WireErrorCode::UnsupportedField, &key_path));
                         }
@@ -1907,8 +1960,20 @@ fn encode_node(
         }
         // These syntax-side constructs have no mapping in the pinned subset.
         // Refuse rather than inventing a class or losing their placement.
-        Formula::Space(..) => {
-            return Err(refusal(WireErrorCode::UnsupportedClass, path));
+        Formula::Space(width, height, depth) => {
+            // The engine's measured mspace trio, as its CSS spellings
+            // (rs#161): plurimath drops the token, and the space is the
+            // engine's to keep.
+            let mut fields = json!({});
+            let mut spell = |name: &str, length: &Option<crate::Length>| {
+                if let Some(length) = length {
+                    fields[name] = json!(length.to_css());
+                }
+            };
+            spell("width", width);
+            spell("height", height);
+            spell("depth", depth);
+            ("Math::Function::Mspace", fields)
         }
         Formula::Menclose { notation, content } => {
             let content = encode_node(
