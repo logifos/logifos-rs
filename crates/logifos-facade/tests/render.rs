@@ -110,23 +110,21 @@ fn render_refuses_without_fonts() {
     assert_eq!(reply["error"]["code"], "MISSING_FONT");
 }
 
-/// Core 3.3.6.2 mathbackground: the panel has no slot in plurimath's
-/// envelope, so the wire refuses it typed rather than dropping the paint.
+/// Core 3.3.6.2 mathbackground: the paint rides the hint carrier (rs#161).
 #[test]
-fn a_mathbackground_refuses_typed_at_the_wire() {
+fn a_mathbackground_rides_the_hint_carrier() {
     let request = json!({
         "abi_version": 1, "schema_version": 1,
         "op": "parse", "format": "mathml",
         "source": "<math><mstyle mathbackground='red'><mi>x</mi></mstyle></math>",
     });
     let reply = request_json(request.to_string().as_bytes());
-    assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{reply}");
+    assert_eq!(reply["ok"], true, "{reply}");
 }
 
-/// Core 3.2.4: the authored operator hints have no slot in plurimath's
-/// envelope either; the wire refuses them typed rather than dropping them.
+/// Core 3.2.4: the authored operator hints ride the hint carrier (rs#161).
 #[test]
-fn authored_operator_hints_refuse_typed_at_the_wire() {
+fn authored_operator_hints_ride_the_hint_carrier() {
     for source in [
         "<math><mo movablelimits='false'>∑</mo></math>",
         "<math><mo symmetric='false'>(</mo></math>",
@@ -137,14 +135,13 @@ fn authored_operator_hints_refuse_typed_at_the_wire() {
             "source": source,
         });
         let reply = request_json(request.to_string().as_bytes());
-        assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{source}: {reply}");
+        assert_eq!(reply["ok"], true, "{source}: {reply}");
     }
 }
 
-/// Core 3.1.4: the sizing hints have no slot in plurimath's envelope either;
-/// the wire refuses them typed rather than dropping the scale.
+/// Core 3.1.4: the sizing hints ride the hint carrier (rs#161).
 #[test]
-fn authored_sizing_hints_refuse_typed_at_the_wire() {
+fn authored_sizing_hints_ride_the_hint_carrier() {
     for source in [
         "<math><mstyle mathsize='2em'><mi>x</mi></mstyle></math>",
         "<math><mstyle scriptsizemultiplier='2'><mi>x</mi></mstyle></math>",
@@ -155,14 +152,13 @@ fn authored_sizing_hints_refuse_typed_at_the_wire() {
             "source": source,
         });
         let reply = request_json(request.to_string().as_bytes());
-        assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{source}: {reply}");
+        assert_eq!(reply["ok"], true, "{source}: {reply}");
     }
 }
 
-/// Core 3.3.2 and 3.5: the alignment hints have no slot in plurimath's
-/// envelope either; the wire refuses them typed.
+/// Core 3.3.2 and 3.5: the alignment hints ride the hint carrier (rs#161).
 #[test]
-fn authored_alignment_hints_refuse_typed_at_the_wire() {
+fn authored_alignment_hints_ride_the_hint_carrier() {
     for source in [
         "<math><mfrac numalign='left' denomalign='right'><mi>x</mi><mi>y</mi></mfrac></math>",
         "<math indentalign='center'><mi>x</mi></math>",
@@ -173,7 +169,7 @@ fn authored_alignment_hints_refuse_typed_at_the_wire() {
             "source": source,
         });
         let reply = request_json(request.to_string().as_bytes());
-        assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{source}: {reply}");
+        assert_eq!(reply["ok"], true, "{source}: {reply}");
     }
 }
 
