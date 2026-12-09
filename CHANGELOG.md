@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+The facade keeps a content-addressed face cache (rs#153): a render request
+re-parses the same font bytes on every call, and the parse dominated the
+request cost by two orders of magnitude (about 26 ms per formula against
+0.04-0.42 ms of native rendering, the head-to-head receipt of
+2026-12-07). The boundary now retains at most one parsed face, keyed by
+the `(sha256, face_index)` the request already proved against its own
+bytes - the decode and the hash still run on every request - so a batch
+of renders over one face pays the parse once. The key is verified
+content identity, never a caller claim (different bytes under a cached
+hash still refuse `FONT_HASH_MISMATCH`); the retained memory is bounded
+to one face inside the WASM artifact's linear-memory ceiling, and
+inserting a different face clears the cache first. Through the
+`throughput` example over corpus documents: the boundary render falls
+from 26.2-27.1 ms to 11.6-12.2 ms, the remainder being exactly the
+per-request decode and hash the wire's shape requires. `FontProvider`
+gains `from_faces` for the cache path; `FontProvider::new` and the
+native stages are unchanged, and the layout crate keeps no shared cache.
+
 A request whose JSON decodes into more than 500,000 values now refuses with
 a typed `RESOURCE_LIMIT` inside the decoder, before materializing the tree
 (#163): a flat array is container depth 1 and fit the byte ceiling, yet its

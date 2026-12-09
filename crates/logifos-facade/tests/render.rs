@@ -399,6 +399,30 @@ fn render_refuses_a_corrupt_font() {
 }
 
 #[test]
+fn the_face_cache_never_serves_by_caller_claim() {
+    let model = parse_model();
+    let font = font();
+    // A first render parses and caches the face; a second with the same
+    // bytes hits it and emits the identical SVG.
+    let first = request_json(&render_request(&model, Some(&font)));
+    assert_eq!(first["ok"], true, "{first}");
+    let second = request_json(&render_request(&model, Some(&font)));
+    assert_eq!(second["result"]["svg"], first["result"]["svg"], "{second}");
+    // Different bytes under the cached hash refuse: the key is proven
+    // against the request's own bytes on every request, never by claim.
+    let mut forged = font.clone();
+    forged[300] ^= 0xff;
+    let entry = &mut render_request(&model, Some(&forged));
+    // Swap in the cached hash while keeping the forged bytes.
+    let real = format!("{:x}", Sha256::digest(&font));
+    let mut request: serde_json::Value =
+        serde_json::from_slice(entry).expect("the envelope decodes");
+    request["options"]["fonts"][0]["sha256"] = json!(real);
+    let reply = request_json(&request.to_string().into_bytes());
+    assert_eq!(reply["error"]["code"], "FONT_HASH_MISMATCH", "{reply}");
+}
+
+#[test]
 fn render_lays_out_a_sqrt_through_the_wire() {
     let request = json!({
         "abi_version": 1, "schema_version": 1,
