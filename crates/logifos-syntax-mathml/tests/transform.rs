@@ -62,15 +62,19 @@ fn unsupported(elements: &[(&str, &str)]) {
 
 #[test]
 fn dictionary_operators_keep_their_exact_spelling() {
-    for text in [
-        "≤", "±", "→", "∑", "∫", "¯", ",", "lim", "..", "−", "\u{2004}",
-    ] {
+    for text in ["≤", "±", "→", "∑", "∫", "¯", ",", "lim", "−", "\u{2004}"] {
         assert_eq!(
             converted(&format!("<math><mo>{text}</mo></math>")),
             Formula::Sequence(vec![Formula::Operator(text.into())]),
             "{text:?}"
         );
     }
+    // The two-dot spelling is plurimath's dieresis: the transform
+    // canonicalizes it to the table's spelling (rs#155b).
+    assert_eq!(
+        converted("<math><mo>..</mo></math>"),
+        Formula::Sequence(vec![Formula::Operator("\u{308}".into())])
+    );
 }
 
 #[test]
@@ -103,11 +107,14 @@ fn implicit_row_retains_token_order_and_symbol_identity() {
 
 #[test]
 fn all_five_typed_operators_keep_their_exact_spelling() {
+    // The ASCII hyphen is plurimath's Minus: the transform canonicalizes it
+    // to the minus sign, the spelling the wire and plurimath itself carry
+    // (rs#155b).
     assert_eq!(
         converted("<math><mo>+</mo><mo>-</mo><mo>=</mo><mo>*</mo><mo>×</mo></math>"),
         Formula::Sequence(vec![
             Formula::Operator("+".into()),
-            Formula::Operator("-".into()),
+            Formula::Operator("\u{2212}".into()),
             Formula::Operator("=".into()),
             Formula::Operator("*".into()),
             Formula::Operator("×".into()),

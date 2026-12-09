@@ -1251,8 +1251,13 @@ impl Transformer {
         }
         // Core 3.2.4: any mo text the operator dictionary lacks still
         // renders with the default spacing class — the dictionary only
-        // tunes spacing, it does not gate acceptance.
-        Ok(Formula::Operator(trimmed.to_owned()))
+        // tunes spacing, it does not gate acceptance. A text the wire's
+        // operator table carries under another spelling canonicalizes to
+        // that spelling, so a native formula renders and re-encodes exactly
+        // like its wire form: the ASCII hyphen is plurimath's Minus, whose
+        // spelling is the minus sign (rs#155b).
+        let operator = logifos_model::canonical_operator_spelling(trimmed).unwrap_or(trimmed);
+        Ok(Formula::Operator(operator.to_owned()))
     }
 }
 
