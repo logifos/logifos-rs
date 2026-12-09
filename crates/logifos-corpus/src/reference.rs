@@ -425,6 +425,13 @@ fn run_corpus(
             fetched.trim()
         ));
     }
+    // The derived conversion corpus (rs#94) grades its committed manifest
+    // as written: the export records the boundary provenance and the
+    // per-case payload hashes, and regeneration would erase them.
+    if id == "katex-wire" {
+        let manifest_path = dir.join("manifest.json");
+        return crate::grade_with_captures(&manifest_path, fonts, captures);
+    }
     let cases = extract(id, dir)?;
     let manifest = json!({
         "format_version": 1,

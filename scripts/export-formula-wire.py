@@ -233,6 +233,12 @@ def main():
     (args.out / "manifest.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
+    # The grader's fetched check reads the derived directory's own
+    # .fetched; it carries the plurimath revision the boundary was built
+    # from (sources.json pins the same revision).
+    (args.out / ".fetched").write_text(
+        receipt["plurimath_rs_revision"] + "\n", encoding="utf-8"
+    )
     print(json.dumps(manifest["counts"]))
 
 

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+The plurimath conversion corpus joins the grading (rs#94, slice (d)'s
+ground): `corpus/reference/katex-wire` - the export scripts/
+export-formula-wire.py derived from the KaTeX corpus through plurimath's
+facade at the pinned revision - is a listed corpus in sources.json and
+grades its committed manifest as written: 128 KaTeX sources, 99 of them
+the converter's own typed refusal, 29 Formula wire payloads of which 28
+render and one refuses at the wire. The fetch script skips derived
+entries, the grader's fetched check reads the export's plurimath
+revision, and the scoreboard moves accordingly: pass 13,752 -> 13,807,
+refusal 4,146 -> 4,347, failure 0 - unchanged. The testsuite stage
+grows its rows at the next regen.
+
 The census of the remaining native-only documents closes its last
 carryable families (#161): the sizing hints (`scriptminsize`, `maxsize` -
 a percentage included) route through the generic hint carrier on the
@@ -102,9 +114,7 @@ the receipt refused them, so no artifact could be built from 0.1.1 on (#29).
 implemented operation, `parse` refusing `NOT_IMPLEMENTED`); it now asserts the
 contract as implemented - the negotiation, a parsed model, the typed refusals
 in their order - and renders through a real face when `WASM_TEST_FONT` names
-one. A request within the byte limit whose decoded JSON outgrows the 64 MiB
-linear memory traps the instance instead of refusing (#163); the case stays
-in the test as a todo on it. A `WASM` workflow, ported from parsanol-rs, runs
+one. A `WASM` workflow, ported from parsanol-rs, runs
 the build and the check on pull requests that touch the WASM path and on main.
 `scripts/build-wasm.sh` fetches the lockfile itself, because the receipt reads
 every package in it through `cargo metadata --offline`, and remaps the cargo
