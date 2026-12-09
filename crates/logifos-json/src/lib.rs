@@ -1,6 +1,6 @@
 //! Bounded, strict JSON decoding shared by runtime boundaries.
 
-use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
+use serde::de::{self, MapAccess, SeqAccess};
 use serde_json::{Map, Number, Value};
 use std::fmt;
 
@@ -8,6 +8,14 @@ use std::fmt;
 pub const MAX_BYTES: usize = 8 << 20;
 /// Maximum container nesting, counting the root container as one.
 pub const MAX_DEPTH: usize = 64;
+/// Maximum decoded JSON values in one request, counting object keys. A
+/// flat array is depth 1 and its byte size says nothing about how many
+/// values it decodes into, so the count is bounded while decoding: the
+/// worst-case materialized allocation (500k boxed values plus the Vec's
+/// doubling overshoot, about 33 MB) stays inside the WASM artifact's
+/// 64 MiB linear memory with the request riding along, and the refusal
+/// is a typed limit instead of a trap that invalidates the instance.
+pub const MAX_VALUES: usize = 500_000;
 
 /// A bounded diagnostic without caller content.
 #[derive(Debug)]
@@ -36,17 +44,41 @@ pub fn decode_checked(
     check_depth(bytes, max_depth)?;
     std::str::from_utf8(bytes).map_err(|_| fail("INVALID_UTF8", "request is not UTF-8"))?;
     let mut decoder = serde_json::Deserializer::from_slice(bytes);
-    let value = StrictValue::deserialize(&mut decoder).map_err(|_| {
-        if unpaired_surrogate(bytes) {
-            fail("INVALID_UTF8", "unpaired Unicode surrogate")
-        } else {
-            fail("INVALID_JSON", "invalid JSON or duplicate object key")
-        }
-    })?;
+    let budget = ValueBudget::default();
+    let value =
+        de::Deserializer::deserialize_any(&mut decoder, StrictVisitor(&budget)).map_err(|_| {
+            if budget.exceeded.get() {
+                fail("RESOURCE_LIMIT", "JSON value limit exceeded")
+            } else if unpaired_surrogate(bytes) {
+                fail("INVALID_UTF8", "unpaired Unicode surrogate")
+            } else {
+                fail("INVALID_JSON", "invalid JSON or duplicate object key")
+            }
+        })?;
     decoder
         .end()
         .map_err(|_| fail("INVALID_JSON", "trailing bytes after JSON"))?;
-    Ok(value.0)
+    Ok(value)
+}
+
+/// Counts decoded JSON values so the ceiling trips mid-decode, before the
+/// allocation the count governs.
+#[derive(Default)]
+struct ValueBudget {
+    count: std::cell::Cell<usize>,
+    exceeded: std::cell::Cell<bool>,
+}
+
+impl ValueBudget {
+    fn charge(&self) -> Result<(), &'static str> {
+        let count = self.count.get() + 1;
+        self.count.set(count);
+        if count > MAX_VALUES {
+            self.exceeded.set(true);
+            return Err("JSON value limit exceeded");
+        }
+        Ok(())
+    }
 }
 
 /// Checks container depth before recursive decoding, ignoring string delimiters.
@@ -119,56 +151,65 @@ fn unpaired_surrogate(bytes: &[u8]) -> bool {
     false
 }
 
-struct StrictValue(Value);
+struct StrictVisitor<'a>(&'a ValueBudget);
 
-impl<'de> Deserialize<'de> for StrictValue {
-    fn deserialize<D: Deserializer<'de>>(decoder: D) -> Result<Self, D::Error> {
-        struct StrictVisitor;
-        impl<'de> Visitor<'de> for StrictVisitor {
-            type Value = StrictValue;
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a JSON value with unique object keys")
-            }
-            fn visit_bool<E: de::Error>(self, value: bool) -> Result<Self::Value, E> {
-                Ok(StrictValue(Value::Bool(value)))
-            }
-            fn visit_i64<E: de::Error>(self, value: i64) -> Result<Self::Value, E> {
-                Ok(StrictValue(Value::Number(value.into())))
-            }
-            fn visit_u64<E: de::Error>(self, value: u64) -> Result<Self::Value, E> {
-                Ok(StrictValue(Value::Number(value.into())))
-            }
-            fn visit_f64<E: de::Error>(self, value: f64) -> Result<Self::Value, E> {
-                Number::from_f64(value)
-                    .map(|number| StrictValue(Value::Number(number)))
-                    .ok_or_else(|| E::custom("nonfinite JSON number"))
-            }
-            fn visit_str<E: de::Error>(self, value: &str) -> Result<Self::Value, E> {
-                Ok(StrictValue(Value::String(value.into())))
-            }
-            fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
-                Ok(StrictValue(Value::Null))
-            }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-                let mut values = Vec::new();
-                while let Some(StrictValue(value)) = seq.next_element()? {
-                    values.push(value);
-                }
-                Ok(StrictValue(Value::Array(values)))
-            }
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-                let mut values = Map::new();
-                while let Some(key) = map.next_key::<String>()? {
-                    if values.contains_key(&key) {
-                        return Err(de::Error::custom("duplicate object key"));
-                    }
-                    let StrictValue(value) = map.next_value()?;
-                    values.insert(key, value);
-                }
-                Ok(StrictValue(Value::Object(values)))
-            }
+impl<'de, 'a> de::Visitor<'de> for StrictVisitor<'a> {
+    type Value = Value;
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a JSON value with unique object keys")
+    }
+    fn visit_bool<E: de::Error>(self, value: bool) -> Result<Value, E> {
+        Ok(Value::Bool(value))
+    }
+    fn visit_i64<E: de::Error>(self, value: i64) -> Result<Value, E> {
+        Ok(Value::Number(value.into()))
+    }
+    fn visit_u64<E: de::Error>(self, value: u64) -> Result<Value, E> {
+        Ok(Value::Number(value.into()))
+    }
+    fn visit_f64<E: de::Error>(self, value: f64) -> Result<Value, E> {
+        Number::from_f64(value)
+            .map(Value::Number)
+            .ok_or_else(|| E::custom("nonfinite JSON number"))
+    }
+    fn visit_str<E: de::Error>(self, value: &str) -> Result<Value, E> {
+        Ok(Value::String(value.into()))
+    }
+    fn visit_unit<E: de::Error>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+        let mut values = Vec::new();
+        while let Some(value) = seq.next_element_seed(StrictSeed(self.0))? {
+            self.0.charge().map_err(de::Error::custom)?;
+            values.push(value);
         }
-        decoder.deserialize_any(StrictVisitor)
+        Ok(Value::Array(values))
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+        let mut values = Map::new();
+        while let Some(key) = map.next_key::<String>()? {
+            self.0.charge().map_err(de::Error::custom)?;
+            if values.contains_key(&key) {
+                return Err(de::Error::custom("duplicate object key"));
+            }
+            let value = map.next_value_seed(StrictSeed(self.0))?;
+            self.0.charge().map_err(de::Error::custom)?;
+            values.insert(key, value);
+        }
+        Ok(Value::Object(values))
+    }
+}
+
+/// Decodes one JSON value through [`StrictVisitor`]: nested containers keep
+/// the duplicate-key refusal and the value budget (serde_json's own `Value`
+/// deserialization would keep the last duplicate silently).
+struct StrictSeed<'a>(&'a ValueBudget);
+
+impl<'de, 'a> de::DeserializeSeed<'de> for StrictSeed<'a> {
+    type Value = Value;
+    fn deserialize<D: de::Deserializer<'de>>(self, decoder: D) -> Result<Value, D::Error> {
+        de::Deserializer::deserialize_any(decoder, StrictVisitor(self.0))
     }
 }
 
@@ -219,6 +260,38 @@ mod tests {
         let deep = [vec![b'['; MAX_DEPTH + 1], vec![b']'; MAX_DEPTH + 1]].concat();
         assert_eq!(
             decode_checked(&deep, MAX_BYTES, MAX_DEPTH)
+                .unwrap_err()
+                .code,
+            "RESOURCE_LIMIT"
+        );
+    }
+    #[test]
+    fn the_value_budget_bounds_flat_arrays_the_byte_ceiling_misses() {
+        // A flat array is depth 1: only the value count bounds it.
+        let flat = |count: usize| [b"[".as_slice(), &b"0,".repeat(count)[..], b"0]"].concat();
+        // count numbers means count + 1 values; MAX_VALUES of them fit.
+        let under = flat(MAX_VALUES - 1);
+        assert!(under.len() < MAX_BYTES);
+        assert!(decode_checked(&under, MAX_BYTES, MAX_DEPTH).is_ok());
+        let over = flat(MAX_VALUES);
+        assert!(over.len() < MAX_BYTES);
+        assert_eq!(
+            decode_checked(&over, MAX_BYTES, MAX_DEPTH)
+                .unwrap_err()
+                .code,
+            "RESOURCE_LIMIT"
+        );
+        // Object keys count: a wide flat object trips the same budget.
+        let wide = format!(
+            "{{{}}}",
+            (0..MAX_VALUES + 1)
+                .map(|index| format!("\"{index}\":0"))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        assert!(wide.len() < MAX_BYTES);
+        assert_eq!(
+            decode_checked(wide.as_bytes(), MAX_BYTES, MAX_DEPTH)
                 .unwrap_err()
                 .code,
             "RESOURCE_LIMIT"

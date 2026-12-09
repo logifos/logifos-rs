@@ -305,11 +305,11 @@ test('receipt: rejects changed glue, WASM, versions, missing files and unlisted 
     }
 });
 
-// Last, because it traps the instance: intended behaviour first, as a todo.
-// A request within the byte limit whose decoded JSON outgrows the 64 MiB
-// linear memory should refuse with a limit; today its decoding exhausts the
-// memory and traps (https://github.com/logifos/logifos-rs/issues/163).
-test('limit: a huge flat JSON array refuses instead of trapping the instance', { todo: 'logifos-rs#163' }, () => {
+// A request within the byte limit whose decoded JSON would outgrow the 64 MiB
+// linear memory refuses with a typed limit inside the decoder, before the
+// allocation (logifos-rs#163), and the instance keeps answering.
+test('limit: a huge flat JSON array refuses instead of trapping the instance', () => {
     const dense = encoder.encode('[' + '0,'.repeat((limits.request_bytes - 3) / 2) + '0]');
     refuses(dense, 'RESOURCE_LIMIT');
+    assert.equal(reply(negotiate).ok, true);
 });
