@@ -1530,3 +1530,76 @@ fn positioned_rows_inside_a_group_carry_their_own_geometry() {
         "/fields/parameter_two/fields/parameter_one/0/fields/options/stackalign",
     );
 }
+
+#[test]
+fn the_sizing_and_table_styling_hints_round_trip() {
+    // The sizing hints ride the generic hint carrier both ways (rs#161):
+    // the mstyle floor and the mo stretch ceiling cross as their CSS
+    // spellings, a percentage included.
+    let floor = Formula::Styled {
+        style: logifos_model::PresentationStyle {
+            script_min_size: Some(logifos_model::Length {
+                value: 6.0,
+                unit: logifos_model::LengthUnit::Pt,
+            }),
+            ..logifos_model::PresentationStyle::default()
+        },
+        content: Box::new(Formula::Symbol("x".into())),
+    };
+    let wire = floor.to_wire().unwrap();
+    assert_eq!(wire["fields"]["hints"]["scriptminsize"], json!("6pt"));
+    assert_eq!(
+        Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+        floor
+    );
+    let ceiling = Formula::Styled {
+        style: logifos_model::PresentationStyle {
+            max_size: Some(logifos_model::Length {
+                value: 100.0,
+                unit: logifos_model::LengthUnit::Percent,
+            }),
+            ..logifos_model::PresentationStyle::default()
+        },
+        content: Box::new(Formula::Operator("(".into())),
+    };
+    let wire = ceiling.to_wire().unwrap();
+    assert_eq!(wire["fields"]["hints"]["maxsize"], json!("100%"));
+    assert_eq!(
+        Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+        ceiling
+    );
+
+    // The table's remaining styling rides the options map both ways: the
+    // row lines, the spacing lists, the authored width and the label side.
+    let table = Formula::Table(
+        vec![vec![Formula::Sequence(vec![Formula::Symbol("x".into())])]],
+        logifos_model::TableStyle {
+            row_lines: logifos_model::TableLines::Solid,
+            row_spacing: vec![logifos_model::Length {
+                value: 8.0,
+                unit: logifos_model::LengthUnit::Pt,
+            }],
+            column_spacing: vec![logifos_model::Length {
+                value: 1.0,
+                unit: logifos_model::LengthUnit::Em,
+            }],
+            width: Some(logifos_model::Length {
+                value: 200.0,
+                unit: logifos_model::LengthUnit::Px,
+            }),
+            side: Some(logifos_model::LabelSide::Left),
+            ..logifos_model::TableStyle::default()
+        },
+    );
+    let wire = table.to_wire().unwrap();
+    let options = &wire["fields"]["options"];
+    assert_eq!(options["rowlines"], json!("solid"));
+    assert_eq!(options["rowspacing"], json!("8pt"));
+    assert_eq!(options["columnspacing"], json!("1em"));
+    assert_eq!(options["width"], json!("200px"));
+    assert_eq!(options["side"], json!("left"));
+    assert_eq!(
+        Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+        table
+    );
+}

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+The census of the remaining native-only documents closes its last
+carryable families (#161): the sizing hints (`scriptminsize`, `maxsize` -
+a percentage included) route through the generic hint carrier on the
+encode side as well, the table's remaining styling (`rowlines`,
+`rowspacing`, `columnspacing`, `width`, `side`) rides the options map
+both ways - the encode mirrors the decode's spellings, and
+`TableStyle::exceeds_wire` is gone because every field crosses - and a
+table cell whose aligned `mtd` holds a bare token crosses as a
+one-member cell list instead of refusing. `path_consistency` at the
+head: both 6,857 (from 6,786), differ 0, facade only 1, native only 84
+(from 155). Of the 84, thirteen refuse at parse: the `ms` literals whose
+authored quote characters are the recorded deliberate refusal; the rest
+refuse at render (the wire carries the tree, the renderer's own
+validation declines some carried states) - the next census's subject,
+recorded on #161.
+
 The facade keeps a content-addressed face cache (rs#153): a render request
 re-parses the same font bytes on every call, and the parse dominated the
 request cost by two orders of magnitude (about 26 ms per formula against
