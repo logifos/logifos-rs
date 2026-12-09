@@ -16,6 +16,7 @@ use math::{AssemblyPart, Direction, GlyphAssembly, GlyphVariant, MathConstant, M
 use reader::Reader;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 pub const MAX_FONT_BYTES: usize = 4_194_304;
 pub const MAX_FONTS: usize = 16;
@@ -347,7 +348,7 @@ pub struct StretchedGlyph {
 /// One provider per call. Every resource is validated before any glyph is selected.
 #[derive(Debug)]
 pub struct FontProvider {
-    faces: Vec<(String, FontFace)>,
+    faces: Vec<(String, Arc<FontFace>)>,
     used: Vec<usize>,
 }
 
@@ -406,13 +407,23 @@ impl FontProvider {
                 .ok_or_else(|| FontError::new(FontErrorKind::InvalidResources))?;
             faces.push((
                 id.to_owned(),
-                FontFace::load(resource.bytes, resource.face_index)?,
+                Arc::new(FontFace::load(resource.bytes, resource.face_index)?),
             ));
         }
         Ok(Self {
             faces,
             used: Vec::new(),
         })
+    }
+
+    /// Builds from pre-loaded faces in fallback order, for a boundary that
+    /// keeps a verified content-addressed face cache: the faces' bytes were
+    /// hash-checked by the caller, and `used` tracking starts empty.
+    pub fn from_faces(faces: Vec<(String, Arc<FontFace>)>) -> Self {
+        Self {
+            faces,
+            used: Vec::new(),
+        }
     }
 
     /// Accessing primary metrics or constants records that resource as used.

@@ -1,12 +1,30 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
-use logifos_layout::font::{FontProvider, FontResource};
+use logifos_layout::font::{FontFace, FontProvider};
 use logifos_layout::layout::{layout as layout_formula, LayoutOptions};
 use logifos_model::{Formula, FORMULA_CONTRACT};
 use logifos_svg::{emit as emit_svg, SvgOptions};
 use logifos_syntax_mathml::{parse as parse_mathml, transform as transform_mathml};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// How many parsed faces the boundary retains at most. Inserting beyond the
+/// capacity clears the cache first, so the retained memory stays bounded and
+/// a request stream that cycles fonts never accumulates them.
+const FACE_CACHE_ENTRIES: usize = 4;
+
+/// The boundary's content-addressed face cache (rs#153): a render request
+/// re-parses the same face bytes over and over, and the parse dominated the
+/// request cost by two orders of magnitude. The key is the `(sha256,
+/// face_index)` the request already proved against its own bytes - the hash
+/// check still runs on every request - so a hit serves exactly the bytes the
+/// caller sent. The cache retains engine-owned derived data keyed by content
+/// identity, not caller state: no request identity, no options, no bytes.
+fn face_cache() -> &'static Mutex<HashMap<(String, u16), Arc<FontFace>>> {
+    static CACHE: OnceLock<Mutex<HashMap<(String, u16), Arc<FontFace>>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 /// The formula contract identity, projected into the request identity shape.
 fn formula_contract_value() -> Value {
@@ -336,15 +354,6 @@ fn execute(
                     font["face_index"].as_u64().unwrap_or(0) as u16,
                 ));
             }
-            let resources: Vec<FontResource> = owned
-                .iter()
-                .map(|(id, hash, bytes, face_index)| FontResource {
-                    id,
-                    sha256: hash,
-                    bytes,
-                    face_index: *face_index,
-                })
-                .collect();
             let order: Vec<&str> = options
                 .get("fallback_order")
                 .and_then(Value::as_array)
@@ -352,8 +361,38 @@ fn execute(
                 .flatten()
                 .filter_map(Value::as_str)
                 .collect();
-            let mut provider = FontProvider::new(&resources, &order)
-                .map_err(|_| fail("INVALID_FONT", "/options/fonts"))?;
+            // Faces come from the verified content-addressed cache when the
+            // same (sha256, face_index) was parsed before; the parse is the
+            // per-request cost that mattered (rs#153). The bytes' hash was
+            // already checked in `fonts`, so a hit serves exactly the bytes
+            // the caller sent.
+            let mut faces = Vec::with_capacity(order.len());
+            for id in &order {
+                let resource = owned
+                    .iter()
+                    .find(|(resource_id, ..)| resource_id == id)
+                    .ok_or_else(|| fail("INVALID_FONT", "/options/fallback_order"))?;
+                let key = (resource.1.clone(), resource.3);
+                let mut cache = face_cache()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let face = match cache.get(&key) {
+                    Some(face) => face.clone(),
+                    None => {
+                        let face = Arc::new(
+                            FontFace::load(&resource.2, resource.3)
+                                .map_err(|_| fail("INVALID_FONT", "/options/fonts"))?,
+                        );
+                        if cache.len() >= FACE_CACHE_ENTRIES {
+                            cache.clear();
+                        }
+                        cache.insert(key, face.clone());
+                        face
+                    }
+                };
+                faces.push(((*id).to_owned(), face));
+            }
+            let mut provider = FontProvider::from_faces(faces);
             let font_size_px = options
                 .get("font_size_px")
                 .and_then(Value::as_f64)
