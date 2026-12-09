@@ -456,10 +456,17 @@ fn styled_from_hints(
                 );
             }
             "scriptlevel" => {
-                let level = value
-                    .as_str()
-                    .and_then(crate::ScriptLevel::parse)
-                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                // The MathML string spellings ("+1", "-1", "2") and the
+                // bare number the encode emits for an absolute level
+                // (Absolute(n) crosses as n) both decode.
+                let level = match value.as_str().and_then(crate::ScriptLevel::parse) {
+                    Some(level) => Some(level),
+                    None => value
+                        .as_u64()
+                        .filter(|level| *level <= u8::MAX as u64)
+                        .map(|level| crate::ScriptLevel::Absolute(level as u8)),
+                }
+                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
                 style.script_level = Some(level);
             }
             "mathvariant" => {
@@ -1897,6 +1904,7 @@ fn decode_tr(
         // The cell's alignment map builds the table's per-column alignment
         // (MathML's columnalign); a column nobody names keeps the default.
         let mut align = None;
+        let mut row_align = None;
         if let Some(options) = fields.get("parameter_two").filter(|value| !value.is_null()) {
             let map = options.as_object().ok_or_else(|| {
                 refusal(
@@ -1910,6 +1918,10 @@ fn decode_tr(
                     ("columnalign", Some("left")) => align = Some(ColumnAlign::Left),
                     ("columnalign", Some("center")) => align = Some(ColumnAlign::Center),
                     ("columnalign", Some("right")) => align = Some(ColumnAlign::Right),
+                    ("rowalign", Some("top")) => row_align = Some(crate::RowAlign::Top),
+                    ("rowalign", Some("center")) => row_align = Some(crate::RowAlign::Center),
+                    ("rowalign", Some("bottom")) => row_align = Some(crate::RowAlign::Bottom),
+                    ("rowalign", Some("baseline")) => row_align = Some(crate::RowAlign::Baseline),
                     _ => return Err(refusal(WireErrorCode::UnsupportedField, &key_path)),
                 }
             }
@@ -1927,7 +1939,21 @@ fn decode_tr(
                 budget,
             )?);
         }
-        out.push(Formula::Sequence(line));
+        // A cell's rowalign override keeps a direct Styled wrapper (the
+        // layout reads it beside the node); columnalign lifted into the
+        // table's per-column list above.
+        let cell = if let Some(spelling) = row_align.take() {
+            Formula::Styled {
+                style: crate::PresentationStyle {
+                    row_align: Some(spelling),
+                    ..crate::PresentationStyle::default()
+                },
+                content: Box::new(Formula::Sequence(line)),
+            }
+        } else {
+            Formula::Sequence(line)
+        };
+        out.push(cell);
         aligns.push(align);
     }
     Ok((out, aligns))
@@ -2100,7 +2126,12 @@ fn encode_node(
                 || style.indent_align.is_some()
                 || style.math_background.is_some()
                 || style.column_align.is_some()
-                || style.row_align.is_some();
+                || style.row_align.is_some()
+                // The dedicated variant and color carriers split a node
+                // that carries both into nested wrappers the decode cannot
+                // re-merge, so a combined node rides the hint carrier with
+                // both keys.
+                || (style.math_variant.is_some() && style.math_color.is_some());
             let derived = match style.display {
                 Some(MathDisplay::Block) => Some(true),
                 Some(MathDisplay::Inline) => Some(false),
@@ -2385,32 +2416,59 @@ fn encode_node(
                 let cells_path = pointer(&row_path, "fields/parameter_one");
                 let mut cells = Vec::with_capacity(row.len());
                 let mut row_aligns = Vec::with_capacity(row.len());
+                let mut cell_row_aligns = Vec::new();
                 for (cell_index, cell) in row.iter().enumerate() {
                     let cell_path = pointer(&cells_path, &cell_index.to_string());
                     let content_path = pointer(&cell_path, "fields/parameter_one");
-                    // Core 3.5: a cell's own alignments override its column's,
-                    // so a cell scoped to only them lifts into the table's
-                    // per-column alignment (rs#161) and the cell carries its
-                    // bare content.
-                    let (cell, cell_align) = match cell {
+                    // Core 3.5: a cell's own alignments override its
+                    // column's and row's. A cell scoped to only its column
+                    // alignment lifts into the table's per-column list; a
+                    // rowalign override keeps a direct wrapper on the wire,
+                    // spelled in the Td's options map (rs#161).
+                    let (cell, cell_align, cell_row_align) = match cell {
                         Formula::Styled {
                             style:
                                 style @ crate::PresentationStyle {
-                                    column_align: Some(align),
+                                    column_align,
+                                    row_align: row_align @ Some(_),
                                     ..
                                 },
                             content,
                         } if *style
                             == crate::PresentationStyle {
                                 column_align: style.column_align,
+                                row_align: style.row_align,
                                 ..crate::PresentationStyle::default()
                             } =>
                         {
-                            (content.as_ref(), Some(*align))
+                            // A rowalign-carrying wrapper rides the Td's
+                            // options; its columnalign still lifts into the
+                            // table's per-column list.
+                            (content.as_ref(), *column_align, *row_align)
                         }
-                        other => (other, None),
+                        Formula::Styled {
+                            style:
+                                style @ crate::PresentationStyle {
+                                    column_align: Some(align),
+                                    row_align: None,
+                                    ..
+                                },
+                            content,
+                        } if *style
+                            == crate::PresentationStyle {
+                                column_align: style.column_align,
+                                row_align: None,
+                                ..crate::PresentationStyle::default()
+                            } =>
+                        {
+                            (content.as_ref(), Some(*align), None)
+                        }
+                        other => (other, None, None),
                     };
                     row_aligns.push(cell_align);
+                    if let Some(row_align) = cell_row_align {
+                        cell_row_aligns.push((cell_index, row_align));
+                    }
                     // A cell's content is the mtd's child list: a Sequence
                     // crosses as its members, any other node as a one-member
                     // list (a bare token under an aligned mtd included).
@@ -2427,9 +2485,20 @@ fn encode_node(
                             budget,
                         )?);
                     }
+                    let mut cell_fields = json!({"parameter_one": children});
+                    if let Some(row_align) = cell_row_align {
+                        // The rowalign override keeps its wrapper through the
+                        // Td's options map (rs#161).
+                        cell_fields["parameter_two"] = json!({"rowalign": match row_align {
+                            crate::RowAlign::Top => "top",
+                            crate::RowAlign::Center => "center",
+                            crate::RowAlign::Bottom => "bottom",
+                            crate::RowAlign::Baseline => "baseline",
+                        }});
+                    }
                     cells.push(json!({
                         "class": "Math::Function::Td",
-                        "fields": {"parameter_one": children},
+                        "fields": cell_fields,
                     }));
                 }
                 encoded.push(json!({
