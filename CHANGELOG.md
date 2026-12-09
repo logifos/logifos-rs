@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+The render-stage census closes the wire's last asymmetric shapes
+(rs#161): an absolute scriptlevel decodes the bare number the encode
+emits, a variant and a color on one node ride a single hint carrier
+(the dedicated carriers split them into nested wrappers the decode
+cannot re-merge), and a cell's rowalign override rides the Td's options
+map and decodes back as the direct wrapper the layout reads beside the
+node. The wire now round-trips every shape the native stages render:
+`path_consistency` at the head reads both 6,897 (from 6,857), differ 0,
+facade only 1, native only 44 - the thirteen `ms` literals with
+authored quote characters (the recorded deliberate refusal) and
+thirty-one documents whose render exceeds the boundary's own size
+ceilings (`RESOURCE_LIMIT`: the response envelope and the glyph budget
+on the torture-size documents). Nothing the native stages render
+refuses at the boundary for a shape reason any more.
+
 The plurimath conversion corpus joins the grading (rs#94, slice (d)'s
 ground): `corpus/reference/katex-wire` - the export scripts/
 export-formula-wire.py derived from the KaTeX corpus through plurimath's

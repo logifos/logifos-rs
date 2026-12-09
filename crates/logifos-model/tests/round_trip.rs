@@ -1603,3 +1603,68 @@ fn the_sizing_and_table_styling_hints_round_trip() {
         table
     );
 }
+
+#[test]
+fn the_render_stage_shapes_round_trip_exactly() {
+    // An absolute scriptlevel crosses as the bare number and decodes back
+    // (the render-stage census, rs#161).
+    let level = Formula::Styled {
+        style: logifos_model::PresentationStyle {
+            script_level: Some(logifos_model::ScriptLevel::Absolute(0)),
+            ..logifos_model::PresentationStyle::default()
+        },
+        content: Box::new(Formula::Style(vec![Formula::Symbol("x".into())])),
+    };
+    let wire = level.to_wire().unwrap();
+    assert_eq!(wire["fields"]["hints"]["scriptlevel"], json!(0));
+    assert_eq!(
+        Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+        level
+    );
+
+    // A variant and a color on one node ride ONE hint carrier: the
+    // dedicated carriers would split them into nested wrappers the decode
+    // cannot re-merge (rs#161).
+    let combined = Formula::Styled {
+        style: logifos_model::PresentationStyle {
+            math_variant: Some(logifos_model::MathVariant::Italic),
+            math_color: Some(logifos_model::MathColor::parse("red").unwrap()),
+            ..logifos_model::PresentationStyle::default()
+        },
+        content: Box::new(Formula::Symbol("x".into())),
+    };
+    let wire = combined.to_wire().unwrap();
+    assert_eq!(wire["fields"]["hints"]["mathvariant"], json!("italic"));
+    assert_eq!(wire["fields"]["hints"]["mathcolor"], json!("red"));
+    assert_eq!(
+        Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+        combined
+    );
+
+    // A cell's rowalign override rides the Td's options map and decodes
+    // back as the direct wrapper the layout reads beside the node.
+    let table = Formula::Table(
+        vec![vec![
+            Formula::Styled {
+                style: logifos_model::PresentationStyle {
+                    row_align: Some(logifos_model::RowAlign::Top),
+                    ..logifos_model::PresentationStyle::default()
+                },
+                content: Box::new(Formula::Sequence(vec![Formula::Symbol("x".into())])),
+            },
+            Formula::Sequence(vec![Formula::Symbol("y".into())]),
+        ]],
+        logifos_model::TableStyle::default(),
+    );
+    let wire = table.to_wire().unwrap();
+    let cells = &wire["fields"]["value"][0]["fields"]["parameter_one"];
+    assert_eq!(
+        cells[0]["fields"]["parameter_two"],
+        json!({"rowalign": "top"})
+    );
+    assert!(cells[1]["fields"].get("parameter_two").is_none());
+    assert_eq!(
+        Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+        table
+    );
+}
