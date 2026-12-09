@@ -82,6 +82,20 @@ mod tests {
         }
     }
     #[test]
+    fn a_dense_flat_request_refuses_with_a_limit_before_materializing() {
+        // Depth 1, about 1.2 MB of bytes, but 600,001 decoded values: the
+        // count trips inside the decoder (rs#163), not on the tree budget
+        // after materialization, and the boundary keeps answering.
+        let dense = [b"[".as_slice(), &b"0,".repeat(600_000)[..], b"0]"].concat();
+        assert!(dense.len() < MAX_REQUEST_BYTES);
+        let reply = request_json(&dense);
+        assert_eq!(reply["ok"], false);
+        assert_eq!(reply["error"]["code"], "RESOURCE_LIMIT");
+        assert_eq!(reply["error"]["stage"], "decode");
+        let normal = request_json(br#"{"abi_version":1,"schema_version":1,"op":"negotiate"}"#);
+        assert_eq!(normal["ok"], true);
+    }
+    #[test]
     fn per_call_limits_do_not_leak() {
         let limited = request_json(br#"{"abi_version":1,"schema_version":1,"op":"negotiate","options":{"limits":{"response_bytes":10}}}"#);
         assert_eq!(limited["error"]["code"], "RESOURCE_LIMIT");

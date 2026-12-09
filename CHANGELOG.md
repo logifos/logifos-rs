@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+A request whose JSON decodes into more than 500,000 values now refuses with
+a typed `RESOURCE_LIMIT` inside the decoder, before materializing the tree
+(#163): a flat array is container depth 1 and fit the byte ceiling, yet its
+half-million boxed values outgrew the WASM artifact's 64 MiB linear memory
+and trapped the instance, invalidating it for every later caller. The new
+hard ceiling counts object keys and array members while decoding; the
+worst-case allocation it allows stays inside the memory cap. The refusal is
+the same code the runtime limits already speak, and the boundary keeps
+answering afterwards.
+
 The wire carries the presentation hints the layout already resolves: a
 styled wrapper (`Math::Formula::Styled`) whose `hints` map uses the MathML
 attribute spellings - `displaystyle`, `scriptlevel`, `mathvariant`,
