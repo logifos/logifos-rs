@@ -40,7 +40,7 @@ fetch_pinned() {
 
 node -e '
 const { sources } = require("./corpus/reference/sources.json");
-for (const s of sources) console.log(s.id + " " + s.repository + " " + s.revision + " " + s.subpath);
+for (const s of sources) { if (s.derived) continue; console.log(s.id + " " + s.repository + " " + s.revision + " " + s.subpath); }
 ' | while read -r id repo revision subpath; do
   fetch_pinned "$repo" "$revision" "$subpath" "corpus/reference/$id"
 done

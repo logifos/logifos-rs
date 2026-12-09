@@ -97,6 +97,62 @@
     },
     {
       "categories": {
+        "pass:emit:complete": 27,
+        "refusal:conversion:INCOMPLETE_TEXT_TRANSLATION": 8,
+        "refusal:conversion:PARSE_ERROR": 91,
+        "refusal:layout:MISSING_GLYPH": 2
+      },
+      "counts": {
+        "failure": 0,
+        "pass": 27,
+        "refusal": 101
+      },
+      "font": {
+        "id": "cambria-math",
+        "sha256": "fd0d6fea5a3318e39bdcd14bf60fb6bae5af787ce4dd42a048be2a1cf62a2d1f"
+      },
+      "id": "katex-wire",
+      "revision": "74dbffe4c50e5ed33d25e0f29caddf7e8db776ad",
+      "stage_counts": {
+        "conversion:refusal:INCOMPLETE_TEXT_TRANSLATION": 8,
+        "conversion:refusal:PARSE_ERROR": 91,
+        "emit:pass:complete": 27,
+        "layout:pass:complete": 27,
+        "layout:refusal:MISSING_GLYPH": 2,
+        "wire:pass:complete": 29
+      },
+      "total": 128
+    },
+    {
+      "categories": {
+        "pass:emit:complete": 28,
+        "refusal:conversion:INCOMPLETE_TEXT_TRANSLATION": 8,
+        "refusal:conversion:PARSE_ERROR": 91,
+        "refusal:layout:MISSING_GLYPH": 1
+      },
+      "counts": {
+        "failure": 0,
+        "pass": 28,
+        "refusal": 100
+      },
+      "font": {
+        "id": "stix-two-math",
+        "sha256": "562551b15b836e6e01d1b7350909baf3c8c8d83260c1190fbf4544333e6936de"
+      },
+      "id": "katex-wire",
+      "revision": "74dbffe4c50e5ed33d25e0f29caddf7e8db776ad",
+      "stage_counts": {
+        "conversion:refusal:INCOMPLETE_TEXT_TRANSLATION": 8,
+        "conversion:refusal:PARSE_ERROR": 91,
+        "emit:pass:complete": 28,
+        "layout:pass:complete": 28,
+        "layout:refusal:MISSING_GLYPH": 1,
+        "wire:pass:complete": 29
+      },
+      "total": 128
+    },
+    {
+      "categories": {
         "pass:emit:complete": 238,
         "refusal:layout:MISSING_GLYPH": 10,
         "refusal:layout:NOT_IMPLEMENTED": 14,
@@ -426,7 +482,7 @@
   ],
   "totals": {
     "failure": 0,
-    "pass": 13752,
-    "refusal": 4146
+    "pass": 13807,
+    "refusal": 4347
   }
 }

@@ -42,6 +42,12 @@
       "revision": "e657038b7f348a91fabd06da192aedef137bd2f2",
       "subpath": "tests",
       "description": "The incumbent's fixtures (the canonical lasem repository; the plurimath/lasem-ruby rewrite carries no fixtures) - the corpus logifos must beat before Lasem retires."
+    },
+    {
+      "id": "katex-wire",
+      "derived": true,
+      "revision": "74dbffe4c50e5ed33d25e0f29caddf7e8db776ad",
+      "description": "The KaTeX corpus carried through plurimath's conversion boundary (rs#94): scripts/export-formula-wire.py derives the per-case Formula wire payloads and typed conversion refusals from the katex corpus at the plurimath-rs revision above; the directory grades its committed manifest as written (the export records the boundary provenance), and the fetch script skips it."
     }
   ]
 }
