@@ -173,24 +173,33 @@ fn authored_alignment_hints_ride_the_hint_carrier() {
     }
 }
 
-/// Core 3.5: the column alignment rides the table's options map (rs#161),
-/// while the row lines remain beyond the wire and refuse typed.
+/// Core 3.5: the table's styling rides the options map (rs#161): the
+/// column alignment and the row lines both cross, and an unknown spelling
+/// inside a known key still refuses typed.
 #[test]
-fn authored_table_styling_splits_between_the_carrier_and_a_refusal() {
+fn authored_table_styling_rides_the_options_map() {
+    for source in [
+        "<math><mtable columnalign='left'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
+        "<math><mtable rowlines='solid'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
+        "<math><mtable rowspacing='8pt' columnspacing='1em'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
+        "<math><mtable width='200px' side='left'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
+    ] {
+        let request = json!({
+            "abi_version": 1, "schema_version": 1,
+            "op": "parse", "format": "mathml", "source": source,
+        });
+        let reply = request_json(request.to_string().as_bytes());
+        assert_eq!(reply["ok"], true, "{source}: {reply}");
+    }
+    // An unknown spelling inside the known key refuses at the transform,
+    // before the wire: the native stages refuse it too.
     let request = json!({
         "abi_version": 1, "schema_version": 1,
         "op": "parse", "format": "mathml",
-        "source": "<math><mtable columnalign='left'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
+        "source": "<math><mtable rowlines='dotted'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
     });
     let reply = request_json(request.to_string().as_bytes());
-    assert_eq!(reply["ok"], true, "{reply}");
-    let request = json!({
-        "abi_version": 1, "schema_version": 1,
-        "op": "parse", "format": "mathml",
-        "source": "<math><mtable rowlines='solid'><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
-    });
-    let reply = request_json(request.to_string().as_bytes());
-    assert_eq!(reply["error"]["code"], "WIRE_FAILED", "{reply}");
+    assert_eq!(reply["error"]["code"], "TRANSFORM_FAILED", "{reply}");
 }
 
 /// Core 3.3.6.2: mpadded lays its content out unchanged and reports the

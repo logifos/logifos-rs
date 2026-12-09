@@ -2093,6 +2093,8 @@ fn encode_node(
                 || style.symmetric.is_some()
                 || style.math_size.is_some()
                 || style.script_size_multiplier.is_some()
+                || style.script_min_size.is_some()
+                || style.max_size.is_some()
                 || style.numerator_align.is_some()
                 || style.denominator_align.is_some()
                 || style.indent_align.is_some()
@@ -2375,11 +2377,6 @@ fn encode_node(
             ("Math::Function::Sqrt", json!({"parameter_one": first}))
         }
         Formula::Table(rows, style) => {
-            // The envelope carries only the two rule spellings; any other
-            // styled field refuses rather than dropping.
-            if style.exceeds_wire() {
-                return Err(refusal(WireErrorCode::UnsupportedField, &fields_path));
-            }
             let value_path = pointer(&fields_path, "value");
             let mut encoded = Vec::with_capacity(rows.len());
             let mut row_align_maps = Vec::with_capacity(rows.len());
@@ -2414,11 +2411,15 @@ fn encode_node(
                         other => (other, None),
                     };
                     row_aligns.push(cell_align);
-                    let content = cell
-                        .sequence()
-                        .ok_or_else(|| refusal(WireErrorCode::UnsupportedField, &content_path))?;
-                    let mut children = Vec::with_capacity(content.len());
-                    for (child_index, child) in content.iter().enumerate() {
+                    // A cell's content is the mtd's child list: a Sequence
+                    // crosses as its members, any other node as a one-member
+                    // list (a bare token under an aligned mtd included).
+                    let members: Vec<&Formula> = match cell.sequence() {
+                        Some(items) => items.iter().collect(),
+                        None => vec![cell],
+                    };
+                    let mut children = Vec::with_capacity(members.len());
+                    for (child_index, child) in members.iter().enumerate() {
                         children.push(encode_node(
                             child,
                             &pointer(&content_path, &child_index.to_string()),
@@ -2443,12 +2444,41 @@ fn encode_node(
             // (rs#161).
             let mut fields = json!({"value": encoded});
             let mut options = json!({});
-            for (key, lines) in [("columnlines", style.column_lines), ("frame", style.frame)] {
+            for (key, lines) in [
+                ("columnlines", style.column_lines),
+                ("frame", style.frame),
+                ("rowlines", style.row_lines),
+            ] {
                 match lines {
                     TableLines::None => {}
                     TableLines::Solid => options[key] = json!("solid"),
                     TableLines::Dashed => options[key] = json!("dashed"),
                 }
+            }
+            // The spacing lists and the width are the CSS spellings the
+            // decode parses back (rs#161, mirroring plurimath's table
+            // attributes).
+            let css_list = |lengths: &[crate::Length]| {
+                json!(lengths
+                    .iter()
+                    .map(|length| length.to_css())
+                    .collect::<Vec<_>>()
+                    .join(" "))
+            };
+            if !style.row_spacing.is_empty() {
+                options["rowspacing"] = css_list(&style.row_spacing);
+            }
+            if !style.column_spacing.is_empty() {
+                options["columnspacing"] = css_list(&style.column_spacing);
+            }
+            if let Some(width) = style.width {
+                options["width"] = json!(width.to_css());
+            }
+            if let Some(side) = style.side {
+                options["side"] = json!(match side {
+                    crate::LabelSide::Left => "left",
+                    crate::LabelSide::Right => "right",
+                });
             }
             let align_spelling = |align: &crate::ColumnAlign| match align {
                 crate::ColumnAlign::Left => "left",
