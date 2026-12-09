@@ -18,6 +18,20 @@ pub enum ScriptLevel {
     Subtract(u8),
 }
 
+impl ScriptLevel {
+    /// The MathML spelling: an absolute level, or a shift `+n` / `-n`.
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            v if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => {
+                Self::Absolute(v.parse().ok()?)
+            }
+            v if v.starts_with('+') => Self::Add(v[1..].parse().ok()?),
+            v if v.starts_with('-') => Self::Subtract(v[1..].parse().ok()?),
+            _ => return None,
+        })
+    }
+}
+
 /// Typed hints whose owning element is validated at each stage boundary.
 /// Group hints inherit; spacing, accent and alignment belong to their operator,
 /// over-script construct or table cell. `display` is valid only on math.

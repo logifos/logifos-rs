@@ -40,6 +40,33 @@ pub struct Length {
 }
 
 impl Length {
+    /// An authored CSS length: a number with one of the units the engine
+    /// spells (`em`, `ex`, `px`, `pt`, `%`), or the unitless px form.
+    pub fn parse(value: &str) -> Option<Self> {
+        let text = value.trim();
+        if text.is_empty() {
+            return None;
+        }
+        let split = text
+            .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+'))
+            .unwrap_or(text.len());
+        let (number, unit) = text.split_at(split);
+        let value: f64 = number.parse().ok()?;
+        if !value.is_finite() {
+            return None;
+        }
+        let unit = match unit {
+            "em" => LengthUnit::Em,
+            "ex" => LengthUnit::Ex,
+            "px" => LengthUnit::Px,
+            "pt" => LengthUnit::Pt,
+            "%" => LengthUnit::Percent,
+            "" if number.ends_with('0') => LengthUnit::Px,
+            _ => return None,
+        };
+        Some(Self { value, unit })
+    }
+
     /// The CSS-pixel extent at a font size and ex height. Percentages
     /// resolve to zero, per Core's mspace presentational-hint rules.
     pub fn px(&self, font_size_px: f64, ex_px: f64) -> f64 {

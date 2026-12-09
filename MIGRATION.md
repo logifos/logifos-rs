@@ -216,6 +216,12 @@ the known differences are:
 
 ### Evolution
 
+* Unreleased - a logifos extension: the styled wrapper
+  `Math::Formula::Styled` carries the presentation hints the layout
+  resolves, keyed by their MathML attribute spellings, and the writer emits
+  it for a styled node whose hints have no dedicated carrier (rs#161). The
+  generic Symbol carrier gains an operator marker, so an unknown operator
+  keeps its spacing through the wire (rs#155c).
 * Unreleased - the conversion vocabulary decodes: `Math::Number`,
   `Function::Text`, `Function::{Left,Right}`, `Function::{Vec,Dot,Ubrace}`,
   the named functions, `Function::{Sum,Int,Base,Rule,Color}`, the
