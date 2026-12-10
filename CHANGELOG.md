@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+The LaTeX syntax crate lands (rs#94, gate 4): `logifos-syntax-latex` -
+a math-mode parser into its own token tree, a transformer into the
+engine's Formula tree, and the canonical writer back, mirroring the
+MathML crate's surface (`parse`, `transform`, `write`, typed refusals).
+Every construct targets the tree the native MathML path builds for the
+same shape - single letters are italic identifiers, digit runs upright
+numbers, operator characters the canonical spellings - and the crate's
+law is the round trip: `parse` -> `transform` -> `write` ->
+`transform` is identity on the Formula for everything the writer emits,
+verified over the whole KaTeX screenshotter corpus. The corpus's
+`latex` input kind now grades through the crate (it refused as
+`latex_not_yet_supported` before): the engine's own parser renders 25 of
+the 128 KaTeX sources end to end, 103 refuse typed - 89 transform-time
+`unsupported_syntax` for commands the crate does not speak yet, 8 parse
+malformations, 5 writer refusals for constructs LaTeX cannot re-express
+here, one `MISSING_GLYPH` - and the scoreboard moves accordingly: pass
+13,807 -> 13,857, refusal 4,146 -> 4,297, failure 0 - the contract line,
+unchanged. The plurimath conversion boundary keeps serving the sources
+this crate does not cover yet; widening the command vocabulary is
+follow-up work on the same crate. The facade's `parse` still speaks
+MathML only: exposing LaTeX over the wire is a contract change, kept
+out of this gate.
+
 The render-stage census closes the wire's last asymmetric shapes
 (rs#161): an absolute scriptlevel decodes the bare number the encode
 emits, a variant and a color on one node ride a single hint carrier

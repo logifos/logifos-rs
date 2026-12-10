@@ -5,6 +5,7 @@ members = [
     "crates/logifos-json",
     "crates/logifos-model",
     "crates/logifos-syntax-mathml",
+    "crates/logifos-syntax-latex",
     "crates/logifos-layout",
     "crates/logifos-svg",
     "crates/logifos-facade",

@@ -13,6 +13,7 @@ logifos-json = { path = "../logifos-json" }
 logifos-facade = { path = "../logifos-facade" }
 logifos-layout = { path = "../logifos-layout" }
 logifos-model = { path = "../logifos-model" }
+logifos-syntax-latex = { path = "../logifos-syntax-latex" }
 logifos-syntax-mathml = { path = "../logifos-syntax-mathml" }
 logifos-svg = { path = "../logifos-svg" }
 serde_json.workspace = true
