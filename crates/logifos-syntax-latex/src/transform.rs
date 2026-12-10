@@ -35,10 +35,6 @@ fn transform_body(tokens: &[Token]) -> Result<Vec<Formula>, ParseError> {
     while index < tokens.len() {
         let token = &tokens[index];
         index += 1;
-        // A braced group with several children flattens into the body: the
-        // writer has no group boundary to restore, so the flat reparse must
-        // match. A script's braced nucleus keeps its group (the binding is
-        // the script's, in transform_token).
         if let Token::Group(inner) = token {
             if inner.is_empty() {
                 // `{}` is the null delimiter's extent: it survives as a
@@ -46,13 +42,22 @@ fn transform_body(tokens: &[Token]) -> Result<Vec<Formula>, ParseError> {
                 nodes.push(Formula::Sequence(Vec::new()));
                 continue;
             }
-            let grouped = transform_body(inner)?;
-            nodes.extend(grouped);
+            // A group is a boundary: the writer writes a nested sequence
+            // back inside a group, so the reparse keeps the same shape.
+            nodes.push(transform_token(token)?);
             continue;
         }
         match token {
-            Token::Command { name, args } if is_style_modifier(name) => {
-                let style = style_modifier(name, args)?;
+            Token::Command { name, args }
+                if is_style_modifier(name) || is_size_switch(name) || is_variant_switch(name) =>
+            {
+                let style = if is_style_modifier(name) {
+                    style_modifier(name, args)?
+                } else if is_size_switch(name) {
+                    size_switch(name)?
+                } else {
+                    variant_switch(name)
+                };
                 // A switch immediately followed by a group scopes to that
                 // group (the writer's spelling); otherwise it scopes to the
                 // rest of the body, like LaTeX's switches do.
@@ -69,6 +74,23 @@ fn transform_body(tokens: &[Token]) -> Result<Vec<Formula>, ParseError> {
             Token::Command { name, args } if args.is_empty() && is_spacing(name) => {
                 nodes.push(Formula::Space(Some(spacing(name)), None, None));
             }
+            Token::Command { name, args }
+                if matches!(name.as_str(), "kern" | "mkern" | "hspace") =>
+            {
+                let dimension =
+                    token_text(args.first().ok_or_else(|| fail(0, "a missing argument"))?)
+                        .ok_or_else(|| fail(0, "the argument must be a dimension"))?;
+                nodes.push(Formula::Space(
+                    Some(Length::parse(&dimension).ok_or_else(|| fail(0, "unknown dimension"))?),
+                    None,
+                    None,
+                ));
+            }
+            Token::Command { name, args } if name == "verb" || name == "text" || name == "mbox" => {
+                let text = token_text(args.first().ok_or_else(|| fail(0, "a missing argument"))?)
+                    .ok_or_else(|| fail(0, "the argument must be literal text"))?;
+                nodes.push(Formula::Symbol(text));
+            }
             _ => nodes.push(transform_token(token)?),
         }
     }
@@ -77,6 +99,70 @@ fn transform_body(tokens: &[Token]) -> Result<Vec<Formula>, ParseError> {
 
 fn is_style_modifier(name: &str) -> bool {
     matches!(name, "displaystyle" | "textstyle" | "color" | "textcolor")
+}
+
+/// The size and script-style switches: named lengths and script levels.
+fn is_size_switch(name: &str) -> bool {
+    matches!(
+        name,
+        "scriptsize"
+            | "footnotesize"
+            | "small"
+            | "normalsize"
+            | "large"
+            | "Large"
+            | "LARGE"
+            | "huge"
+            | "Huge"
+            | "scriptstyle"
+            | "scriptscriptstyle"
+    )
+}
+
+fn size_switch(name: &str) -> Result<PresentationStyle, ParseError> {
+    let em = |value: f64| Length {
+        value,
+        unit: LengthUnit::Em,
+    };
+    let mut style = PresentationStyle::default();
+    match name {
+        "scriptsize" => style.math_size = Some(em(0.7)),
+        "footnotesize" => style.math_size = Some(em(0.8)),
+        "small" => style.math_size = Some(em(0.9)),
+        "normalsize" => style.math_size = Some(em(1.0)),
+        "large" => style.math_size = Some(em(1.2)),
+        "Large" => style.math_size = Some(em(1.44)),
+        "LARGE" => style.math_size = Some(em(1.72)),
+        "huge" => style.math_size = Some(em(2.07)),
+        "Huge" => style.math_size = Some(em(2.49)),
+        "scriptstyle" => {
+            style.script_level = Some(logifos_model::ScriptLevel::Add(1));
+            style.displaystyle = Some(false);
+        }
+        "scriptscriptstyle" => {
+            style.script_level = Some(logifos_model::ScriptLevel::Add(2));
+            style.displaystyle = Some(false);
+        }
+        _ => unreachable!("is_size_switch gates the match"),
+    }
+    Ok(style)
+}
+
+/// The legacy font switches: the variant scopes like a switch does.
+fn is_variant_switch(name: &str) -> bool {
+    matches!(name, "bf" | "rm" | "it")
+}
+
+fn variant_switch(name: &str) -> PresentationStyle {
+    let variant = match name {
+        "bf" => MathVariant::Bold,
+        "rm" => MathVariant::Normal,
+        _ => MathVariant::Italic,
+    };
+    PresentationStyle {
+        math_variant: Some(variant),
+        ..PresentationStyle::default()
+    }
 }
 
 fn style_modifier(name: &str, args: &[Vec<Token>]) -> Result<PresentationStyle, ParseError> {
@@ -153,11 +239,11 @@ fn variant_run(tokens: &[Token], variant: MathVariant) -> Result<Formula, ParseE
 
 fn atom_variant(atom: &str, variant: MathVariant) -> Formula {
     let mut nodes = Vec::new();
-    let mut digits = String::new();
+    let mut run = String::new();
     for character in atom.chars() {
         if character.is_ascii_alphabetic() {
-            if !digits.is_empty() {
-                nodes.push(Formula::Symbol(std::mem::take(&mut digits)));
+            if !run.is_empty() {
+                nodes.push(Formula::Symbol(std::mem::take(&mut run)));
             }
             nodes.push(Formula::Styled {
                 style: PresentationStyle {
@@ -166,12 +252,24 @@ fn atom_variant(atom: &str, variant: MathVariant) -> Formula {
                 },
                 content: Box::new(Formula::Symbol(character.to_string())),
             });
+        } else if character.is_ascii_digit() || character == '.' {
+            run.push(character);
+        } else if let Some(spelling) =
+            logifos_model::canonical_operator_spelling(&character.to_string())
+        {
+            if !run.is_empty() {
+                nodes.push(Formula::Symbol(std::mem::take(&mut run)));
+            }
+            nodes.push(Formula::Operator(spelling.to_owned()));
         } else {
-            digits.push(character);
+            if !run.is_empty() {
+                nodes.push(Formula::Symbol(std::mem::take(&mut run)));
+            }
+            nodes.push(Formula::Symbol(character.to_string()));
         }
     }
-    if !digits.is_empty() {
-        nodes.push(Formula::Symbol(digits));
+    if !run.is_empty() {
+        nodes.push(Formula::Symbol(run));
     }
     match nodes.len() {
         1 => nodes.into_iter().next().unwrap(),
@@ -303,21 +401,21 @@ fn transform_command(name: &str, args: &[Vec<Token>]) -> Result<Formula, ParseEr
         ])),
         "sqrt" if args.len() == 1 => Ok(Formula::Sqrt(Box::new(one(0)?))),
         "sqrt" => Ok(Formula::Root(Box::new(one(1)?), Box::new(one(0)?))),
-        "text" | "mbox" | "operatorname" | "mathrm" => {
+        "text" | "mbox" | "verb" | "operatorname" | "mathrm" => {
             let text = token_text(args.first().ok_or_else(|| fail(0, "a missing argument"))?)
                 .ok_or_else(|| fail(0, "the argument must be literal text"))?;
             Ok(Formula::Symbol(text))
         }
         "textbf" | "mathbf" | "boldsymbol" | "mathbb" | "mathfrak" | "mathcal" | "mathsf"
-        | "mathtt" | "mathit" | "textrm" => {
+        | "mathtt" | "mathit" | "textrm" | "textsf" | "texttt" | "textnormal" | "mathscr" => {
             let variant = match name {
                 "textbf" | "mathbf" | "boldsymbol" => MathVariant::Bold,
                 "mathbb" => MathVariant::DoubleStruck,
                 "mathfrak" => MathVariant::Fraktur,
-                "mathcal" => MathVariant::Script,
-                "mathsf" => MathVariant::SansSerif,
-                "mathtt" => MathVariant::Monospace,
-                "mathit" => MathVariant::Italic,
+                "mathcal" | "mathscr" => MathVariant::Script,
+                "mathsf" | "textsf" => MathVariant::SansSerif,
+                "mathtt" | "texttt" => MathVariant::Monospace,
+                "mathit" | "textit" => MathVariant::Italic,
                 _ => MathVariant::Normal,
             };
             // The command's variant IS the letters' variant: building the
@@ -415,6 +513,113 @@ fn transform_command(name: &str, args: &[Vec<Token>]) -> Result<Formula, ParseEr
         "left" | "big" | "Big" | "bigg" | "Bigg" | "bigl" | "Bigl" | "biggl" | "Biggl" | "bigm"
         | "Bigm" | "biggm" | "Biggm" | "middle" => delimiter(args),
         "right" => delimiter(args),
+        "underrightarrow" => Ok(Formula::Under(
+            Box::new(one(0)?),
+            Box::new(Formula::Operator("→".into())),
+        )),
+        "cancel" => Ok(Formula::Menclose {
+            notation: "updiagonalstrike".into(),
+            content: Box::new(one(0)?),
+        }),
+        "bcancel" => Ok(Formula::Menclose {
+            notation: "downdiagonalstrike".into(),
+            content: Box::new(one(0)?),
+        }),
+        "xcancel" => Ok(Formula::Menclose {
+            notation: "updiagonalstrike downdiagonalstrike".into(),
+            content: Box::new(one(0)?),
+        }),
+        "colorbox" => {
+            let spelling = args
+                .first()
+                .and_then(|tokens| token_text(tokens))
+                .ok_or_else(|| fail(0, "a color name is required"))?;
+            let color = MathColor::parse(&spelling).ok_or_else(|| fail(0, "unknown color name"))?;
+            let content = one(1)?;
+            Ok(Formula::Styled {
+                style: PresentationStyle {
+                    math_background: Some(color),
+                    ..PresentationStyle::default()
+                },
+                content: Box::new(content),
+            })
+        }
+        "raisebox" => Ok(Formula::PaddedBox {
+            width: None,
+            height: None,
+            depth: None,
+            left_space: None,
+            vertical_offset: args
+                .first()
+                .and_then(|tokens| token_text(tokens))
+                .and_then(|text| Length::parse(&text)),
+            content: vec![one(1)?],
+        }),
+        "xrightarrow" | "xleftarrow" | "xleftrightarrow" => {
+            let arrow = match name {
+                "xrightarrow" => "→",
+                "xleftarrow" => "←",
+                _ => "↔",
+            };
+            let base = Formula::Operator(arrow.into());
+            match args.len() {
+                0 => Ok(base),
+                1 => Ok(Formula::Over(Box::new(base), Box::new(one(0)?))),
+                _ => Ok(Formula::UnderOver(
+                    Box::new(base),
+                    Box::new(one(0)?),
+                    Box::new(one(1)?),
+                )),
+            }
+        }
+        "KaTeX" | "TeX" | "LaTeX" => Ok(Formula::Symbol(match name {
+            "KaTeX" => "KaTeX".to_owned(),
+            "TeX" => "TeX".to_owned(),
+            _ => "LaTeX".to_owned(),
+        })),
+        "bmod" => Ok(Formula::Operator("mod".into())),
+        "pmod" => Ok(Formula::Sequence(vec![
+            Formula::Space(
+                Some(Length {
+                    value: 6.0 / 18.0,
+                    unit: LengthUnit::Em,
+                }),
+                None,
+                None,
+            ),
+            Formula::Symbol("(mod ".into()),
+            one(0)?,
+            Formula::Symbol(")".into()),
+        ])),
+        "mod" => Ok(Formula::Sequence(vec![
+            Formula::Space(
+                Some(Length {
+                    value: 5.0 / 18.0,
+                    unit: LengthUnit::Em,
+                }),
+                None,
+                None,
+            ),
+            Formula::Symbol("mod ".into()),
+            one(0)?,
+        ])),
+        "pod" => Ok(Formula::Sequence(vec![
+            Formula::Space(
+                Some(Length {
+                    value: 5.0 / 18.0,
+                    unit: LengthUnit::Em,
+                }),
+                None,
+                None,
+            ),
+            Formula::Symbol("(".into()),
+            one(0)?,
+            Formula::Symbol(")".into()),
+        ])),
+        "sin" | "cos" | "tan" | "cot" | "sec" | "csc" | "log" | "ln" | "lim" | "min" | "max"
+        | "gcd" | "exp" | "arg" | "det" | "dim" | "sup" | "inf" | "ker" | "deg" | "hom"
+        | "arcsin" | "arccos" | "arctan" => Ok(Formula::Symbol(name.to_owned())),
+        "mathstrut" => Ok(Formula::Phantom(vec![Formula::Symbol("(".into())])),
         "substack" => Err(fail(0, "substack is not supported yet")),
         _ => Err(fail(0, "unknown command")),
     }

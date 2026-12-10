@@ -239,6 +239,32 @@ impl<'a> Parser<'a> {
         Err(self.fail(ParseErrorKind::MalformedLatex, "unclosed group"))
     }
 
+    /// One LaTeX dimension: an optional sign, digits with an optional
+    /// decimal point, and a unit (`em`, `ex`, `px`, `pt`, `mu`).
+    fn read_dimension(&mut self) -> Result<String, ParseError> {
+        self.skip_spaces();
+        let start = self.offset;
+        if matches!(self.peek(), Some(b'-') | Some(b'+')) {
+            self.offset += 1;
+        }
+        while matches!(self.peek(), Some(b) if b.is_ascii_digit() || b == b'.') {
+            self.offset += 1;
+        }
+        for unit in ["em", "ex", "px", "pt", "mu"] {
+            if self.source[self.offset..].starts_with(unit) {
+                self.offset += unit.len();
+                let text = self.source[start..self.offset].to_owned();
+                if text.len() > unit.len() {
+                    return Ok(text);
+                }
+                self.offset = start;
+                return Err(self.fail(ParseErrorKind::MalformedLatex, "a dimension is required"));
+            }
+        }
+        self.offset = start;
+        Err(self.fail(ParseErrorKind::MalformedLatex, "a dimension is required"))
+    }
+
     /// Parses tokens until the closer (an unmatched `}` at this depth) or
     /// the end of source.
     fn parse_body(&mut self, closer: Option<u8>) -> Result<Vec<Token>, ParseError> {
@@ -404,6 +430,35 @@ impl<'a> Parser<'a> {
             return Ok(Token::Command {
                 name,
                 args: vec![vec![Token::Atom(text)]],
+            });
+        }
+        if name == "verb" {
+            // \verb|...|: the delimiter is the next character, the content
+            // runs verbatim to the next occurrence.
+            let delimiter = self.bump().ok_or_else(|| {
+                self.fail(ParseErrorKind::MalformedLatex, "verb needs a delimiter")
+            })?;
+            let start = self.offset;
+            while let Some(byte) = self.peek() {
+                if byte == delimiter {
+                    let text = self.source[start..self.offset].to_owned();
+                    self.offset += 1;
+                    return Ok(Token::Command {
+                        name,
+                        args: vec![vec![Token::Atom(text)]],
+                    });
+                }
+                self.offset += 1;
+            }
+            return Err(self.fail(ParseErrorKind::MalformedLatex, "unclosed verb"));
+        }
+        // Dimension commands read one raw dimension argument (braced or
+        // bare): `-1.5em`, `0.7em`.
+        if matches!(name.as_str(), "kern" | "mkern" | "hspace") {
+            let dimension = self.read_dimension()?;
+            return Ok(Token::Command {
+                name,
+                args: vec![vec![Token::Atom(dimension)]],
             });
         }
         match name.as_str() {

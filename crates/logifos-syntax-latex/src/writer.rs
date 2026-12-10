@@ -11,6 +11,7 @@ use logifos_model::{Formula, Length, LengthUnit, MathVariant};
 /// symbol vocabulary that arrives as an operator spelling. An empty LaTeX
 /// side writes nothing (an invisible operator paints nothing).
 static OPERATORS: &[(&str, &str)] = &[
+    ("mod", "\\bmod "),
     ("α", "\\alpha "),
     ("β", "\\beta "),
     ("γ", "\\gamma "),
@@ -198,7 +199,16 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
                 return Ok(());
             }
             for child in children {
-                write_node(child, out)?;
+                // A nested sequence is a boundary the source had (a
+                // \binom, a scoped group): it writes inside a group so
+                // the reparse keeps the same tree shape.
+                if matches!(child, Formula::Sequence(_)) {
+                    out.push('{');
+                    write_node(child, out)?;
+                    out.push('}');
+                } else {
+                    write_node(child, out)?;
+                }
             }
         }
         Formula::Styled { style, content } => write_styled(style, content, out)?,
@@ -267,6 +277,20 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
             }
         }
         Formula::UnderOver(a, b, c) => {
+            if let Formula::Operator(spelling) = a.as_ref() {
+                let command = match spelling.as_str() {
+                    "→" => Some("\\xrightarrow"),
+                    "←" => Some("\\xleftarrow"),
+                    "↔" => Some("\\xleftrightarrow"),
+                    _ => None,
+                };
+                if let Some(command) = command {
+                    out.push_str(command);
+                    push_group(b, out)?;
+                    push_group(c, out)?;
+                    return Ok(());
+                }
+            }
             write_nucleus(a, out);
             out.push_str("_{");
             write_node(b, out)?;
@@ -282,7 +306,7 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
                     "an unnamed space has no LaTeX spelling",
                 )
             })?;
-            out.push_str(space_name(width).ok_or_else(|| {
+            out.push_str(&space_name(width).ok_or_else(|| {
                 WriteError::new(
                     WriteErrorKind::UnsupportedConstruct,
                     "the space has no named LaTeX spelling",
@@ -296,10 +320,36 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
             }
             out.push('}');
         }
-        Formula::Menclose { notation, content } if notation.as_ref() == "box" => {
-            out.push_str("\\boxed{");
-            write_node(content, out)?;
+        Formula::Menclose { notation, content }
+            if matches!(
+                notation.as_ref(),
+                "box"
+                    | "updiagonalstrike"
+                    | "downdiagonalstrike"
+                    | "updiagonalstrike downdiagonalstrike"
+            ) =>
+        {
+            let command = match notation.as_ref() {
+                "box" => "\\boxed",
+                "updiagonalstrike" => "\\cancel",
+                "downdiagonalstrike" => "\\bcancel",
+                _ => "\\xcancel",
+            };
+            out.push_str(command);
+            push_group(content, out)?;
+        }
+        Formula::PaddedBox {
+            width: None,
+            height: None,
+            depth: None,
+            left_space: None,
+            vertical_offset: Some(offset),
+            content,
+        } if content.len() == 1 => {
+            out.push_str("\\raisebox{");
+            out.push_str(&offset.to_css());
             out.push('}');
+            push_group(&content[0], out)?;
         }
         _ => {
             return Err(WriteError::new(
@@ -316,7 +366,12 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
 fn write_nucleus(inner: &Formula, out: &mut String) {
     match inner {
         Formula::Symbol(text)
-            if text.chars().count() == 1 && !text.chars().next().unwrap().is_ascii_alphabetic() =>
+            if text.chars().count() == 1
+                && text
+                    .chars()
+                    .next()
+                    .map(|character| character.is_ascii_digit())
+                    == Some(true) =>
         {
             out.push_str(&symbol_latex(text));
         }
@@ -393,6 +448,7 @@ fn under_accent(glyph: &Formula) -> Option<&'static str> {
     };
     match spelling.as_str() {
         "_" => Some("underline"),
+        "→" => Some("underrightarrow"),
         "⏟" => Some("underbrace"),
         _ => None,
     }
@@ -452,12 +508,68 @@ fn write_styled(
         push_group(content, out)?;
         return Ok(());
     }
+    if let Some(background) = style.math_background {
+        out.push_str("\\colorbox{");
+        out.push_str(&background.spelling());
+        out.push('}');
+        push_group(content, out)?;
+        return Ok(());
+    }
+    if let Some(level) = style.script_level {
+        let command = match (level, style.displaystyle) {
+            (logifos_model::ScriptLevel::Add(1), Some(false)) => Some("\\scriptstyle"),
+            (logifos_model::ScriptLevel::Add(2), Some(false)) => Some("\\scriptscriptstyle"),
+            _ => None,
+        };
+        if let Some(command) = command {
+            out.push_str(command);
+            push_group(content, out)?;
+            return Ok(());
+        }
+    }
+    if let Some(size) = style.math_size {
+        if size.unit == LengthUnit::Em {
+            let command = [
+                (0.7, "\\scriptsize"),
+                (0.8, "\\footnotesize"),
+                (0.9, "\\small"),
+                (1.0, "\\normalsize"),
+                (1.2, "\\large"),
+                (1.44, "\\Large"),
+                (1.72, "\\LARGE"),
+                (2.07, "\\huge"),
+                (2.49, "\\Huge"),
+            ]
+            .into_iter()
+            .find(|(value, _)| (size.value - value).abs() < 1e-9)
+            .map(|(_, command)| command);
+            if let Some(command) = command {
+                out.push_str(command);
+                push_group(content, out)?;
+                return Ok(());
+            }
+        }
+    }
+    // \dfrac/\tfrac: a display switch over a fraction writes the direct
+    // command, whose own scoping matches.
     if style.displaystyle == Some(true) {
+        if let Formula::Fraction(a, b) = content {
+            out.push_str("\\dfrac");
+            push_group(a, out)?;
+            push_group(b, out)?;
+            return Ok(());
+        }
         out.push_str("\\displaystyle");
         push_group(content, out)?;
         return Ok(());
     }
     if style.displaystyle == Some(false) {
+        if let Formula::Fraction(a, b) = content {
+            out.push_str("\\tfrac");
+            push_group(a, out)?;
+            push_group(b, out)?;
+            return Ok(());
+        }
         out.push_str("\\textstyle");
         push_group(content, out)?;
         return Ok(());
@@ -468,17 +580,19 @@ fn write_styled(
     ))
 }
 
-fn space_name(width: &Length) -> Option<&'static str> {
+fn space_name(width: &Length) -> Option<String> {
     if width.unit != LengthUnit::Em {
-        return None;
+        // Non-em dimensions ride \kern with their own spelling.
+        return Some(format!("\\kern{{{}}}", width.to_css()));
     }
     match width.value {
-        value if (value - 1.0).abs() < 1e-9 => Some("\\quad "),
-        value if (value - 2.0).abs() < 1e-9 => Some("\\qquad "),
-        value if (value - 3.0 / 18.0).abs() < 1e-9 => Some("\\, "),
-        value if (value - 4.0 / 18.0).abs() < 1e-9 => Some("\\: "),
-        value if (value - 5.0 / 18.0).abs() < 1e-9 => Some("\\; "),
-        _ => None,
+        value if (value - 1.0).abs() < 1e-9 => Some("\\quad ".to_owned()),
+        value if (value - 2.0).abs() < 1e-9 => Some("\\qquad ".to_owned()),
+        value if (value - 3.0 / 18.0).abs() < 1e-9 => Some("\\, ".to_owned()),
+        value if (value - 4.0 / 18.0).abs() < 1e-9 => Some("\\: ".to_owned()),
+        value if (value - 5.0 / 18.0).abs() < 1e-9 => Some("\\; ".to_owned()),
+        value if (value - 1.0 / 3.0).abs() < 1e-9 => Some("\\ ".to_owned()),
+        _ => Some(format!("\\kern{{{}}}", width.to_css())),
     }
 }
 
