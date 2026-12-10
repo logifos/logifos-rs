@@ -25,6 +25,24 @@ follow-up work on the same crate. The facade's `parse` still speaks
 MathML only: exposing LaTeX over the wire is a contract change, kept
 out of this gate.
 
+The crate's command vocabulary widens: the transform now speaks the
+spacing commands (the thin/med/thick spaces, the quads, the
+`\kern`/`\mkern`/`\hspace` dimensions), the mod family, the size and
+script-style switches, the variant switches, `\verb`, the x-arrows,
+the cancel family, `\raisebox`, `\colorbox`, `\mathstrut`,
+`\colon`, `\underrightarrow`, the named functions and the KaTeX/TeX/
+LaTeX marks, and the writer spells every one of them back. A nested
+sequence now writes inside a group so the reparse keeps the same tree
+shape: a `\binom`'s boundary survives the round trip. 34 of the 128
+KaTeX sources transform, write and round-trip (from 25) - 33 render
+end to end with the first grading font, 32 with the second (its one
+`MISSING_GLYPH`) - the whole-corpus mismatch count is 0, and the
+scoreboard moves: pass 13,857 -> 13,872, refusal 4,297 -> 4,282,
+failure 0 - the contract line, unchanged. The remaining 95 refusals
+are the environments and macros the crate does not speak yet: 66
+transform-time `unsupported_syntax`, 16 writer refusals, 12 parse
+malformations, the one `MISSING_GLYPH`.
+
 The render-stage census closes the wire's last asymmetric shapes
 (rs#161): an absolute scriptlevel decodes the bare number the encode
 emits, a variant and a color on one node ride a single hint carrier
