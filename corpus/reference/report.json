@@ -57,12 +57,16 @@
     },
     {
       "categories": {
-        "refusal:input:latex_not_yet_supported": 128
+        "pass:emit:complete": 25,
+        "refusal:layout:MISSING_GLYPH": 1,
+        "refusal:parse:malformed_latex": 8,
+        "refusal:transform:unsupported_syntax": 89,
+        "refusal:writer:unsupported_construct": 5
       },
       "counts": {
         "failure": 0,
-        "pass": 0,
-        "refusal": 128
+        "pass": 25,
+        "refusal": 103
       },
       "font": {
         "id": "cambria-math",
@@ -71,18 +75,31 @@
       "id": "katex",
       "revision": "9b2280dee4acb4da7d866dbaccad120b00949c27",
       "stage_counts": {
-        "input:refusal:latex_not_yet_supported": 128
+        "emit:pass:complete": 25,
+        "layout:pass:complete": 25,
+        "layout:refusal:MISSING_GLYPH": 1,
+        "parse:pass:complete": 120,
+        "parse:refusal:malformed_latex": 8,
+        "roundtrip:pass:complete": 26,
+        "transform:pass:complete": 31,
+        "transform:refusal:unsupported_syntax": 89,
+        "writer:pass:complete": 26,
+        "writer:refusal:unsupported_construct": 5
       },
       "total": 128
     },
     {
       "categories": {
-        "refusal:input:latex_not_yet_supported": 128
+        "pass:emit:complete": 25,
+        "refusal:layout:MISSING_GLYPH": 1,
+        "refusal:parse:malformed_latex": 8,
+        "refusal:transform:unsupported_syntax": 89,
+        "refusal:writer:unsupported_construct": 5
       },
       "counts": {
         "failure": 0,
-        "pass": 0,
-        "refusal": 128
+        "pass": 25,
+        "refusal": 103
       },
       "font": {
         "id": "stix-two-math",
@@ -91,7 +108,16 @@
       "id": "katex",
       "revision": "9b2280dee4acb4da7d866dbaccad120b00949c27",
       "stage_counts": {
-        "input:refusal:latex_not_yet_supported": 128
+        "emit:pass:complete": 25,
+        "layout:pass:complete": 25,
+        "layout:refusal:MISSING_GLYPH": 1,
+        "parse:pass:complete": 120,
+        "parse:refusal:malformed_latex": 8,
+        "roundtrip:pass:complete": 26,
+        "transform:pass:complete": 31,
+        "transform:refusal:unsupported_syntax": 89,
+        "writer:pass:complete": 26,
+        "writer:refusal:unsupported_construct": 5
       },
       "total": 128
     },
@@ -482,7 +508,7 @@
   ],
   "totals": {
     "failure": 0,
-    "pass": 13807,
-    "refusal": 4347
+    "pass": 13857,
+    "refusal": 4297
   }
 }

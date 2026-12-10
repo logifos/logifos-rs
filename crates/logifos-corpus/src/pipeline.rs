@@ -114,9 +114,68 @@ fn execute(
         return Ok(());
     }
     if kind == "latex" {
-        // The KaTeX corpus replays once the LaTeX syntax crate lands (gate 4);
-        // until then the gap is an observation, not a harness failure.
-        return Err(refusal("input", "latex_not_yet_supported".to_owned()));
+        // The LaTeX syntax crate (gate 4): the same stages as the MathML
+        // path, through the LaTeX parser, transformer and canonical writer.
+        let text =
+            std::str::from_utf8(source).map_err(|_| refusal("parse", "invalid_utf8".to_owned()))?;
+        let tokens = logifos_syntax_latex::parse(text).map_err(|e| {
+            refusal(
+                "parse",
+                match e.kind {
+                    logifos_syntax_latex::ParseErrorKind::InvalidUtf8 => "invalid_utf8",
+                    logifos_syntax_latex::ParseErrorKind::MalformedLatex => "malformed_latex",
+                    logifos_syntax_latex::ParseErrorKind::UnsupportedSyntax => "unsupported_syntax",
+                    logifos_syntax_latex::ParseErrorKind::ResourceLimit => "resource_limit",
+                }
+                .into(),
+            )
+        })?;
+        passed("parse", observations);
+        let formula = logifos_syntax_latex::transform(&tokens).map_err(|e| {
+            refusal(
+                "transform",
+                match e.kind {
+                    logifos_syntax_latex::ParseErrorKind::MalformedLatex => "malformed_latex",
+                    logifos_syntax_latex::ParseErrorKind::UnsupportedSyntax => "unsupported_syntax",
+                    logifos_syntax_latex::ParseErrorKind::InvalidUtf8 => "invalid_utf8",
+                    logifos_syntax_latex::ParseErrorKind::ResourceLimit => "resource_limit",
+                }
+                .into(),
+            )
+        })?;
+        passed("transform", observations);
+        let output = logifos_syntax_latex::write(&formula).map_err(|e| {
+            refusal(
+                "writer",
+                match e.kind {
+                    logifos_syntax_latex::WriteErrorKind::UnsupportedConstruct => {
+                        "unsupported_construct"
+                    }
+                    logifos_syntax_latex::WriteErrorKind::ResourceLimit => "resource_limit",
+                }
+                .into(),
+            )
+        })?;
+        passed("writer", observations);
+        let reparsed = logifos_syntax_latex::parse(&output).map_err(|_| {
+            Observation::new("roundtrip", Outcome::Failure, "invalid_writer_output")
+        })?;
+        let restored = logifos_syntax_latex::transform(&reparsed).map_err(|_| {
+            Observation::new(
+                "roundtrip",
+                Outcome::Failure,
+                "untransformable_writer_output",
+            )
+        })?;
+        if restored != formula {
+            return Err(Observation::new(
+                "roundtrip",
+                Outcome::Failure,
+                "formula_mismatch",
+            ));
+        }
+        passed("roundtrip", observations);
+        return render(formula, fonts, observations, captured);
     }
     if kind == "conversion_refused" {
         // The converter refused this source (#94): the document carries its
