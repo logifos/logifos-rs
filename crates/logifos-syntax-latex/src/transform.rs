@@ -871,7 +871,34 @@ fn transform_command(name: &str, args: &[Vec<Token>]) -> Result<Formula, ParseEr
                 }),
             })
         }
-        "substack" => Err(fail(0, "substack is not supported yet")),
+        "substack" => {
+            // Rows split on the bare `\\`; the stack centers each row.
+            let body = args.first().ok_or_else(|| fail(0, "a missing argument"))?;
+            let mut rows: Vec<Vec<Token>> = vec![Vec::new()];
+            for token in body {
+                match token {
+                    Token::Command { name, args } if name == "\\\\" && args.is_empty() => {
+                        rows.push(Vec::new());
+                    }
+                    other => rows
+                        .last_mut()
+                        .expect("rows starts with one row")
+                        .push(other.clone()),
+                }
+            }
+            let mut stack_rows = Vec::with_capacity(rows.len());
+            for row in &rows {
+                let nodes = transform_body(row)?;
+                stack_rows.push(logifos_model::StackRow::Cells {
+                    position: None,
+                    cells: vec![Formula::Sequence(nodes)],
+                });
+            }
+            Ok(Formula::Stack(
+                logifos_model::StackAlign::Center,
+                stack_rows,
+            ))
+        }
         _ => Err(fail(0, "unknown command")),
     }
 }

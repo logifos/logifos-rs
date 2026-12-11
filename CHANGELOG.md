@@ -85,6 +85,13 @@ round-trip (from 65) with zero writer refusals and zero mismatches;
 -> 13,945, refusal 4,233 -> 4,209, failure 0 - the contract line,
 unchanged.
 
+Two more constructs land on the crate: `\substack{...}` (a centered
+`Formula::Stack`, written back as itself) and TeX's `\brace`/`\brack`
+infix (`{a \brace b}` becomes the braced fraction, `{a \brack b}` the
+bracketed one). No corpus source moves - the sources that use them
+still refuse on the model decisions tracked in rs#181 - and the law
+holds: pass 78, write-refused 0, mismatches 0.
+
 The render-stage census closes the wire's last asymmetric shapes
 (rs#161): an absolute scriptlevel decodes the bare number the encode
 emits, a variant and a color on one node ride a single hint carrier

@@ -308,6 +308,11 @@ impl<'a> Parser<'a> {
     /// Parses tokens until the closer (an unmatched `}` at this depth) or
     /// the end of source.
     fn parse_body(&mut self, closer: Option<u8>) -> Result<Vec<Token>, ParseError> {
+        let tokens = self.parse_body_tokens(closer)?;
+        Ok(brace_infix(tokens))
+    }
+
+    fn parse_body_tokens(&mut self, closer: Option<u8>) -> Result<Vec<Token>, ParseError> {
         let mut tokens = Vec::new();
         loop {
             self.skip_spaces();
@@ -665,6 +670,40 @@ impl<'a> Parser<'a> {
             sup,
         })
     }
+}
+
+/// `{a \brace b}` and `{a \brack b}`: the TeX infix that fences a
+/// fraction with braces or brackets. The body splits into the opening
+/// fence, a plain fraction of what stood before and after the infix, and
+/// the closing fence.
+fn brace_infix(tokens: Vec<Token>) -> Vec<Token> {
+    let index = tokens.iter().position(|token| {
+        matches!(
+            token,
+            Token::Command { name, args }
+                if args.is_empty() && (name == "brace" || name == "brack")
+        )
+    });
+    let Some(index) = index else {
+        return tokens;
+    };
+    let fence = match &tokens[index] {
+        Token::Command { name, .. } => name.clone(),
+        _ => unreachable!("position found the command"),
+    };
+    let (open, close) = if fence == "brace" {
+        ("{", "}")
+    } else {
+        ("[", "]")
+    };
+    vec![
+        Token::Atom(open.to_owned()),
+        Token::Command {
+            name: "frac".to_owned(),
+            args: vec![tokens[..index].to_vec(), tokens[index + 1..].to_vec()],
+        },
+        Token::Atom(close.to_owned()),
+    ]
 }
 
 /// A braced group with one token collapses to that token.
