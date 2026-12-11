@@ -66,6 +66,25 @@ whole-corpus mismatch count stays 0, and the scoreboard moves: pass
 13,872 -> 13,921, refusal 4,282 -> 4,233, failure 0 - the contract
 line, unchanged.
 
+The vocabulary widens a third time: `\smash` (zero height and depth
+through PaddedBox), `\rlap`/`\mathrlap` (zero width), `array`'s
+dashed rules (`:`) and outer frame (the leading/trailing rule), the
+`\!` negative thin space and the interword `\ ` space, the escaped
+literals (`\$`, `\%`, `\#`, `\&`, `\_`), `\mathscr`'s arity,
+`\Braket`, `\Set`, `\hbox`, `\fcolorbox`, the named colors in
+`\color`/`\textcolor` (the CSS set carried as hex), TeX's `mu`
+dimensions, command delimiters resolved through the symbols table
+(`\left\lvert`, `\left\uparrow`), the sqrt index read as tokens
+(`\sqrt[\small 3]`), unknown environments refusing typed (`{CD}` is
+KaTeX's own error page), and the symbols table completed (`\digamma`,
+`\omicron`, `\backslash`, `\nu`, `\rho`, the big operators,
+`\setminus` - the writer's operator spellings had diverged from what
+the parser resolves). 78 of the 128 KaTeX sources transform, write and
+round-trip (from 65) with zero writer refusals and zero mismatches;
+74 and 64 render per grading font. The scoreboard moves: pass 13,921
+-> 13,945, refusal 4,233 -> 4,209, failure 0 - the contract line,
+unchanged.
+
 The render-stage census closes the wire's last asymmetric shapes
 (rs#161): an absolute scriptlevel decodes the bare number the encode
 emits, a variant and a color on one node ride a single hint carrier

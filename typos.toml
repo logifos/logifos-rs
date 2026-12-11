@@ -20,9 +20,10 @@ Simle = "Simle"
 # plurimath's class for one carry of an mscarries row.
 Scarry = "Scarry"
 
-# LaTeX's \hom function name (the math operators table in
-# logifos-syntax-latex) — upstream spelling, not a typo.
+# LaTeX's \hom function name and KaTeX's \Braket macro (the command
+# tables in logifos-syntax-latex) — upstream spellings, not typos.
 hom = "hom"
+Braket = "Braket"
 
 # The HTML5 entity names in the generated reference table
 # (entities.rs) are WHATWG's verbatim spellings, not typos.

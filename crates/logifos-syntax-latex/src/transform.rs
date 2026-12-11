@@ -88,7 +88,7 @@ fn transform_body(tokens: &[Token]) -> Result<Vec<Formula>, ParseError> {
                     token_text(args.first().ok_or_else(|| fail(0, "a missing argument"))?)
                         .ok_or_else(|| fail(0, "the argument must be a dimension"))?;
                 nodes.push(Formula::Space(
-                    Some(Length::parse(&dimension).ok_or_else(|| fail(0, "unknown dimension"))?),
+                    Some(latex_length(&dimension).ok_or_else(|| fail(0, "unknown dimension"))?),
                     None,
                     None,
                 ));
@@ -219,31 +219,8 @@ fn style_modifier(name: &str, args: &[Vec<Token>]) -> Result<PresentationStyle, 
         "textstyle" => style.displaystyle = Some(false),
         "blue" | "red" | "green" | "yellow" | "orange" | "magenta" | "gray" | "grey" | "cyan"
         | "teal" | "violet" | "purple" | "lime" | "olive" | "pink" => {
-            // KaTeX's named colors ride their CSS hex; the two the color
-            // model spells by name take their canonical spellings.
-            let spelling = match name {
-                "red" => "red".to_owned(),
-                "blue" => "blue".to_owned(),
-                other => {
-                    let hex = match other {
-                        "green" => 0x008000,
-                        "yellow" => 0xffff00,
-                        "orange" => 0xffa500,
-                        "magenta" => 0xff00ff,
-                        "gray" | "grey" => 0x808080,
-                        "cyan" => 0x00ffff,
-                        "teal" => 0x008080,
-                        "violet" => 0xee82ee,
-                        "purple" => 0x800080,
-                        "lime" => 0x00ff00,
-                        "olive" => 0x808000,
-                        _ => 0xffc0cb,
-                    };
-                    format!("#{hex:06x}")
-                }
-            };
             style.math_color =
-                Some(MathColor::parse(&spelling).ok_or_else(|| fail(0, "unknown color name"))?);
+                Some(named_color(name).ok_or_else(|| fail(0, "unknown color name"))?);
         }
         "color" | "textcolor" => {
             let spelling = args
@@ -251,11 +228,51 @@ fn style_modifier(name: &str, args: &[Vec<Token>]) -> Result<PresentationStyle, 
                 .and_then(|tokens| token_text(tokens))
                 .ok_or_else(|| fail(0, "a color name is required"))?;
             style.math_color =
-                Some(MathColor::parse(&spelling).ok_or_else(|| fail(0, "unknown color name"))?);
+                Some(named_color(&spelling).ok_or_else(|| fail(0, "unknown color name"))?);
         }
         _ => unreachable!("is_style_modifier gates the match"),
     }
     Ok(style)
+}
+
+fn zero_length() -> Length {
+    Length {
+        value: 0.0,
+        unit: LengthUnit::Px,
+    }
+}
+
+/// A color by its CSS name: the two the model spells by name, or the
+/// CSS hex the rest of KaTeX's named set carries.
+fn named_color(name: &str) -> Option<MathColor> {
+    if let Some(direct) = MathColor::parse(name) {
+        return Some(direct);
+    }
+    let spelling = match name {
+        "red" => "red".to_owned(),
+        "blue" => "blue".to_owned(),
+        other => {
+            let hex = match other {
+                "green" => 0x008000,
+                "yellow" => 0xffff00,
+                "orange" => 0xffa500,
+                "magenta" => 0xff00ff,
+                "gray" | "grey" => 0x808080,
+                "cyan" => 0x00ffff,
+                "teal" => 0x008080,
+                "violet" => 0xee82ee,
+                "purple" => 0x800080,
+                "lime" => 0x00ff00,
+                "olive" => 0x808000,
+                "pink" => 0xffc0cb,
+                "black" => 0x000000,
+                "white" => 0xffffff,
+                _ => return None,
+            };
+            format!("#{hex:06x}")
+        }
+    };
+    MathColor::parse(&spelling)
 }
 
 fn limits_switch(name: &str) -> PresentationStyle {
@@ -273,7 +290,7 @@ fn wrap_style(style: PresentationStyle, nodes: Vec<Formula>) -> Formula {
 }
 
 fn is_spacing(name: &str) -> bool {
-    matches!(name, "," | ":" | ";" | "quad" | "qquad")
+    matches!(name, "," | ":" | ";" | "!" | " " | "quad" | "qquad")
 }
 
 fn spacing(name: &str) -> Length {
@@ -285,10 +302,25 @@ fn spacing(name: &str) -> Length {
         "," => em(3.0 / 18.0),
         ":" => em(4.0 / 18.0),
         ";" => em(5.0 / 18.0),
+        "!" => em(-3.0 / 18.0),
+        " " => em(1.0 / 3.0),
         "quad" => em(1.0),
         "qquad" => em(2.0),
         _ => unreachable!("is_spacing gates the match"),
     }
+}
+
+/// A LaTeX dimension as a model length: the CSS units the model spells,
+/// plus TeX's math unit (`1mu` = 1/18 em).
+fn latex_length(text: &str) -> Option<Length> {
+    if let Some(value) = text.strip_suffix("mu") {
+        let value: f64 = value.trim().parse().ok()?;
+        return Some(Length {
+            value: value / 18.0,
+            unit: LengthUnit::Em,
+        });
+    }
+    Length::parse(text)
 }
 
 fn token_text(tokens: &[Token]) -> Option<String> {
@@ -618,7 +650,7 @@ fn transform_command(name: &str, args: &[Vec<Token>]) -> Result<Formula, ParseEr
                 .first()
                 .and_then(|tokens| token_text(tokens))
                 .ok_or_else(|| fail(0, "a color name is required"))?;
-            let color = MathColor::parse(&spelling).ok_or_else(|| fail(0, "unknown color name"))?;
+            let color = named_color(&spelling).ok_or_else(|| fail(0, "unknown color name"))?;
             let content = one(1)?;
             Ok(Formula::Styled {
                 style: PresentationStyle {
@@ -636,7 +668,7 @@ fn transform_command(name: &str, args: &[Vec<Token>]) -> Result<Formula, ParseEr
             vertical_offset: args
                 .first()
                 .and_then(|tokens| token_text(tokens))
-                .and_then(|text| Length::parse(&text)),
+                .and_then(|text| latex_length(&text)),
             content: vec![one(1)?],
         }),
         name if x_arrow_base(name).is_some() => {
@@ -717,7 +749,7 @@ fn transform_command(name: &str, args: &[Vec<Token>]) -> Result<Formula, ParseEr
         "rule" => {
             let length = |tokens: &Vec<Token>| -> Result<logifos_model::Length, ParseError> {
                 let text = token_text(tokens).ok_or_else(|| fail(0, "a length is required"))?;
-                logifos_model::Length::parse(&text).ok_or_else(|| fail(0, "a length is required"))
+                latex_length(&text).ok_or_else(|| fail(0, "a length is required"))
             };
             let (offset, width, height) = match args.len() {
                 2 => (None, length(&args[0])?, length(&args[1])?),
@@ -783,6 +815,62 @@ fn transform_command(name: &str, args: &[Vec<Token>]) -> Result<Formula, ParseEr
             Box::new(one(0)?),
             Box::new(Formula::Operator("\u{2192}".into())),
         )),
+        "smash" => Ok(Formula::PaddedBox {
+            content: vec![one(0)?],
+            width: None,
+            height: Some(zero_length()),
+            depth: Some(zero_length()),
+            left_space: None,
+            vertical_offset: None,
+        }),
+        "rlap" | "mathrlap" => Ok(Formula::PaddedBox {
+            content: vec![one(0)?],
+            width: Some(zero_length()),
+            height: None,
+            depth: None,
+            left_space: None,
+            vertical_offset: None,
+        }),
+        "Braket" => {
+            let content = one(0)?;
+            Ok(Formula::Sequence(vec![
+                Formula::Operator("\u{27e8}".into()),
+                content,
+                Formula::Operator("\u{27e9}".into()),
+            ]))
+        }
+        "Set" => {
+            let content = one(0)?;
+            Ok(Formula::Sequence(vec![
+                Formula::Operator("{".into()),
+                content,
+                Formula::Operator("}".into()),
+            ]))
+        }
+        "hbox" => {
+            let text = token_text(args.first().ok_or_else(|| fail(0, "a missing argument"))?)
+                .ok_or_else(|| fail(0, "the argument must be literal text"))?;
+            Ok(Formula::Symbol(text))
+        }
+        "fcolorbox" => {
+            let color = |tokens: &Vec<Token>| -> Result<MathColor, ParseError> {
+                let spelling =
+                    token_text(tokens).ok_or_else(|| fail(0, "a color name is required"))?;
+                named_color(&spelling).ok_or_else(|| fail(0, "unknown color name"))
+            };
+            let _frame = color(&args[0])?;
+            let background = color(&args[1])?;
+            Ok(Formula::Menclose {
+                notation: "box".into(),
+                content: Box::new(Formula::Styled {
+                    style: PresentationStyle {
+                        math_background: Some(background),
+                        ..PresentationStyle::default()
+                    },
+                    content: Box::new(one(2)?),
+                }),
+            })
+        }
         "substack" => Err(fail(0, "substack is not supported yet")),
         _ => Err(fail(0, "unknown command")),
     }
@@ -807,10 +895,49 @@ fn delimiter(args: &[Vec<Token>]) -> Result<Formula, ParseError> {
         "\\rbrace" => "}",
         "\\lbrack" => "[",
         "\\rbrack" => "]",
-        other => other,
+        "\\lvert" | "\\rvert" => "|",
+        "\\lVert" | "\\rVert" => "‖",
+        "\\lt" => "<",
+        "\\gt" => ">",
+        // Every other command delimiter resolves through the symbols
+        // table (`\\uparrow`), never riding its command text.
+        other => other
+            .strip_prefix('\\')
+            .and_then(symbol_spelling)
+            .unwrap_or(other),
     };
     Ok(Formula::Operator(body.to_owned()))
 }
+
+/// The environments the crate speaks; anything else refuses typed
+/// rather than rendering as a generic table (`{CD}` is KaTeX's own
+/// error page).
+const KNOWN_ENVIRONMENTS: &[&str] = &[
+    "array",
+    "matrix",
+    "matrix*",
+    "pmatrix",
+    "pmatrix*",
+    "bmatrix",
+    "Bmatrix",
+    "vmatrix",
+    "Vmatrix",
+    "smallmatrix",
+    "cases",
+    "dcases",
+    "rcases",
+    "cases*",
+    "dcases*",
+    "rcases*",
+    "aligned",
+    "align",
+    "alignedat",
+    "split",
+    "gather",
+    "gathered",
+    "equation",
+    "subarray",
+];
 
 fn transform_environment(
     name: &str,
@@ -818,6 +945,9 @@ fn transform_environment(
     spec: Option<&str>,
     rows: &[Vec<Vec<Token>>],
 ) -> Result<Formula, ParseError> {
+    if !KNOWN_ENVIRONMENTS.contains(&name) {
+        return Err(fail(0, "unsupported environment"));
+    }
     let mut table_rows = Vec::with_capacity(rows.len());
     for row in rows {
         let mut cells = Vec::with_capacity(row.len());
@@ -876,19 +1006,35 @@ fn fenced(table: Formula, open: &str, close: &str) -> Formula {
 fn array_style(spec: &str) -> Result<TableStyle, ParseError> {
     let mut column_align = Vec::new();
     let mut column_lines = logifos_model::TableLines::None;
+    let mut frame = logifos_model::TableLines::None;
+    // The rule before the first column and after the last is the frame;
+    // the rules between columns share one style for the whole table.
+    let mut pending = None;
     for character in spec.chars() {
         match character {
-            'c' => column_align.push(logifos_model::ColumnAlign::Center),
-            'l' => column_align.push(logifos_model::ColumnAlign::Left),
-            'r' => column_align.push(logifos_model::ColumnAlign::Right),
-            // A vertical rule between every column: the table model
-            // carries one rule style for the whole table.
-            '|' => column_lines = logifos_model::TableLines::Solid,
+            'c' | 'l' | 'r' => {
+                if column_align.is_empty() {
+                    frame = pending.take().unwrap_or(frame);
+                } else if let Some(rule) = pending.take() {
+                    column_lines = rule;
+                }
+                column_align.push(match character {
+                    'c' => logifos_model::ColumnAlign::Center,
+                    'l' => logifos_model::ColumnAlign::Left,
+                    _ => logifos_model::ColumnAlign::Right,
+                });
+            }
+            '|' => pending = Some(logifos_model::TableLines::Solid),
+            ':' => pending = Some(logifos_model::TableLines::Dashed),
             ' ' => {}
             _ => return Err(fail(0, "unsupported array spec letter")),
         }
     }
+    if let Some(rule) = pending {
+        frame = rule;
+    }
     Ok(TableStyle {
+        frame,
         column_lines,
         column_align,
         row_align: Vec::new(),
