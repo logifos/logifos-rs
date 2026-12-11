@@ -8,6 +8,7 @@
 
 use crate::error::{ParseError, ParseErrorKind};
 use crate::model::Token;
+use crate::symbols::symbol_spelling;
 use logifos_model::{
     canonical_operator_spelling, Formula, Length, LengthUnit, MathColor, MathVariant,
     PresentationStyle, RowAlign, TableStyle,
@@ -49,9 +50,15 @@ fn transform_body(tokens: &[Token]) -> Result<Vec<Formula>, ParseError> {
         }
         match token {
             Token::Command { name, args }
-                if is_style_modifier(name) || is_size_switch(name) || is_variant_switch(name) =>
+                if is_style_modifier(name)
+                    || is_size_switch(name)
+                    || is_variant_switch(name)
+                    || is_color_macro(name)
+                    || (args.is_empty() && is_limits_switch(name)) =>
             {
-                let style = if is_style_modifier(name) {
+                let style = if is_limits_switch(name) {
+                    limits_switch(name)
+                } else if is_style_modifier(name) || is_color_macro(name) {
                     style_modifier(name, args)?
                 } else if is_size_switch(name) {
                     size_switch(name)?
@@ -99,6 +106,40 @@ fn transform_body(tokens: &[Token]) -> Result<Vec<Formula>, ParseError> {
 
 fn is_style_modifier(name: &str) -> bool {
     matches!(name, "displaystyle" | "textstyle" | "color" | "textcolor")
+}
+
+/// The x-arrow family: `\x` + a base arrow (`\xRightarrow`), the base
+/// spelled with the symbols table; the two equilibrium names carry their
+/// own harpoon spellings.
+fn x_arrow_base(name: &str) -> Option<&'static str> {
+    let rest = name.strip_prefix('x')?;
+    Some(match rest {
+        "leftequilibrium" => "\u{21cb}",
+        "rightequilibrium" => "\u{21cc}",
+        _ => symbol_spelling(rest)?,
+    })
+}
+
+/// KaTeX's named-color macros: `\blue` is `\color{blue}` as a switch.
+fn is_color_macro(name: &str) -> bool {
+    matches!(
+        name,
+        "blue"
+            | "red"
+            | "green"
+            | "yellow"
+            | "orange"
+            | "magenta"
+            | "gray"
+            | "grey"
+            | "cyan"
+            | "teal"
+            | "violet"
+            | "purple"
+            | "lime"
+            | "olive"
+            | "pink"
+    )
 }
 
 /// The size and script-style switches: named lengths and script levels.
@@ -153,6 +194,12 @@ fn is_variant_switch(name: &str) -> bool {
     matches!(name, "bf" | "rm" | "it")
 }
 
+/// The postfix limit switches in their bare, argument-less shape (the
+/// writer's `\limits{...}` spelling): they scope like the other switches.
+fn is_limits_switch(name: &str) -> bool {
+    matches!(name, "limits" | "nolimits")
+}
+
 fn variant_switch(name: &str) -> PresentationStyle {
     let variant = match name {
         "bf" => MathVariant::Bold,
@@ -170,6 +217,34 @@ fn style_modifier(name: &str, args: &[Vec<Token>]) -> Result<PresentationStyle, 
     match name {
         "displaystyle" => style.displaystyle = Some(true),
         "textstyle" => style.displaystyle = Some(false),
+        "blue" | "red" | "green" | "yellow" | "orange" | "magenta" | "gray" | "grey" | "cyan"
+        | "teal" | "violet" | "purple" | "lime" | "olive" | "pink" => {
+            // KaTeX's named colors ride their CSS hex; the two the color
+            // model spells by name take their canonical spellings.
+            let spelling = match name {
+                "red" => "red".to_owned(),
+                "blue" => "blue".to_owned(),
+                other => {
+                    let hex = match other {
+                        "green" => 0x008000,
+                        "yellow" => 0xffff00,
+                        "orange" => 0xffa500,
+                        "magenta" => 0xff00ff,
+                        "gray" | "grey" => 0x808080,
+                        "cyan" => 0x00ffff,
+                        "teal" => 0x008080,
+                        "violet" => 0xee82ee,
+                        "purple" => 0x800080,
+                        "lime" => 0x00ff00,
+                        "olive" => 0x808000,
+                        _ => 0xffc0cb,
+                    };
+                    format!("#{hex:06x}")
+                }
+            };
+            style.math_color =
+                Some(MathColor::parse(&spelling).ok_or_else(|| fail(0, "unknown color name"))?);
+        }
         "color" | "textcolor" => {
             let spelling = args
                 .first()
@@ -181,6 +256,13 @@ fn style_modifier(name: &str, args: &[Vec<Token>]) -> Result<PresentationStyle, 
         _ => unreachable!("is_style_modifier gates the match"),
     }
     Ok(style)
+}
+
+fn limits_switch(name: &str) -> PresentationStyle {
+    PresentationStyle {
+        movable_limits: Some(name == "limits"),
+        ..PresentationStyle::default()
+    }
 }
 
 fn wrap_style(style: PresentationStyle, nodes: Vec<Formula>) -> Formula {
@@ -407,15 +489,17 @@ fn transform_command(name: &str, args: &[Vec<Token>]) -> Result<Formula, ParseEr
             Ok(Formula::Symbol(text))
         }
         "textbf" | "mathbf" | "boldsymbol" | "mathbb" | "mathfrak" | "mathcal" | "mathsf"
-        | "mathtt" | "mathit" | "textrm" | "textsf" | "texttt" | "textnormal" | "mathscr" => {
+        | "mathtt" | "mathit" | "textrm" | "textsf" | "texttt" | "textnormal" | "mathscr"
+        | "mathsfit" | "pmb" => {
             let variant = match name {
-                "textbf" | "mathbf" | "boldsymbol" => MathVariant::Bold,
+                "textbf" | "mathbf" | "boldsymbol" | "pmb" => MathVariant::Bold,
                 "mathbb" => MathVariant::DoubleStruck,
                 "mathfrak" => MathVariant::Fraktur,
                 "mathcal" | "mathscr" => MathVariant::Script,
                 "mathsf" | "textsf" => MathVariant::SansSerif,
                 "mathtt" | "texttt" => MathVariant::Monospace,
                 "mathit" | "textit" => MathVariant::Italic,
+                "mathsfit" => MathVariant::SansSerifItalic,
                 _ => MathVariant::Normal,
             };
             // The command's variant IS the letters' variant: building the
@@ -555,12 +639,8 @@ fn transform_command(name: &str, args: &[Vec<Token>]) -> Result<Formula, ParseEr
                 .and_then(|text| Length::parse(&text)),
             content: vec![one(1)?],
         }),
-        "xrightarrow" | "xleftarrow" | "xleftrightarrow" => {
-            let arrow = match name {
-                "xrightarrow" => "→",
-                "xleftarrow" => "←",
-                _ => "↔",
-            };
+        name if x_arrow_base(name).is_some() => {
+            let arrow = x_arrow_base(name).unwrap_or("?");
             let base = Formula::Operator(arrow.into());
             match args.len() {
                 0 => Ok(base),
@@ -620,6 +700,89 @@ fn transform_command(name: &str, args: &[Vec<Token>]) -> Result<Formula, ParseEr
         | "gcd" | "exp" | "arg" | "det" | "dim" | "sup" | "inf" | "ker" | "deg" | "hom"
         | "arcsin" | "arccos" | "arctan" => Ok(Formula::Symbol(name.to_owned())),
         "mathstrut" => Ok(Formula::Phantom(vec![Formula::Symbol("(".into())])),
+        "mathop" => match one(0)? {
+            Formula::Symbol(text) | Formula::Operator(text) => Ok(Formula::Operator(text)),
+            _ => Err(fail(0, "\\mathop takes a single symbol")),
+        },
+        "limits" | "nolimits" if args.is_empty() => {
+            Err(fail(0, "\\limits must follow an operator"))
+        }
+        "limits" | "nolimits" => Ok(wrap_style(
+            PresentationStyle {
+                movable_limits: Some(name == "limits"),
+                ..PresentationStyle::default()
+            },
+            vec![one(0)?],
+        )),
+        "rule" => {
+            let length = |tokens: &Vec<Token>| -> Result<logifos_model::Length, ParseError> {
+                let text = token_text(tokens).ok_or_else(|| fail(0, "a length is required"))?;
+                logifos_model::Length::parse(&text).ok_or_else(|| fail(0, "a length is required"))
+            };
+            let (offset, width, height) = match args.len() {
+                2 => (None, length(&args[0])?, length(&args[1])?),
+                3 => (
+                    Some(length(&args[0])?),
+                    length(&args[1])?,
+                    length(&args[2])?,
+                ),
+                _ => return Err(fail(0, "rule takes a width and a height")),
+            };
+            let box_node = Formula::Styled {
+                style: PresentationStyle {
+                    math_background: Some(MathColor::Hex(0x000000)),
+                    ..PresentationStyle::default()
+                },
+                content: Box::new(Formula::Space(Some(width), Some(height), None)),
+            };
+            Ok(match offset {
+                None => box_node,
+                Some(offset) => Formula::PaddedBox {
+                    content: vec![box_node],
+                    width: None,
+                    height: None,
+                    depth: None,
+                    left_space: None,
+                    vertical_offset: Some(offset),
+                },
+            })
+        }
+        "\\" => Ok(Formula::LineBreak {
+            content: None,
+            style: logifos_model::LineBreakStyle::After,
+        }),
+        "overbracket" => Ok(Formula::Over(
+            Box::new(one(0)?),
+            Box::new(Formula::Operator("\u{23b4}".into())),
+        )),
+        "underbracket" => Ok(Formula::Under(
+            Box::new(one(0)?),
+            Box::new(Formula::Operator("\u{23b5}".into())),
+        )),
+        "undergroup" => Ok(Formula::Under(
+            Box::new(one(0)?),
+            Box::new(Formula::Operator("\u{23df}".into())),
+        )),
+        "underlinesegment" => Ok(Formula::Under(
+            Box::new(one(0)?),
+            Box::new(Formula::Operator("_".into())),
+        )),
+        "underleftarrow" => Ok(Formula::Under(
+            Box::new(one(0)?),
+            Box::new(Formula::Operator("\u{2190}".into())),
+        )),
+        "underleftrightarrow" => Ok(Formula::Under(
+            Box::new(one(0)?),
+            Box::new(Formula::Operator("\u{2194}".into())),
+        )),
+        "utilde" => Ok(Formula::Under(
+            Box::new(one(0)?),
+            Box::new(Formula::Operator("\u{2dc}".into())),
+        )),
+        "Overrightarrow" => Ok(Formula::Over(
+            Box::new(one(0)?),
+            Box::new(Formula::Operator("\u{2192}".into())),
+        )),
         "substack" => Err(fail(0, "substack is not supported yet")),
         _ => Err(fail(0, "unknown command")),
     }
@@ -712,16 +875,21 @@ fn fenced(table: Formula, open: &str, close: &str) -> Formula {
 /// `|` rules carry no table model yet and refuse.
 fn array_style(spec: &str) -> Result<TableStyle, ParseError> {
     let mut column_align = Vec::new();
+    let mut column_lines = logifos_model::TableLines::None;
     for character in spec.chars() {
         match character {
             'c' => column_align.push(logifos_model::ColumnAlign::Center),
             'l' => column_align.push(logifos_model::ColumnAlign::Left),
             'r' => column_align.push(logifos_model::ColumnAlign::Right),
+            // A vertical rule between every column: the table model
+            // carries one rule style for the whole table.
+            '|' => column_lines = logifos_model::TableLines::Solid,
             ' ' => {}
             _ => return Err(fail(0, "unsupported array spec letter")),
         }
     }
     Ok(TableStyle {
+        column_lines,
         column_align,
         row_align: Vec::new(),
         ..TableStyle::default()

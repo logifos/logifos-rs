@@ -62,10 +62,6 @@ const ONE_GROUP: &[&str] = &[
     "textcolor",
     "boxed",
     "substack",
-    "overset",
-    "underset",
-    "stackrel",
-    "stackbin",
     "not",
     "big",
     "Big",
@@ -88,6 +84,17 @@ const ONE_GROUP: &[&str] = &[
     "middle",
     "mbox",
     "verb",
+    "pmb",
+    "mathsfit",
+    "mathop",
+    "overbracket",
+    "underbracket",
+    "undergroup",
+    "underlinesegment",
+    "underleftarrow",
+    "underleftrightarrow",
+    "utilde",
+    "Overrightarrow",
 ];
 
 /// Commands taking two braced group arguments.
@@ -103,6 +110,31 @@ const TWO_GROUPS: &[&str] = &[
     "overbrace",
     "underbrace",
     "prescript",
+    "raisebox",
+    "overset",
+    "underset",
+    "stackrel",
+    "stackbin",
+];
+
+/// The x-arrow family: `[`below`]{above}` scripts on a base arrow.
+const X_ARROWS: &[&str] = &[
+    "xrightarrow",
+    "xleftarrow",
+    "xleftrightarrow",
+    "xRightarrow",
+    "xLeftarrow",
+    "xLeftrightarrow",
+    "xhookrightarrow",
+    "xhookleftarrow",
+    "xrightleftharpoons",
+    "xleftrightharpoons",
+    "xrightleftarrows",
+    "xtwoheadrightarrow",
+    "xtwoheadleftarrow",
+    "xmapsto",
+    "xleftequilibrium",
+    "xrightequilibrium",
 ];
 
 /// Commands whose (first) argument is a single token, braced or not.
@@ -190,7 +222,7 @@ impl<'a> Parser<'a> {
             self.offset += 1; // the closing brace
             Ok(tokens)
         } else {
-            let token = self.parse_token()?;
+            let token = self.parse_plain_token()?;
             Ok(vec![token])
         }
     }
@@ -281,11 +313,57 @@ impl<'a> Parser<'a> {
                 return Ok(tokens);
             }
             let token = self.parse_token()?;
+            // LaTeX's postfix limit switches bind the token before them:
+            // the scripts that follow attach to the switch and ride to
+            // that token (`\lim\limits_{i}`).
+            let switch = match &token {
+                Token::Command { name, args } if args.is_empty() => match name.as_str() {
+                    "limits" | "nolimits" => Some(name.clone()),
+                    _ => None,
+                },
+                Token::Scripted { nucleus, .. } => match nucleus.as_ref() {
+                    Token::Command { name, args } if args.is_empty() => match name.as_str() {
+                        "limits" | "nolimits" => Some(name.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(name) = switch {
+                if let Some(previous) = tokens.pop() {
+                    let bound = Token::Command {
+                        name,
+                        args: vec![vec![previous]],
+                    };
+                    let rebound = match token {
+                        Token::Scripted {
+                            nucleus: _,
+                            sub,
+                            sup,
+                        } => Token::Scripted {
+                            nucleus: Box::new(bound),
+                            sub,
+                            sup,
+                        },
+                        _ => bound,
+                    };
+                    tokens.push(rebound);
+                    continue;
+                }
+            }
             tokens.push(token);
         }
     }
 
     fn parse_token(&mut self) -> Result<Token, ParseError> {
+        let token = self.parse_plain_token()?;
+        self.maybe_scripts(token)
+    }
+
+    /// One token with no script binding: a single-token script argument
+    /// must not swallow the scripts that follow it (`x_i^2` is msubsup).
+    fn parse_plain_token(&mut self) -> Result<Token, ParseError> {
         self.charge()?;
         let byte = self
             .bump()
@@ -303,16 +381,20 @@ impl<'a> Parser<'a> {
                 return Err(self.fail(ParseErrorKind::MalformedLatex, "a script with no nucleus"));
             }
             b'\\' => self.parse_command()?,
-            other => Token::Atom(self.read_atom(other)),
+            b if b >= 0x80 => {
+                // One UTF-8 character per atom: the source is a &str and
+                // the bytes walk must not split its multi-byte encoding.
+                let rest = &self.source[self.offset - 1..];
+                let character = rest
+                    .chars()
+                    .next()
+                    .ok_or_else(|| self.fail(ParseErrorKind::MalformedLatex, "invalid utf-8"))?;
+                self.offset += character.len_utf8() - 1;
+                Token::Atom(character.to_string())
+            }
+            other => Token::Atom((other as char).to_string()),
         };
-        self.maybe_scripts(token)
-    }
-
-    /// One literal character. Runs buy nothing: the transformer splits
-    /// atoms per character anyway, and a run would swallow a script's
-    /// single-token argument (`ax^2` would hand ^2+bx+c to the script).
-    fn read_atom(&mut self, first: u8) -> String {
-        (first as char).to_string()
+        Ok(token)
     }
 
     fn parse_command(&mut self) -> Result<Token, ParseError> {
@@ -451,6 +533,30 @@ impl<'a> Parser<'a> {
                 self.offset += 1;
             }
             return Err(self.fail(ParseErrorKind::MalformedLatex, "unclosed verb"));
+        }
+        // The x-arrows take an optional below-script and one above-script.
+        if X_ARROWS.contains(&name.as_str()) {
+            let mut args = Vec::new();
+            if let Some(below) = self.read_optional_bracket()? {
+                // The below-script is tokens, not raw text.
+                args.push(crate::parse(&below)?);
+            }
+            self.skip_spaces();
+            if self.peek() == Some(b'{') {
+                args.push(self.read_group()?);
+            }
+            return Ok(Token::Command { name, args });
+        }
+        // \rule[raise]{width}{height}: braced dimensions, the raise
+        // optional.
+        if name == "rule" {
+            let mut args = Vec::new();
+            if let Some(raise) = self.read_optional_bracket()? {
+                args.push(vec![Token::Atom(raise)]);
+            }
+            args.push(vec![Token::Atom(self.read_braced_text()?)]);
+            args.push(vec![Token::Atom(self.read_braced_text()?)]);
+            return Ok(Token::Command { name, args });
         }
         // Dimension commands read one raw dimension argument (braced or
         // bare): `-1.5em`, `0.7em`.

@@ -43,6 +43,29 @@ are the environments and macros the crate does not speak yet: 66
 transform-time `unsupported_syntax`, 16 writer refusals, 12 parse
 malformations, the one `MISSING_GLYPH`.
 
+The vocabulary widens again: `\rule` (a black space, raisable through
+`\raisebox`), the x-arrow family beyond the three originals
+(`\xRightarrow`, `\xhookrightarrow`, `\xrightleftarrows` and kin,
+the below-script in its bracket), the limit switches
+(`\lim\limits`, `\nolimits`, `\mathop`), `\pmb` and `\mathsfit`
+in the variant family, KaTeX's named-color macros (`\blue`, `\red`
+and the rest of the CSS-named set), the bracket accents
+(`\overbracket`, `\underbracket`, `\undergroup`,
+`\underlinesegment`, `\underleftarrow`, `\underleftrightarrow`,
+`\utilde`, `\Overrightarrow`), the missing symbols (`\int`,
+`\vdots`, `\degree`, `\pounds`, `\maltese`, `\phase`, the harpoon
+and two-head arrows), `array`'s vertical rules (`{c|c}` carries the
+table's column lines), the body-level `\\` line break, and the
+overset family reading both its arguments. Two parser bugs surfaced
+and are fixed: a single-token script argument swallowed the scripts
+after it (`x_i^2` parsed as `x_{i^2}` instead of msubsup), and
+multi-byte characters split into byte atoms (a literal `⇒` became
+three mojibake symbols). 65 of the 128 KaTeX sources transform, write
+and round-trip (from 34) - 61 and 53 render per grading font - the
+whole-corpus mismatch count stays 0, and the scoreboard moves: pass
+13,872 -> 13,921, refusal 4,282 -> 4,233, failure 0 - the contract
+line, unchanged.
+
 The render-stage census closes the wire's last asymmetric shapes
 (rs#161): an absolute scriptlevel decodes the bare number the encode
 emits, a variant and a color on one node ride a single hint carrier
