@@ -871,6 +871,12 @@ fn transform_command(name: &str, args: &[Vec<Token>]) -> Result<Formula, ParseEr
                 }),
             })
         }
+        "mathchoice" => Ok(Formula::MathChoice {
+            display: Box::new(one(0)?),
+            text: Box::new(one(1)?),
+            script: Box::new(one(2)?),
+            script_script: Box::new(one(3)?),
+        }),
         "substack" => {
             // Rows split on the bare `\\`; the stack centers each row.
             let body = args.first().ok_or_else(|| fail(0, "a missing argument"))?;

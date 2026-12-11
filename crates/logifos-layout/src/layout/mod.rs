@@ -312,6 +312,26 @@ fn build<'a>(
         };
     }
     let node = match formula {
+        Formula::MathChoice {
+            display,
+            text,
+            script,
+            script_script,
+        } => {
+            // The branch the construct's own script level and display
+            // style select: zero plus display is display, zero without is
+            // text, one is script, and anything deeper is script-script.
+            let chosen = if style.script_level >= 2 {
+                script_script
+            } else if style.script_level == 1 {
+                script
+            } else if style.display {
+                display
+            } else {
+                text
+            };
+            return build(chosen, fonts, style, budget, depth + 1);
+        }
         Formula::Sequence(children)
         | Formula::Style(children)
         | Formula::ErrorGroup(children)
@@ -454,7 +474,9 @@ fn build_construct<'a>(
         | Formula::Phantom(_)
         | Formula::Menclose { .. }
         | Formula::Stack(..) => unreachable!("handled by build"),
-        Formula::LongDivision(_) => unreachable!("handled by build"),
+        Formula::LongDivision(_) | Formula::MathChoice { .. } => {
+            unreachable!("handled by build")
+        }
         Formula::Space(width, height, depth) => {
             let size = style.font_size_px;
             let font = fonts.primary();

@@ -2628,6 +2628,11 @@ fn encode_node(
             }
             ("Math::Function::Longdiv", fields)
         }
+        Formula::MathChoice { .. } => {
+            // No plurimath class carries a style-conditional: the wire
+            // refuses it typed rather than dropping a branch.
+            return Err(refusal(WireErrorCode::UnsupportedClass, path));
+        }
     };
     Ok(json!({"class": class, "fields": fields}))
 }

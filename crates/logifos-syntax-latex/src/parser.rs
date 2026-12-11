@@ -125,6 +125,9 @@ const TWO_GROUPS: &[&str] = &[
     "fcolorbox",
 ];
 
+/// Commands taking four braced group arguments.
+const FOUR_GROUPS: &[&str] = &["mathchoice"];
+
 /// The x-arrow family: `[`below`]{above}` scripts on a base arrow.
 const X_ARROWS: &[&str] = &[
     "xrightarrow",
@@ -609,6 +612,15 @@ impl<'a> Parser<'a> {
             }),
             _ if TWO_GROUPS.contains(&name.as_str()) => {
                 let args = vec![self.read_group()?, self.read_group()?];
+                Ok(Token::Command { name, args })
+            }
+            _ if FOUR_GROUPS.contains(&name.as_str()) => {
+                let args = vec![
+                    self.read_group()?,
+                    self.read_group()?,
+                    self.read_group()?,
+                    self.read_group()?,
+                ];
                 Ok(Token::Command { name, args })
             }
             _ if ONE_TOKEN.contains(&name.as_str()) => {

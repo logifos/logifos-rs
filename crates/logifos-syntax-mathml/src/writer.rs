@@ -144,6 +144,11 @@ impl SyntaxBuilder {
         let mut attributes_elem: Vec<crate::Attribute> = Vec::new();
         let name = match formula {
             Formula::Styled { .. } => unreachable!("handled before syntax allocation"),
+            Formula::MathChoice { .. } => {
+                // MathML has no element for a style-conditional; the
+                // writer refuses rather than emitting one branch.
+                return Err(refusal(WriteErrorKind::InvalidStructure, location));
+            }
             Formula::PaddedBox {
                 content,
                 width,
