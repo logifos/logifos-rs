@@ -95,6 +95,13 @@ const ONE_GROUP: &[&str] = &[
     "underleftrightarrow",
     "utilde",
     "Overrightarrow",
+    "mathscr",
+    "Braket",
+    "Set",
+    "hbox",
+    "smash",
+    "rlap",
+    "mathrlap",
 ];
 
 /// Commands taking two braced group arguments.
@@ -115,6 +122,7 @@ const TWO_GROUPS: &[&str] = &[
     "underset",
     "stackrel",
     "stackbin",
+    "fcolorbox",
 ];
 
 /// The x-arrow family: `[`below`]{above}` scripts on a base arrow.
@@ -422,7 +430,8 @@ impl<'a> Parser<'a> {
                 };
                 let mut args = Vec::new();
                 if let Some(degree) = degree {
-                    args.push(vec![Token::Atom(degree)]);
+                    // The index is tokens, not raw text: `\sqrt[\small 3]`.
+                    args.push(crate::parse(&degree)?);
                 }
                 args.push(radicand);
                 Ok(Token::Command {
@@ -608,7 +617,7 @@ impl<'a> Parser<'a> {
                 };
                 Ok(Token::Command { name, args })
             }
-            "{" | "}" => Ok(Token::Atom(name)),
+            "{" | "}" | "$" | "%" | "#" | "&" | "_" => Ok(Token::Atom(name)),
             _ => {
                 if let Some(spelling) = crate::symbols::symbol_spelling(&name) {
                     return Ok(Token::Atom(spelling.to_owned()));

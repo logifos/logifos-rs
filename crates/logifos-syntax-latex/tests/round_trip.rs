@@ -70,6 +70,19 @@ fn core_constructs_round_trip() {
         "\\mathstrut x",
         "⇒ … \\maltese \\degree \\pounds",
         "\\begin{array}{c|c} a & b \\\\ c & d \\end{array}",
+        "\\begin{array}{:c:} a & b \\end{array}",
+        "\\smash{x}",
+        "\\rlap{x}\\mathrlap{y}",
+        "a\\!b\\ c",
+        "\\$ \\% \\# \\& \\_",
+        "\\mathscr{A}\\pmb{B}",
+        "\\color{green}{x}\\textcolor{#00ff00}{y}\\blue{z}",
+        "\\left\\lvert x \\right\\rvert",
+        "\\left\\uparrow x \\right\\downarrow",
+        "\\nu \\rho \\digamma \\omicron \\backslash",
+        "\\Braket{\\psi}\\Set{x}",
+        "\\sqrt[\\small 3]{x}",
+        "x' + y'",
     ] {
         round_trip(source);
     }

@@ -398,6 +398,30 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
         }
         Formula::PaddedBox {
             width: None,
+            height: Some(height),
+            depth: Some(depth),
+            left_space: None,
+            vertical_offset: None,
+            content,
+        } if content.len() == 1 && height.value == 0.0 && depth.value == 0.0 => {
+            out.push_str("\\smash{");
+            write_node(&content[0], out)?;
+            out.push('}');
+        }
+        Formula::PaddedBox {
+            width: Some(width),
+            height: None,
+            depth: None,
+            left_space: None,
+            vertical_offset: None,
+            content,
+        } if content.len() == 1 && width.value == 0.0 => {
+            out.push_str("\\rlap{");
+            write_node(&content[0], out)?;
+            out.push('}');
+        }
+        Formula::PaddedBox {
+            width: None,
             height: None,
             depth: None,
             left_space: None,
@@ -478,6 +502,12 @@ fn simple_operator(spelling: &str) -> Option<&'static str> {
         "*" => Some("*"),
         "{" => Some("\\{"),
         "}" => Some("\\}"),
+        "$" => Some("\\$"),
+        "%" => Some("\\%"),
+        "&" => Some("\\&"),
+        "#" => Some("\\#"),
+        "_" => Some("\\_"),
+        "'" => Some("'"),
         _ => None,
     }
 }
@@ -676,6 +706,7 @@ fn space_name(width: &Length) -> Option<String> {
         value if (value - 4.0 / 18.0).abs() < 1e-9 => Some("\\: ".to_owned()),
         value if (value - 5.0 / 18.0).abs() < 1e-9 => Some("\\; ".to_owned()),
         value if (value - 1.0 / 3.0).abs() < 1e-9 => Some("\\ ".to_owned()),
+        value if (value + 3.0 / 18.0).abs() < 1e-9 => Some("\\! ".to_owned()),
         _ => Some(format!("\\kern{{{}}}", width.to_css())),
     }
 }
@@ -698,17 +729,31 @@ fn write_table(
             ("aligned", None)
         } else {
             let mut spec = String::new();
-            let rules = style.column_lines != logifos_model::TableLines::None;
+            let rule = |lines| match lines {
+                logifos_model::TableLines::None => None,
+                logifos_model::TableLines::Solid => Some('|'),
+                logifos_model::TableLines::Dashed => Some(':'),
+            };
+            let between = rule(style.column_lines);
+            let edge = rule(style.frame);
             let last = style.column_align.len().saturating_sub(1);
+            if let Some(edge) = edge {
+                spec.push(edge);
+            }
             for (index, align) in style.column_align.iter().enumerate() {
                 spec.push(match align {
                     logifos_model::ColumnAlign::Center => 'c',
                     logifos_model::ColumnAlign::Left => 'l',
                     logifos_model::ColumnAlign::Right => 'r',
                 });
-                if rules && index != last {
-                    spec.push('|');
+                if let Some(rule) = between {
+                    if index != last {
+                        spec.push(rule);
+                    }
                 }
+            }
+            if let Some(edge) = edge {
+                spec.push(edge);
             }
             ("array", Some(spec))
         }

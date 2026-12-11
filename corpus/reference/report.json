@@ -57,17 +57,16 @@
     },
     {
       "categories": {
-        "pass:emit:complete": 53,
+        "pass:emit:complete": 64,
         "refusal:layout:INVALID_REQUEST": 1,
-        "refusal:layout:MISSING_GLYPH": 11,
+        "refusal:layout:MISSING_GLYPH": 13,
         "refusal:parse:malformed_latex": 14,
-        "refusal:transform:unsupported_syntax": 42,
-        "refusal:writer:unsupported_construct": 7
+        "refusal:transform:unsupported_syntax": 36
       },
       "counts": {
         "failure": 0,
-        "pass": 53,
-        "refusal": 75
+        "pass": 64,
+        "refusal": 64
       },
       "font": {
         "id": "cambria-math",
@@ -76,34 +75,32 @@
       "id": "katex",
       "revision": "9b2280dee4acb4da7d866dbaccad120b00949c27",
       "stage_counts": {
-        "emit:pass:complete": 53,
-        "layout:pass:complete": 53,
+        "emit:pass:complete": 64,
+        "layout:pass:complete": 64,
         "layout:refusal:INVALID_REQUEST": 1,
-        "layout:refusal:MISSING_GLYPH": 11,
+        "layout:refusal:MISSING_GLYPH": 13,
         "parse:pass:complete": 114,
         "parse:refusal:malformed_latex": 14,
-        "roundtrip:pass:complete": 65,
-        "transform:pass:complete": 72,
-        "transform:refusal:unsupported_syntax": 42,
-        "writer:pass:complete": 65,
-        "writer:refusal:unsupported_construct": 7
+        "roundtrip:pass:complete": 78,
+        "transform:pass:complete": 78,
+        "transform:refusal:unsupported_syntax": 36,
+        "writer:pass:complete": 78
       },
       "total": 128
     },
     {
       "categories": {
-        "pass:emit:complete": 61,
+        "pass:emit:complete": 74,
         "refusal:layout:INVALID_GEOMETRY": 2,
         "refusal:layout:INVALID_REQUEST": 1,
         "refusal:layout:MISSING_GLYPH": 1,
         "refusal:parse:malformed_latex": 14,
-        "refusal:transform:unsupported_syntax": 42,
-        "refusal:writer:unsupported_construct": 7
+        "refusal:transform:unsupported_syntax": 36
       },
       "counts": {
         "failure": 0,
-        "pass": 61,
-        "refusal": 67
+        "pass": 74,
+        "refusal": 54
       },
       "font": {
         "id": "stix-two-math",
@@ -112,18 +109,17 @@
       "id": "katex",
       "revision": "9b2280dee4acb4da7d866dbaccad120b00949c27",
       "stage_counts": {
-        "emit:pass:complete": 61,
-        "layout:pass:complete": 61,
+        "emit:pass:complete": 74,
+        "layout:pass:complete": 74,
         "layout:refusal:INVALID_GEOMETRY": 2,
         "layout:refusal:INVALID_REQUEST": 1,
         "layout:refusal:MISSING_GLYPH": 1,
         "parse:pass:complete": 114,
         "parse:refusal:malformed_latex": 14,
-        "roundtrip:pass:complete": 65,
-        "transform:pass:complete": 72,
-        "transform:refusal:unsupported_syntax": 42,
-        "writer:pass:complete": 65,
-        "writer:refusal:unsupported_construct": 7
+        "roundtrip:pass:complete": 78,
+        "transform:pass:complete": 78,
+        "transform:refusal:unsupported_syntax": 36,
+        "writer:pass:complete": 78
       },
       "total": 128
     },
@@ -514,7 +510,7 @@
   ],
   "totals": {
     "failure": 0,
-    "pass": 13921,
-    "refusal": 4233
+    "pass": 13945,
+    "refusal": 4209
   }
 }
