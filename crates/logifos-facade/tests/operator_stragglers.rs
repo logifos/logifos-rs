@@ -133,6 +133,9 @@ fn children(formula: &Formula) -> Vec<&Formula> {
                 StackRow::Line { .. } => Vec::new(),
             })
             .collect(),
+        // The construct's four branches ride no wire shape; the walker's
+        // symbols census only sees the branch layout would render.
+        Formula::MathChoice { text, .. } => vec![text.as_ref()],
         Formula::LongDivision(division) => division
             .children
             .iter()

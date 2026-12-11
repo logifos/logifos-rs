@@ -57,16 +57,16 @@
     },
     {
       "categories": {
-        "pass:emit:complete": 64,
+        "pass:emit:complete": 65,
         "refusal:layout:INVALID_REQUEST": 1,
         "refusal:layout:MISSING_GLYPH": 13,
         "refusal:parse:malformed_latex": 14,
-        "refusal:transform:unsupported_syntax": 36
+        "refusal:transform:unsupported_syntax": 35
       },
       "counts": {
         "failure": 0,
-        "pass": 64,
-        "refusal": 64
+        "pass": 65,
+        "refusal": 63
       },
       "font": {
         "id": "cambria-math",
@@ -75,32 +75,32 @@
       "id": "katex",
       "revision": "9b2280dee4acb4da7d866dbaccad120b00949c27",
       "stage_counts": {
-        "emit:pass:complete": 64,
-        "layout:pass:complete": 64,
+        "emit:pass:complete": 65,
+        "layout:pass:complete": 65,
         "layout:refusal:INVALID_REQUEST": 1,
         "layout:refusal:MISSING_GLYPH": 13,
         "parse:pass:complete": 114,
         "parse:refusal:malformed_latex": 14,
-        "roundtrip:pass:complete": 78,
-        "transform:pass:complete": 78,
-        "transform:refusal:unsupported_syntax": 36,
-        "writer:pass:complete": 78
+        "roundtrip:pass:complete": 79,
+        "transform:pass:complete": 79,
+        "transform:refusal:unsupported_syntax": 35,
+        "writer:pass:complete": 79
       },
       "total": 128
     },
     {
       "categories": {
-        "pass:emit:complete": 74,
+        "pass:emit:complete": 75,
         "refusal:layout:INVALID_GEOMETRY": 2,
         "refusal:layout:INVALID_REQUEST": 1,
         "refusal:layout:MISSING_GLYPH": 1,
         "refusal:parse:malformed_latex": 14,
-        "refusal:transform:unsupported_syntax": 36
+        "refusal:transform:unsupported_syntax": 35
       },
       "counts": {
         "failure": 0,
-        "pass": 74,
-        "refusal": 54
+        "pass": 75,
+        "refusal": 53
       },
       "font": {
         "id": "stix-two-math",
@@ -109,17 +109,17 @@
       "id": "katex",
       "revision": "9b2280dee4acb4da7d866dbaccad120b00949c27",
       "stage_counts": {
-        "emit:pass:complete": 74,
-        "layout:pass:complete": 74,
+        "emit:pass:complete": 75,
+        "layout:pass:complete": 75,
         "layout:refusal:INVALID_GEOMETRY": 2,
         "layout:refusal:INVALID_REQUEST": 1,
         "layout:refusal:MISSING_GLYPH": 1,
         "parse:pass:complete": 114,
         "parse:refusal:malformed_latex": 14,
-        "roundtrip:pass:complete": 78,
-        "transform:pass:complete": 78,
-        "transform:refusal:unsupported_syntax": 36,
-        "writer:pass:complete": 78
+        "roundtrip:pass:complete": 79,
+        "transform:pass:complete": 79,
+        "transform:refusal:unsupported_syntax": 35,
+        "writer:pass:complete": 79
       },
       "total": 128
     },
@@ -510,7 +510,7 @@
   ],
   "totals": {
     "failure": 0,
-    "pass": 13945,
-    "refusal": 4209
+    "pass": 13947,
+    "refusal": 4207
   }
 }

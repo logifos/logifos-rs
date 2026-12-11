@@ -196,6 +196,15 @@ pub enum Formula {
     Stack(StackAlign, Vec<StackRow>),
     /// A long division around its working stack.
     LongDivision(Box<LongDivision>),
+    /// A style-conditional (LaTeX `\mathchoice`): the layout renders the
+    /// branch its own script level and display style select. No MathML
+    /// element expresses it, so the wire refuses it typed.
+    MathChoice {
+        display: Box<Formula>,
+        text: Box<Formula>,
+        script: Box<Formula>,
+        script_script: Box<Formula>,
+    },
 }
 
 /// The elementary stack's horizontal alignment (`stackalign`).

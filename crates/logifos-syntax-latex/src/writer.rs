@@ -450,6 +450,17 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
             }
             out.push('}');
         }
+        Formula::MathChoice {
+            display,
+            text,
+            script,
+            script_script,
+        } => {
+            out.push_str("\\mathchoice");
+            for branch in [display, text, script, script_script] {
+                push_group(branch, out)?;
+            }
+        }
         Formula::LineBreak {
             content: None,
             style: logifos_model::LineBreakStyle::After,

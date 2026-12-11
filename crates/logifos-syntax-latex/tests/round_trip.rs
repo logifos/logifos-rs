@@ -86,6 +86,7 @@ fn core_constructs_round_trip() {
         "\\substack{a \\\\ b}",
         "\\sum_{\\substack{0<i<n \\\\ i \\ne j}} x_i",
         "{a \\brace b}",
+        "\\mathchoice{D}{T}{S}{SS}",
         "{a \\brack b}",
     ] {
         round_trip(source);

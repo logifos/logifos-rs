@@ -92,6 +92,19 @@ bracketed one). No corpus source moves - the sources that use them
 still refuse on the model decisions tracked in rs#181 - and the law
 holds: pass 78, write-refused 0, mismatches 0.
 
+`\mathchoice{D}{T}{S}{SS}` lands as the model's first
+style-conditional (rs#181's largest bucket): a `Formula::MathChoice`
+whose branch the layout selects by its own script level and display
+style (zero-plus-display is display, zero is text, one is script,
+deeper is script-script; an authored `scriptlevel` reaches it through
+the wrapper). MathML has no element for it and no plurimath class
+carries it, so the MathML writer and the wire refuse it typed rather
+than emitting one branch - the native path renders it, nothing drops
+silently, and the wire contract is unchanged. The LaTeX crate parses,
+transforms and writes it back; the scoreboard moves pass 13,945 ->
+13,947, refusal 4,209 -> 4,207, failure 0, refreshed in this pull
+request.
+
 The render-stage census closes the wire's last asymmetric shapes
 (rs#161): an absolute scriptlevel decodes the bare number the encode
 emits, a variant and a color on one node ride a single hint carrier
