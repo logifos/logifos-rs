@@ -44,8 +44,11 @@ fn children(a: &Formula) -> Option<Vec<Formula>> {
         Formula::Fraction(x, y) | Formula::Bevelled(x, y) => {
             vec![x.as_ref().clone(), y.as_ref().clone()]
         }
-        Formula::Superscript(x, y) | Formula::Subscript(x, y) | Formula::Under(x, y)
-        | Formula::Over(x, y) | Formula::Root(x, y) => {
+        Formula::Superscript(x, y)
+        | Formula::Subscript(x, y)
+        | Formula::Under(x, y)
+        | Formula::Over(x, y)
+        | Formula::Root(x, y) => {
             vec![x.as_ref().clone(), y.as_ref().clone()]
         }
         Formula::SubSup(x, y, z) | Formula::UnderOver(x, y, z) => {
@@ -128,7 +131,11 @@ fn roundtrip(dir: &Path) {
     println!("pass {pass}, transform-refused {transform_refused}, write-refused {write_refused}, mismatches {mismatches}");
 }
 
-fn collect<'a>(tokens: &'a [Token], commands: &mut BTreeMap<String, usize>, environments: &mut BTreeMap<String, usize>) {
+fn collect<'a>(
+    tokens: &'a [Token],
+    commands: &mut BTreeMap<String, usize>,
+    environments: &mut BTreeMap<String, usize>,
+) {
     for token in tokens {
         match token {
             Token::Command { name, args } => {
@@ -264,9 +271,15 @@ fn operators(f: &Formula, out: &mut BTreeSet<String>) {
         Formula::Sequence(v) | Formula::Style(v) | Formula::Phantom(v) => {
             v.iter().for_each(|c| operators(c, out))
         }
-        Formula::Styled { content, .. } | Formula::Menclose { content, .. } => operators(content, out),
-        Formula::Fraction(a, b) | Formula::Bevelled(a, b) | Formula::Superscript(a, b)
-        | Formula::Subscript(a, b) | Formula::Under(a, b) | Formula::Over(a, b)
+        Formula::Styled { content, .. } | Formula::Menclose { content, .. } => {
+            operators(content, out)
+        }
+        Formula::Fraction(a, b)
+        | Formula::Bevelled(a, b)
+        | Formula::Superscript(a, b)
+        | Formula::Subscript(a, b)
+        | Formula::Under(a, b)
+        | Formula::Over(a, b)
         | Formula::Root(a, b) => {
             operators(a, out);
             operators(b, out);
