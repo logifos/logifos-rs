@@ -131,8 +131,8 @@ fn roundtrip(dir: &Path) {
     println!("pass {pass}, transform-refused {transform_refused}, write-refused {write_refused}, mismatches {mismatches}");
 }
 
-fn collect<'a>(
-    tokens: &'a [Token],
+fn collect(
+    tokens: &[Token],
     commands: &mut BTreeMap<String, usize>,
     environments: &mut BTreeMap<String, usize>,
 ) {
