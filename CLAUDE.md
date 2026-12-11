@@ -20,6 +20,7 @@ cargo test -p logifos-corpus --test coverage_audit -- --ignored --nocapture    #
 cargo run --release -p logifos-facade --example path_consistency   # native stages against the facade, SVG per corpus case; ranks the tokens the wire changed (needs the corpora and STIX Two Math fetched)
 cargo run --release -p logifos-corpus -- --reference > corpus/reference/report.json   # the scoreboard snapshot; refresh it in its own PR after a rendering change
 cargo run -p logifos-corpus -- --canon <renderer>   # the canon comparison (#27); then node scripts/build-canon-review.mjs for the review set under corpus/canon/review/
+cargo run -p logifos-syntax-latex --example latex_census -- roundtrip   # the LaTeX crate's corpus censuses over corpus/reference/katex/derived (roundtrip | vocabulary | refusers | ops); the vocabulary batch planner
 python3 scripts/export-formula-wire.py --facade <libplurimath_facade> --plurimath-rs <checkout> --out corpus/reference/katex-wire   # the plurimath export (#94), then logifos-corpus on its manifest and the wire_census example over it
 LOGIFOS_FUZZ_ITERATIONS=60000 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos-facade --test fuzz_gate    # a sustained fuzz run (CI keeps 512 mutations per seed family)
 cargo bench --locked -j 1 -p logifos-facade --bench pipeline   # the criterion target; CI keeps a baseline per commit
