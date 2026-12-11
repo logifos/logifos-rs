@@ -433,6 +433,23 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
             out.push('}');
             push_group(&content[0], out)?;
         }
+        Formula::Stack(align, rows)
+            if *align == logifos_model::StackAlign::Center
+                && rows.iter().all(|row| {
+                    matches!(row, logifos_model::StackRow::Cells { position: None, cells } if cells.len() == 1)
+                }) =>
+        {
+            out.push_str("\\substack{");
+            for (index, row) in rows.iter().enumerate() {
+                if index > 0 {
+                    out.push_str(" \\\\ ");
+                }
+                if let logifos_model::StackRow::Cells { cells, .. } = row {
+                    write_node(&cells[0], out)?;
+                }
+            }
+            out.push('}');
+        }
         Formula::LineBreak {
             content: None,
             style: logifos_model::LineBreakStyle::After,
