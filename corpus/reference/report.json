@@ -57,16 +57,17 @@
     },
     {
       "categories": {
-        "pass:emit:complete": 33,
-        "refusal:layout:MISSING_GLYPH": 1,
-        "refusal:parse:malformed_latex": 12,
-        "refusal:transform:unsupported_syntax": 66,
-        "refusal:writer:unsupported_construct": 16
+        "pass:emit:complete": 53,
+        "refusal:layout:INVALID_REQUEST": 1,
+        "refusal:layout:MISSING_GLYPH": 11,
+        "refusal:parse:malformed_latex": 14,
+        "refusal:transform:unsupported_syntax": 42,
+        "refusal:writer:unsupported_construct": 7
       },
       "counts": {
         "failure": 0,
-        "pass": 33,
-        "refusal": 95
+        "pass": 53,
+        "refusal": 75
       },
       "font": {
         "id": "cambria-math",
@@ -75,32 +76,34 @@
       "id": "katex",
       "revision": "9b2280dee4acb4da7d866dbaccad120b00949c27",
       "stage_counts": {
-        "emit:pass:complete": 33,
-        "layout:pass:complete": 33,
-        "layout:refusal:MISSING_GLYPH": 1,
-        "parse:pass:complete": 116,
-        "parse:refusal:malformed_latex": 12,
-        "roundtrip:pass:complete": 34,
-        "transform:pass:complete": 50,
-        "transform:refusal:unsupported_syntax": 66,
-        "writer:pass:complete": 34,
-        "writer:refusal:unsupported_construct": 16
+        "emit:pass:complete": 53,
+        "layout:pass:complete": 53,
+        "layout:refusal:INVALID_REQUEST": 1,
+        "layout:refusal:MISSING_GLYPH": 11,
+        "parse:pass:complete": 114,
+        "parse:refusal:malformed_latex": 14,
+        "roundtrip:pass:complete": 65,
+        "transform:pass:complete": 72,
+        "transform:refusal:unsupported_syntax": 42,
+        "writer:pass:complete": 65,
+        "writer:refusal:unsupported_construct": 7
       },
       "total": 128
     },
     {
       "categories": {
-        "pass:emit:complete": 32,
-        "refusal:layout:INVALID_GEOMETRY": 1,
+        "pass:emit:complete": 61,
+        "refusal:layout:INVALID_GEOMETRY": 2,
+        "refusal:layout:INVALID_REQUEST": 1,
         "refusal:layout:MISSING_GLYPH": 1,
-        "refusal:parse:malformed_latex": 12,
-        "refusal:transform:unsupported_syntax": 66,
-        "refusal:writer:unsupported_construct": 16
+        "refusal:parse:malformed_latex": 14,
+        "refusal:transform:unsupported_syntax": 42,
+        "refusal:writer:unsupported_construct": 7
       },
       "counts": {
         "failure": 0,
-        "pass": 32,
-        "refusal": 96
+        "pass": 61,
+        "refusal": 67
       },
       "font": {
         "id": "stix-two-math",
@@ -109,17 +112,18 @@
       "id": "katex",
       "revision": "9b2280dee4acb4da7d866dbaccad120b00949c27",
       "stage_counts": {
-        "emit:pass:complete": 32,
-        "layout:pass:complete": 32,
-        "layout:refusal:INVALID_GEOMETRY": 1,
+        "emit:pass:complete": 61,
+        "layout:pass:complete": 61,
+        "layout:refusal:INVALID_GEOMETRY": 2,
+        "layout:refusal:INVALID_REQUEST": 1,
         "layout:refusal:MISSING_GLYPH": 1,
-        "parse:pass:complete": 116,
-        "parse:refusal:malformed_latex": 12,
-        "roundtrip:pass:complete": 34,
-        "transform:pass:complete": 50,
-        "transform:refusal:unsupported_syntax": 66,
-        "writer:pass:complete": 34,
-        "writer:refusal:unsupported_construct": 16
+        "parse:pass:complete": 114,
+        "parse:refusal:malformed_latex": 14,
+        "roundtrip:pass:complete": 65,
+        "transform:pass:complete": 72,
+        "transform:refusal:unsupported_syntax": 42,
+        "writer:pass:complete": 65,
+        "writer:refusal:unsupported_construct": 7
       },
       "total": 128
     },
@@ -510,7 +514,7 @@
   ],
   "totals": {
     "failure": 0,
-    "pass": 13872,
-    "refusal": 4282
+    "pass": 13921,
+    "refusal": 4233
   }
 }

@@ -144,11 +144,39 @@ static OPERATORS: &[(&str, &str)] = &[
     ("⁡", ""),
 ];
 
-fn operator_latex(spelling: &str) -> Option<&'static str> {
-    OPERATORS
+/// The x-arrow commands, by their base arrow's spelling.
+fn x_arrow_command(spelling: &str) -> Option<&'static str> {
+    match spelling {
+        "→" => Some("\\xrightarrow"),
+        "←" => Some("\\xleftarrow"),
+        "↔" => Some("\\xleftrightarrow"),
+        "⇒" => Some("\\xRightarrow"),
+        "⇐" => Some("\\xLeftarrow"),
+        "⇔" => Some("\\xLeftrightarrow"),
+        "↪" => Some("\\xhookrightarrow"),
+        "↩" => Some("\\xhookleftarrow"),
+        "⇌" => Some("\\xrightleftharpoons"),
+        "⇋" => Some("\\xleftrightharpoons"),
+        "⇄" => Some("\\xrightleftarrows"),
+        "↠" => Some("\\xtwoheadrightarrow"),
+        "↦" => Some("\\xmapsto"),
+        _ => None,
+    }
+}
+
+fn operator_latex(spelling: &str) -> Option<String> {
+    if let Some((_, latex)) = OPERATORS
         .iter()
         .find(|(canonical, _)| *canonical == spelling)
-        .map(|(_, latex)| *latex)
+    {
+        return Some((*latex).to_owned());
+    }
+    // Every symbol command the parser resolves spells back: the symbols
+    // table read in reverse.
+    crate::symbols::SYMBOLS
+        .iter()
+        .find(|(_, resolved)| *resolved == spelling)
+        .map(|(command, _)| format!("\\{command} "))
 }
 
 /// Writes a Formula tree as canonical LaTeX.
@@ -189,7 +217,7 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
                     "the operator has no LaTeX spelling",
                 )
             })?;
-            out.push_str(latex);
+            out.push_str(&latex);
         }
         Formula::Sequence(children) | Formula::Style(children) => {
             // An empty row must still occupy a group on the wire: a null
@@ -252,6 +280,15 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
                 Formula::Over(a, b) => (true, a, b),
                 _ => (false, a, b),
             };
+            if is_over {
+                if let Formula::Operator(spelling) = base.as_ref() {
+                    if let Some(command) = x_arrow_command(spelling) {
+                        out.push_str(command);
+                        push_group(glyph, out)?;
+                        return Ok(());
+                    }
+                }
+            }
             let accent = if is_over {
                 over_accent(glyph)
             } else {
@@ -278,16 +315,32 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
         }
         Formula::UnderOver(a, b, c) => {
             if let Formula::Operator(spelling) = a.as_ref() {
-                let command = match spelling.as_str() {
-                    "→" => Some("\\xrightarrow"),
-                    "←" => Some("\\xleftarrow"),
-                    "↔" => Some("\\xleftrightarrow"),
-                    _ => None,
+                let command = match x_arrow_command(spelling) {
+                    Some(command) => Some(command),
+                    None => match spelling.as_str() {
+                        "→" => Some("\\xrightarrow"),
+                        "←" => Some("\\xleftarrow"),
+                        "↔" => Some("\\xleftrightarrow"),
+                        "⇒" => Some("\\xRightarrow"),
+                        "⇐" => Some("\\xLeftarrow"),
+                        "⇔" => Some("\\xLeftrightarrow"),
+                        "↪" => Some("\\xhookrightarrow"),
+                        "↩" => Some("\\xhookleftarrow"),
+                        "⇌" => Some("\\xrightleftharpoons"),
+                        "⇋" => Some("\\xleftrightharpoons"),
+                        "⇄" => Some("\\xrightleftarrows"),
+                        "↠" => Some("\\xtwoheadrightarrow"),
+                        "↦" => Some("\\xmapsto"),
+                        _ => None,
+                    },
                 };
                 if let Some(command) = command {
                     out.push_str(command);
-                    push_group(b, out)?;
-                    push_group(c, out)?;
+                    out.push('[');
+                    write_node(b, out)?;
+                    out.push_str("]{");
+                    write_node(c, out)?;
+                    out.push('}');
                     return Ok(());
                 }
             }
@@ -314,6 +367,11 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
             })?);
         }
         Formula::Phantom(children) => {
+            // The mathstrut's phantom of one `(` writes its own command.
+            if children.len() == 1 && children[0] == Formula::Symbol("(".into()) {
+                out.push_str("\\mathstrut ");
+                return Ok(());
+            }
             out.push_str("\\phantom{");
             for child in children {
                 write_node(child, out)?;
@@ -351,6 +409,10 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
             out.push('}');
             push_group(&content[0], out)?;
         }
+        Formula::LineBreak {
+            content: None,
+            style: logifos_model::LineBreakStyle::After,
+        } => out.push_str("\\\\"),
         _ => {
             return Err(WriteError::new(
                 WriteErrorKind::UnsupportedConstruct,
@@ -379,7 +441,7 @@ fn write_nucleus(inner: &Formula, out: &mut String) {
             if let Some(latex) = simple_operator(spelling) {
                 out.push_str(latex);
             } else if let Some(latex) = operator_latex(spelling) {
-                out.push_str(latex);
+                out.push_str(&latex);
             } else {
                 out.push('{');
                 let _ = write_node(inner, out);
@@ -438,6 +500,7 @@ fn over_accent(glyph: &Formula) -> Option<&'static str> {
         "ˇ" => Some("check"),
         "`" => Some("grave"),
         "⏞" => Some("overbrace"),
+        "⎴" => Some("overbracket"),
         _ => None,
     }
 }
@@ -450,6 +513,10 @@ fn under_accent(glyph: &Formula) -> Option<&'static str> {
         "_" => Some("underline"),
         "→" => Some("underrightarrow"),
         "⏟" => Some("underbrace"),
+        "⎵" => Some("underbracket"),
+        "←" => Some("underleftarrow"),
+        "↔" => Some("underleftrightarrow"),
+        "˜" => Some("utilde"),
         _ => None,
     }
 }
@@ -459,6 +526,11 @@ fn write_styled(
     content: &Formula,
     out: &mut String,
 ) -> Result<(), WriteError> {
+    if let Some(limits) = style.movable_limits {
+        out.push_str(if limits { "\\limits" } else { "\\nolimits" });
+        push_group(content, out)?;
+        return Ok(());
+    }
     if let Some(variant) = style.math_variant {
         let command = match variant {
             MathVariant::Normal => "\\mathrm",
@@ -468,6 +540,7 @@ fn write_styled(
             MathVariant::Script => "\\mathcal",
             MathVariant::Fraktur => "\\mathfrak",
             MathVariant::SansSerif => "\\mathsf",
+            MathVariant::SansSerifItalic => "\\mathsfit",
             MathVariant::Monospace => "\\mathtt",
             _ => {
                 return Err(WriteError::new(
@@ -509,6 +582,17 @@ fn write_styled(
         return Ok(());
     }
     if let Some(background) = style.math_background {
+        // A black space is the rule's native shape: it writes as \rule.
+        if background.spelling() == "#000000" {
+            if let Formula::Space(Some(width), Some(height), None) = content {
+                out.push_str("\\rule{");
+                out.push_str(&width.to_css());
+                out.push_str("}{");
+                out.push_str(&height.to_css());
+                out.push('}');
+                return Ok(());
+            }
+        }
         out.push_str("\\colorbox{");
         out.push_str(&background.spelling());
         out.push('}');
@@ -614,12 +698,17 @@ fn write_table(
             ("aligned", None)
         } else {
             let mut spec = String::new();
-            for align in &style.column_align {
+            let rules = style.column_lines != logifos_model::TableLines::None;
+            let last = style.column_align.len().saturating_sub(1);
+            for (index, align) in style.column_align.iter().enumerate() {
                 spec.push(match align {
                     logifos_model::ColumnAlign::Center => 'c',
                     logifos_model::ColumnAlign::Left => 'l',
                     logifos_model::ColumnAlign::Right => 'r',
                 });
+                if rules && index != last {
+                    spec.push('|');
+                }
             }
             ("array", Some(spec))
         }
