@@ -125,15 +125,18 @@
     },
     {
       "categories": {
-        "pass:emit:complete": 27,
-        "refusal:conversion:INCOMPLETE_TEXT_TRANSLATION": 8,
-        "refusal:conversion:PARSE_ERROR": 91,
-        "refusal:layout:MISSING_GLYPH": 2
+        "pass:emit:complete": 31,
+        "refusal:conversion:INCOMPLETE_TEXT_TRANSLATION": 16,
+        "refusal:conversion:PARSE_ERROR": 42,
+        "refusal:layout:MISSING_GLYPH": 2,
+        "refusal:wire:invalid_value": 6,
+        "refusal:wire:unsupported_class": 28,
+        "refusal:wire:unsupported_field": 3
       },
       "counts": {
         "failure": 0,
-        "pass": 27,
-        "refusal": 101
+        "pass": 31,
+        "refusal": 97
       },
       "font": {
         "id": "cambria-math",
@@ -142,26 +145,32 @@
       "id": "katex-wire",
       "revision": "74dbffe4c50e5ed33d25e0f29caddf7e8db776ad",
       "stage_counts": {
-        "conversion:refusal:INCOMPLETE_TEXT_TRANSLATION": 8,
-        "conversion:refusal:PARSE_ERROR": 91,
-        "emit:pass:complete": 27,
-        "layout:pass:complete": 27,
+        "conversion:refusal:INCOMPLETE_TEXT_TRANSLATION": 16,
+        "conversion:refusal:PARSE_ERROR": 42,
+        "emit:pass:complete": 31,
+        "layout:pass:complete": 31,
         "layout:refusal:MISSING_GLYPH": 2,
-        "wire:pass:complete": 29
+        "wire:pass:complete": 33,
+        "wire:refusal:invalid_value": 6,
+        "wire:refusal:unsupported_class": 28,
+        "wire:refusal:unsupported_field": 3
       },
       "total": 128
     },
     {
       "categories": {
-        "pass:emit:complete": 28,
-        "refusal:conversion:INCOMPLETE_TEXT_TRANSLATION": 8,
-        "refusal:conversion:PARSE_ERROR": 91,
-        "refusal:layout:MISSING_GLYPH": 1
+        "pass:emit:complete": 32,
+        "refusal:conversion:INCOMPLETE_TEXT_TRANSLATION": 16,
+        "refusal:conversion:PARSE_ERROR": 42,
+        "refusal:layout:MISSING_GLYPH": 1,
+        "refusal:wire:invalid_value": 6,
+        "refusal:wire:unsupported_class": 28,
+        "refusal:wire:unsupported_field": 3
       },
       "counts": {
         "failure": 0,
-        "pass": 28,
-        "refusal": 100
+        "pass": 32,
+        "refusal": 96
       },
       "font": {
         "id": "stix-two-math",
@@ -170,12 +179,15 @@
       "id": "katex-wire",
       "revision": "74dbffe4c50e5ed33d25e0f29caddf7e8db776ad",
       "stage_counts": {
-        "conversion:refusal:INCOMPLETE_TEXT_TRANSLATION": 8,
-        "conversion:refusal:PARSE_ERROR": 91,
-        "emit:pass:complete": 28,
-        "layout:pass:complete": 28,
+        "conversion:refusal:INCOMPLETE_TEXT_TRANSLATION": 16,
+        "conversion:refusal:PARSE_ERROR": 42,
+        "emit:pass:complete": 32,
+        "layout:pass:complete": 32,
         "layout:refusal:MISSING_GLYPH": 1,
-        "wire:pass:complete": 29
+        "wire:pass:complete": 33,
+        "wire:refusal:invalid_value": 6,
+        "wire:refusal:unsupported_class": 28,
+        "wire:refusal:unsupported_field": 3
       },
       "total": 128
     },
@@ -510,7 +522,7 @@
   ],
   "totals": {
     "failure": 0,
-    "pass": 13947,
-    "refusal": 4207
+    "pass": 13955,
+    "refusal": 4199
   }
 }
