@@ -8,6 +8,8 @@
 mod error;
 mod model;
 mod parser;
+#[cfg(feature = "ssot")]
+pub mod ssot;
 mod symbols;
 mod transform;
 mod writer;
@@ -15,5 +17,6 @@ mod writer;
 pub use error::{ParseError, ParseErrorKind, WriteError, WriteErrorKind};
 pub use model::Token;
 pub use parser::{parse, parse_with_limits, ParseLimits};
+
 pub use transform::transform;
 pub use writer::write;

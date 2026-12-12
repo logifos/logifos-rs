@@ -22,16 +22,16 @@ pub struct ParseError {
     pub kind: ParseErrorKind,
     /// UTF-8 byte offset in the original source.
     pub offset: usize,
-    /// Static diagnostic; not a stable assertion string.
-    pub message: &'static str,
+    /// Diagnostic; not a stable assertion string.
+    pub message: String,
 }
 
 impl ParseError {
-    pub(crate) fn new(kind: ParseErrorKind, offset: usize, message: &'static str) -> Self {
+    pub(crate) fn new(kind: ParseErrorKind, offset: usize, message: impl Into<String>) -> Self {
         Self {
             kind,
             offset,
-            message,
+            message: message.into(),
         }
     }
 

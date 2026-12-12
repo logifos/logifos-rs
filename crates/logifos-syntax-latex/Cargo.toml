@@ -10,3 +10,17 @@ repository.workspace = true
 
 [dependencies]
 logifos-model = { path = "../logifos-model" }
+
+[features]
+# The latexmath SSOT front door (logifos-rs#184): opt-in while the
+# adapter matures to parity with the native scanner.
+ssot = ["dep:latexmath", "dep:serde_json"]
+
+[dependencies.latexmath]
+git = "https://github.com/plurimath/latexmath-rs"
+rev = "8e39323c69add01dd1259d7b398143ac05857c3d"
+optional = true
+
+[dependencies.serde_json]
+workspace = true
+optional = true
