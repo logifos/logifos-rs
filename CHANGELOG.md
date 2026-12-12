@@ -105,6 +105,21 @@ transforms and writes it back; the scoreboard moves pass 13,945 ->
 13,947, refusal 4,209 -> 4,207, failure 0, refreshed in this pull
 request.
 
+The LaTeX crate grows an opt-in front door onto the ecosystem's LaTeX
+SSOT (rs#184, the `ssot` feature): `latexmath` — the Rust consumer of
+the sealed parg artifact the Ruby grammar compiles — parses the
+source, and a new adapter lowers its bound model into this crate's
+token tree, so the transformer, the canonical writer and the round-trip
+law stand unchanged behind the boundary and the SSOT's refusals carry
+their byte offset. The feature is opt-in while the adapter matures to
+parity: the SSOT's grammar accepts 86 of the 128 KaTeX sources (its own
+parity test), and the adapter currently round-trips 24 of them — the
+remaining gap is the written forms regrouping through the grammar and
+the node classes still being mapped, both tracked in rs#184. The
+default front door (the native scanner) and every default-path number
+are unchanged. The crate's parse errors now carry their message as an
+owned string (the SSOT's diagnostics are runtime text).
+
 The render-stage census closes the wire's last asymmetric shapes
 (rs#161): an absolute scriptlevel decodes the bare number the encode
 emits, a variant and a color on one node ride a single hint carrier
