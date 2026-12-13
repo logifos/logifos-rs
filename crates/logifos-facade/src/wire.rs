@@ -3,6 +3,7 @@ use logifos_layout::font::{FontFace, FontProvider};
 use logifos_layout::layout::{layout as layout_formula, LayoutOptions};
 use logifos_model::{Formula, FORMULA_CONTRACT};
 use logifos_svg::{emit as emit_svg, SvgOptions};
+use logifos_syntax_latex::write as write_latex;
 use logifos_syntax_mathml::{
     parse as parse_mathml, transform as transform_mathml, write as write_mathml,
 };
@@ -120,6 +121,7 @@ struct DesignOptions {
 enum AltText {
     None,
     Mathml,
+    Latex,
 }
 
 fn design(options: &Value) -> Result<DesignOptions> {
@@ -296,6 +298,7 @@ fn design(options: &Value) -> Result<DesignOptions> {
         result.alt_text = match alt_text.as_str() {
             Some("none") => AltText::None,
             Some("mathml") => AltText::Mathml,
+            Some("latex") => AltText::Latex,
             _ => return Err(invalid("/options/design/alt_text")),
         };
     }
@@ -688,6 +691,10 @@ fn execute(
                 AltText::None => None,
                 AltText::Mathml => Some(
                     write_mathml(&formula)
+                        .map_err(|_| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
+                ),
+                AltText::Latex => Some(
+                    write_latex(&formula)
                         .map_err(|_| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
                 ),
             };

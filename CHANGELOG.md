@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+The design surface gains the LaTeX alternative text (rs#198):
+`alt_text: latex` writes the formula's canonical LaTeX spelling into the
+SVG `<desc>`, beside the shipped `mathml` spelling - the reference
+product stores TeX or MathML as the equation's alternative text, and the
+channel now carries both. The no-silent-drop contract holds: a formula
+the LaTeX writer refuses fails the render as `UNSUPPORTED_ALT_TEXT`.
+The facade gains the `logifos-syntax-latex` dependency (workspace-
+internal). 75 contract cases green (the unknown-syntax case now refuses
+`tex`), and a wire test pins the desc content and the refusal.
+
 The design surface gains the typography family (rs#191): the friendly
 alias layer over the face's metrics and the script-size percentages on
 the wire. `typography.axis_height_em` aliases

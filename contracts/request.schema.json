@@ -482,7 +482,8 @@
         "alt_text": {
           "enum": [
             "none",
-            "mathml"
+            "mathml",
+            "latex"
           ]
         },
         "structures": {
