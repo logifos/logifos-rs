@@ -329,3 +329,35 @@ fn the_scripts_align_outward_matches_the_outer_edges() {
 fn close_enough(a: f64, b: f64) {
     assert!((a - b).abs() < 1e-9, "{a} vs {b}");
 }
+
+/// The design's class widths replace the dictionary's unit counts per class;
+/// fences and authored spaces stay untouched, and the scale still multiplies.
+#[test]
+fn the_spacing_grid_replaces_the_class_widths() {
+    use logifos_layout::design::SpacingClass;
+    let plus = Formula::Sequence(vec![symbol("x"), operator("+"), symbol("y")]);
+    let base = row_width(&plus, None);
+    // '+' is a 4-unit (medium) class on both sides.
+    let mut wide = Design::new();
+    wide.set_spacing_class(SpacingClass::Medium, 12.0).unwrap();
+    let widened = row_width(&plus, Some(wide));
+    // 12 mu replaces 4 mu twice (lead and trail): the row grows by 16 mu.
+    let grew = widened - base;
+    close_enough(grew, options().font_size_px * 16.0 / 18.0);
+    // The thin and thick classes do not touch a medium operator.
+    let mut untouched = Design::new();
+    untouched
+        .set_spacing_class(SpacingClass::Thin, 12.0)
+        .unwrap();
+    untouched
+        .set_spacing_class(SpacingClass::Thick, 12.0)
+        .unwrap();
+    assert_eq!(row_width(&plus, Some(untouched)), base);
+    // The class width composes with the scale: the scale multiplies the
+    // whole dictionary width, so the delta is (12+12)*2 - (4+4)*1 = 40 mu.
+    let mut both = Design::new();
+    both.set_spacing_class(SpacingClass::Medium, 12.0).unwrap();
+    both.set_spacing_scale(2.0).unwrap();
+    let scaled = row_width(&plus, Some(both));
+    close_enough(scaled - base, options().font_size_px * 40.0 / 18.0);
+}

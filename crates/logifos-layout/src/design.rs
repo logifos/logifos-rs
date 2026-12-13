@@ -92,6 +92,29 @@ const NAMES: [&str; 51] = [
     "radical_kern_after_degree",
 ];
 
+/// The largest magnitude a spacing class may take, in mu.
+pub const MAX_CLASS_MU: f64 = 18.0;
+
+/// The operator dictionary's three space classes, by their unit widths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpacingClass {
+    /// The 3-unit classes (the thin space of the dictionary).
+    Thin,
+    /// The 4-unit classes.
+    Medium,
+    /// The 5-unit classes (the thick space).
+    Thick,
+}
+
+/// The operator-dictionary spacing settings one call carries.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spacing {
+    pub scale: f64,
+    pub thin_mu: Option<f64>,
+    pub medium_mu: Option<f64>,
+    pub thick_mu: Option<f64>,
+}
+
 /// Named replacements for a face's MATH constants, in em at the call's size.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Design {
@@ -105,6 +128,9 @@ pub struct Design {
     fraction_denominator_alignment: Option<logifos_model::ColumnAlign>,
     scripts_italic_kerning: Option<bool>,
     scripts_align_outward: Option<bool>,
+    thin_mu: Option<f64>,
+    medium_mu: Option<f64>,
+    thick_mu: Option<f64>,
 }
 
 impl Default for Design {
@@ -120,6 +146,9 @@ impl Default for Design {
             fraction_denominator_alignment: None,
             scripts_italic_kerning: None,
             scripts_align_outward: None,
+            thin_mu: None,
+            medium_mu: None,
+            thick_mu: None,
         }
     }
 }
@@ -282,6 +311,38 @@ impl Design {
     /// The named scripts alignment default, if the design names one.
     pub fn scripts_align_outward(&self) -> Option<bool> {
         self.scripts_align_outward
+    }
+
+    /// Names a spacing class width in mu, replacing the dictionary's value
+    /// (thin = the 3-unit classes, medium = 4, thick = 5).
+    ///
+    /// # Errors
+    ///
+    /// Refuses a non-finite value or one beyond ±18 mu.
+    pub fn set_spacing_class(&mut self, class: SpacingClass, mu: f64) -> Result<(), DesignError> {
+        if !mu.is_finite() {
+            return Err(DesignError::NotFinite);
+        }
+        if mu.abs() > MAX_CLASS_MU {
+            return Err(DesignError::OutOfRange);
+        }
+        let slot = match class {
+            SpacingClass::Thin => &mut self.thin_mu,
+            SpacingClass::Medium => &mut self.medium_mu,
+            SpacingClass::Thick => &mut self.thick_mu,
+        };
+        *slot = Some(mu);
+        Ok(())
+    }
+
+    /// The operator-dictionary spacing settings in effect for this call.
+    pub fn spacing(&self) -> Spacing {
+        Spacing {
+            scale: self.spacing_scale,
+            thin_mu: self.thin_mu,
+            medium_mu: self.medium_mu,
+            thick_mu: self.thick_mu,
+        }
     }
 
     /// The constant a wire name spells.

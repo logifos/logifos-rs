@@ -196,10 +196,13 @@ def validate_design(design):
             fail('INVALID_REQUEST', path, 'unknown MATH constant')
         design_number(em, path, -8, 8)
     spacing = design.get('spacing', {})
-    if not isinstance(spacing, dict) or set(spacing) - {'scale'}:
+    if not isinstance(spacing, dict) or set(spacing) - {'scale', 'thin_mu', 'medium_mu', 'thick_mu'}:
         fail('UNKNOWN_OPTION', '/options/design/spacing', 'unknown spacing field')
     if 'scale' in spacing:
         design_number(spacing['scale'], '/options/design/spacing/scale', 0, 100, exclusive_low=True)
+    for klass in ('thin_mu', 'medium_mu', 'thick_mu'):
+        if klass in spacing:
+            design_number(spacing[klass], '/options/design/spacing/' + klass, -18, 18)
     canvas = design.get('canvas', {})
     if not isinstance(canvas, dict) or set(canvas) - {'padding_px', 'background'}:
         fail('UNKNOWN_OPTION', '/options/design/canvas', 'unknown canvas field')

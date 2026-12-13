@@ -168,7 +168,12 @@ fn design(options: &Value) -> Result<DesignOptions> {
     }
     if let Some(spacing) = map.get("spacing") {
         let map = object(spacing, "/options/design/spacing")?;
-        closed(map, &["scale"], "/options/design/spacing", "UNKNOWN_OPTION")?;
+        closed(
+            map,
+            &["scale", "thin_mu", "medium_mu", "thick_mu"],
+            "/options/design/spacing",
+            "UNKNOWN_OPTION",
+        )?;
         if let Some(scale) = map.get("scale") {
             let path = "/options/design/spacing/scale";
             let scale = scale.as_f64().ok_or_else(|| invalid(path))?;
@@ -176,6 +181,20 @@ fn design(options: &Value) -> Result<DesignOptions> {
                 .design
                 .set_spacing_scale(scale)
                 .map_err(|_| invalid(path))?;
+        }
+        for (name, class) in [
+            ("thin_mu", logifos_layout::design::SpacingClass::Thin),
+            ("medium_mu", logifos_layout::design::SpacingClass::Medium),
+            ("thick_mu", logifos_layout::design::SpacingClass::Thick),
+        ] {
+            if let Some(mu) = map.get(name) {
+                let path = format!("/options/design/spacing/{name}");
+                let mu = mu.as_f64().ok_or_else(|| invalid(&path))?;
+                result
+                    .design
+                    .set_spacing_class(class, mu)
+                    .map_err(|_| invalid(&path))?;
+            }
         }
     }
     if let Some(canvas) = map.get("canvas") {

@@ -61,25 +61,45 @@ pub(super) fn form(index: usize, count: usize) -> Form {
 }
 
 /// The spacing in pixels; an explicit rspace replaces the trailing space.
-/// The design's scale multiplies the dictionary's spacing only: an authored
-/// space is the formula's own intent and is never scaled.
+/// The design's spacing settings apply to the dictionary's values only: a
+/// named class width replaces the dictionary's unit count, the scale then
+/// multiplies the result, and an authored space is the formula's own intent
+/// and receives neither.
 pub(super) fn space(
     text: &str,
     form: Form,
     size: f64,
-    scale: f64,
+    spacing: crate::design::Spacing,
     right: Option<f64>,
 ) -> (f64, f64) {
-    let (lead, trail) = dictionary_space(text, form, size, scale);
+    let (lead, trail) = dictionary_space(text, form, size, spacing);
     (lead, right.unwrap_or(trail))
 }
 
-fn dictionary_space(text: &str, form: Form, size: f64, scale: f64) -> (f64, f64) {
+fn dictionary_space(
+    text: &str,
+    form: Form,
+    size: f64,
+    spacing: crate::design::Spacing,
+) -> (f64, f64) {
     // Core 3.2.4.2: the dictionary category supplies the leading space in
     // 1/18 em on each side. Fences are category F or G: no space on either side.
     if is_fence(text) {
         return (0.0, 0.0);
     }
+    // A named class width replaces the dictionary's unit count: the 3-unit
+    // classes are the thin space, 4 the medium, 5 the thick.
+    let substitute = |units: f64| -> f64 {
+        match units {
+            u if u == 3.0 => spacing.thin_mu.unwrap_or(u),
+            u if u == 4.0 => spacing.medium_mu.unwrap_or(u),
+            u if u == 5.0 => spacing.thick_mu.unwrap_or(u),
+            u => u,
+        }
+    };
     let (lead, trail) = operator::resolve(text, form).spacing_units();
-    (size * (lead / 18.0) * scale, size * (trail / 18.0) * scale)
+    (
+        size * (substitute(lead) / 18.0) * spacing.scale,
+        size * (substitute(trail) / 18.0) * spacing.scale,
+    )
 }

@@ -228,7 +228,7 @@ pub(super) fn row<'a>(
     };
     let mut previous_italic = 0.0;
     let mut index = 0;
-    let spacing_scale = fonts.design().spacing_scale();
+    let spacing = fonts.design().spacing();
     let mut parts = Vec::new();
     for node in children {
         let (lead, trail) = if core.is_none() {
@@ -237,7 +237,7 @@ pub(super) fn row<'a>(
                     text,
                     operator::form(index, count),
                     node.operator_font_size_px.unwrap_or(style.font_size_px),
-                    spacing_scale,
+                    spacing,
                     node.right_space,
                 );
                 if let Some(left) = node.left_space {
@@ -307,14 +307,14 @@ fn stretched_fence<'a>(
 pub(super) fn finish(
     node: Node<'_>,
     style: ResolvedStyle,
-    spacing_scale: f64,
+    spacing: crate::design::Spacing,
 ) -> Result<Node<'_>, LayoutError> {
     let (lead, trail) = node.operator.map_or((0.0, 0.0), |text| {
         operator::space(
             text,
             operator::form(0, 1),
             node.operator_font_size_px.unwrap_or(style.font_size_px),
-            spacing_scale,
+            spacing,
             node.right_space,
         )
     });
