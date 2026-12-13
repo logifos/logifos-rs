@@ -358,3 +358,25 @@ fn alt_text_latex_carries_the_latex_spelling() {
         ("INVALID_REQUEST".into(), "/options/design/alt_text".into())
     );
 }
+
+/// The bracket block carries the extent and axis placement; bad values
+/// refuse with their paths.
+#[test]
+fn the_bracket_block_carries_the_extent_modes() {
+    let design = json!({
+        "version": 1,
+        "structures": {"bracket": {"extent": "symmetric", "center_on_axis": true}}
+    });
+    let reply = render(SUM, design);
+    assert_eq!(reply["ok"], true, "bracket design failed: {reply}");
+    assert_eq!(
+        error_of(&render(
+            SUM,
+            json!({"version": 1, "structures": {"bracket": {"extent": "axis"}}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/structures/bracket/extent".into()
+        )
+    );
+}

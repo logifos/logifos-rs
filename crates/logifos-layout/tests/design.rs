@@ -29,7 +29,15 @@ fn options() -> LayoutOptions {
 
 fn provider() -> FontProvider {
     let mut builder = support::FontBuilder::new(
-        &[('x', 1), ('y', 1), ('+', 1), ('-', 1), ('∑', 2)],
+        &[
+            ('x', 1),
+            ('y', 1),
+            ('+', 1),
+            ('-', 1),
+            ('∑', 2),
+            ('(', 2),
+            (')', 2),
+        ],
         250,
         true,
     );
@@ -360,4 +368,53 @@ fn the_spacing_grid_replaces_the_class_widths() {
     both.set_spacing_scale(2.0).unwrap();
     let scaled = row_width(&plus, Some(both));
     close_enough(scaled - base, options().font_size_px * 40.0 / 18.0);
+}
+
+/// The design's symmetric bracket extent stretches the fence equally around
+/// the baseline; center-on-axis moves the row's ink centre onto the axis.
+#[test]
+fn the_bracket_extent_modes_apply() {
+    use logifos_layout::font::math::MathConstant;
+    // A lopsided row: tall content above the baseline, none below.
+    let fenced = Formula::Sequence(vec![
+        Formula::Operator("(".into()),
+        Formula::Fraction(Box::new(symbol("x")), Box::new(operator("+"))),
+        Formula::Operator(")".into()),
+    ]);
+    let display = LayoutOptions {
+        display: true,
+        ..options()
+    };
+    let laid = |design: Option<Design>| {
+        let mut fonts = provider();
+        if let Some(design) = design {
+            fonts.set_design(design);
+        }
+        layout(&fenced, &mut fonts, display).unwrap()
+    };
+    let content = laid(None);
+    let mut design = Design::new();
+    design.set_bracket_extent_symmetric(true);
+    let symmetric = laid(Some(design.clone()));
+    // Symmetric: the fence glyph spans twice the larger ink half, so the
+    // construct grows upward to the axis-centered span.
+    assert!(symmetric.tree.metrics().height() >= content.tree.metrics().height());
+    assert_ne!(content.tree, symmetric.tree);
+    let mut design = Design::new();
+    design.set_bracket_center_on_axis(true);
+    let centered = laid(Some(design));
+    // The ink centre rides the axis: centre y equals -axis_height.
+    let axis = {
+        let mut fonts = provider();
+        fonts
+            .math_constant_px(MathConstant::AxisHeight, options().font_size_px)
+            .unwrap()
+    };
+    let ink = centered.tree.ink_bounds().expect("ink");
+    let centre = (ink.origin().y() + ink.height() / 2.0) - centered.tree.metrics().height();
+    assert!(
+        (centre + axis).abs() < 1e-6,
+        "centre {centre} must ride the axis at {}",
+        -axis
+    );
 }

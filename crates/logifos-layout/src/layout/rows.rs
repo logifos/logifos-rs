@@ -157,6 +157,10 @@ pub(super) fn row<'a>(
         ink_ascent = ink_ascent.max(super::baseline::ink_ascent(&node.tree));
         ink_descent = ink_descent.max(super::baseline::ink_descent(&node.tree));
     }
+    // The design's bracket behaviors: a symmetric extent stretches the
+    // fence equally around the axis; center-on-axis shifts the row after
+    // assembly.
+    let symmetric_extent = fonts.design().bracket_extent_symmetric() == Some(true);
     let children = children
         .into_iter()
         .map(|node| {
@@ -179,8 +183,16 @@ pub(super) fn row<'a>(
                             })
                             .unwrap_or(0.0)
                     });
-                    let mut stretched =
-                        stretched_fence(text, ink_ascent, ink_descent, fonts, size, color, cap)?;
+                    let mut stretched = stretched_fence(
+                        text,
+                        ink_ascent,
+                        ink_descent,
+                        fonts,
+                        size,
+                        color,
+                        cap,
+                        symmetric_extent,
+                    )?;
                     // Invisible embellished operators still stretch and space,
                     // but re-layout must not restore their painted output.
                     if node.tree.ink_bounds().is_none() && node.glyphs.is_empty() {
@@ -264,11 +276,69 @@ pub(super) fn row<'a>(
     node.operator_font_size_px = core_style;
     node.right_space = core_space;
     node.italic = previous_italic;
+    if fonts.design().bracket_center_on_axis() == Some(true) {
+        node = center_on_axis(node, fonts, style.font_size_px)?;
+    }
     Ok(node)
+}
+
+/// The design's center-on-axis placement: the row's ink centre moves onto
+/// the math axis by wrapping it in a shifted box, baseline and glyphs
+/// following.
+fn center_on_axis<'a>(
+    node: Node<'a>,
+    fonts: &mut FontProvider,
+    font_size_px: f64,
+) -> Result<Node<'a>, LayoutError> {
+    let ink_ascent = super::baseline::ink_ascent(&node.tree);
+    let ink_descent = super::baseline::ink_descent(&node.tree);
+    let axis = fonts.math_constant_px(crate::font::math::MathConstant::AxisHeight, font_size_px)?;
+    // Baseline coordinates, y downward: the ink centre sits at
+    // (descent - ascent) / 2 and the axis at -axis_height.
+    let shift = -axis - (ink_descent - ink_ascent) / 2.0;
+    if shift == 0.0 {
+        return Ok(node);
+    }
+    let metrics = node.tree.metrics();
+    // The baseline stays where the surrounding line put it; only the
+    // content displaces, so the box keeps its height (the baseline
+    // distance) and grows or shrinks below.
+    let total = add(metrics.height(), metrics.depth())?;
+    let new_total = add(total, shift)?;
+    let tree = BoxTree::composed(
+        crate::BoxKind::HBox,
+        Metrics::new(
+            metrics.width(),
+            metrics.height(),
+            subtract(new_total, metrics.height())?,
+        )?,
+        vec![crate::PositionedBox::place(
+            Point::new(0.0, shift)?,
+            node.tree,
+        )],
+    )?;
+    let mut glyphs = node.glyphs;
+    for glyph in &mut glyphs {
+        glyph.origin = glyph.origin.translated(Point::new(0.0, shift)?)?;
+    }
+    Ok(Node {
+        tree,
+        glyphs,
+        operator: node.operator,
+        operator_font_size_px: node.operator_font_size_px,
+        italic: node.italic,
+        empty: node.empty,
+        right_space: node.right_space,
+        left_space: node.left_space,
+        stretchy_fixed: node.stretchy_fixed,
+        movable_limits: node.movable_limits,
+        max_size_percent: node.max_size_percent,
+    })
 }
 
 /// Re-lays one fence as a vertically stretched glyph box spanning the row's
 /// ink extents, replacing its natural-size token.
+#[allow(clippy::too_many_arguments)]
 fn stretched_fence<'a>(
     text: &'a str,
     ascent: f64,
@@ -277,8 +347,17 @@ fn stretched_fence<'a>(
     font_size_px: f64,
     color: Option<crate::layout::MathColor>,
     cap: Option<f64>,
+    symmetric: bool,
 ) -> Result<Node<'a>, LayoutError> {
     let ch = text.chars().next().unwrap_or('(');
+    // Symmetric extent: the fence extends equally above and below the
+    // baseline (twice the larger ink half) instead of spanning the ink.
+    let (ascent, descent) = if symmetric {
+        let half = ascent.max(descent);
+        (half, half)
+    } else {
+        (ascent, descent)
+    };
     let target = match cap {
         Some(cap) => add(ascent, descent)?.min(cap),
         None => add(ascent, descent)?,

@@ -131,6 +131,8 @@ pub struct Design {
     thin_mu: Option<f64>,
     medium_mu: Option<f64>,
     thick_mu: Option<f64>,
+    bracket_extent_symmetric: Option<bool>,
+    bracket_center_on_axis: Option<bool>,
 }
 
 impl Default for Design {
@@ -149,6 +151,8 @@ impl Default for Design {
             thin_mu: None,
             medium_mu: None,
             thick_mu: None,
+            bracket_extent_symmetric: None,
+            bracket_center_on_axis: None,
         }
     }
 }
@@ -343,6 +347,29 @@ impl Design {
             medium_mu: self.medium_mu,
             thick_mu: self.thick_mu,
         }
+    }
+
+    /// Names the brackets' vertical extent: `true` makes a stretched fence
+    /// extend equally above and below the math axis (twice the row's larger
+    /// ink half), instead of spanning the row's ink extents.
+    pub fn set_bracket_extent_symmetric(&mut self, symmetric: bool) {
+        self.bracket_extent_symmetric = Some(symmetric);
+    }
+
+    /// The named bracket extent, if the design names one.
+    pub fn bracket_extent_symmetric(&self) -> Option<bool> {
+        self.bracket_extent_symmetric
+    }
+
+    /// Names the bracket contents' placement: `true` shifts a fence's row
+    /// so its ink centre rides the math axis.
+    pub fn set_bracket_center_on_axis(&mut self, center: bool) {
+        self.bracket_center_on_axis = Some(center);
+    }
+
+    /// The named bracket content placement, if the design names one.
+    pub fn bracket_center_on_axis(&self) -> Option<bool> {
+        self.bracket_center_on_axis
     }
 
     /// The constant a wire name spells.
