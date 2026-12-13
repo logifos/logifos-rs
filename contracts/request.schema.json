@@ -536,6 +536,21 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "bracket": {
+              "type": "object",
+              "properties": {
+                "extent": {
+                  "enum": [
+                    "symmetric"
+                  ]
+                },
+                "center_on_axis": {
+                  "type": "boolean"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
             }
           },
           "required": [],

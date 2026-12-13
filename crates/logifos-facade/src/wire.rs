@@ -306,7 +306,7 @@ fn design(options: &Value) -> Result<DesignOptions> {
         let map = object(structures, "/options/design/structures")?;
         closed(
             map,
-            &["big_operator", "fraction", "scripts"],
+            &["big_operator", "fraction", "scripts", "bracket"],
             "/options/design/structures",
             "UNKNOWN_OPTION",
         )?;
@@ -356,6 +356,27 @@ fn design(options: &Value) -> Result<DesignOptions> {
             result
                 .design
                 .set_fraction_alignments(numerator, denominator);
+        }
+        if let Some(bracket) = map.get("bracket") {
+            let map = object(bracket, "/options/design/structures/bracket")?;
+            closed(
+                map,
+                &["extent", "center_on_axis"],
+                "/options/design/structures/bracket",
+                "UNKNOWN_OPTION",
+            )?;
+            if let Some(extent) = map.get("extent") {
+                let path = "/options/design/structures/bracket/extent";
+                if extent.as_str() != Some("symmetric") {
+                    return Err(invalid(path));
+                }
+                result.design.set_bracket_extent_symmetric(true);
+            }
+            if let Some(center) = map.get("center_on_axis") {
+                let path = "/options/design/structures/bracket/center_on_axis";
+                let center = center.as_bool().ok_or_else(|| invalid(path))?;
+                result.design.set_bracket_center_on_axis(center);
+            }
         }
         if let Some(scripts) = map.get("scripts") {
             let map = object(scripts, "/options/design/structures/scripts")?;

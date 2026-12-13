@@ -234,8 +234,17 @@ def validate_design(design):
     if design.get('alt_text', 'none') not in ('none', 'mathml', 'latex'):
         fail('INVALID_REQUEST', '/options/design/alt_text', 'unknown alternative text syntax')
     structures = design.get('structures', {})
-    if not isinstance(structures, dict) or set(structures) - {'big_operator', 'fraction', 'scripts'}:
+    if not isinstance(structures, dict) or set(structures) - {'big_operator', 'fraction', 'scripts', 'bracket'}:
         fail('UNKNOWN_OPTION', '/options/design/structures', 'unknown structures field')
+    bracket = structures.get('bracket', {})
+    if not isinstance(bracket, dict) or set(bracket) - {'extent', 'center_on_axis'}:
+        fail('UNKNOWN_OPTION', '/options/design/structures/bracket', 'unknown bracket field')
+    if 'extent' in bracket and bracket['extent'] != 'symmetric':
+        fail('INVALID_REQUEST', '/options/design/structures/bracket/extent',
+             'extent must be symmetric')
+    if 'center_on_axis' in bracket and not isinstance(bracket['center_on_axis'], bool):
+        fail('INVALID_REQUEST', '/options/design/structures/bracket/center_on_axis',
+             'center_on_axis must be a boolean')
     scripts = structures.get('scripts', {})
     if not isinstance(scripts, dict) or set(scripts) - {'italic_kerning', 'align_outward'}:
         fail('UNKNOWN_OPTION', '/options/design/structures/scripts', 'unknown scripts field')

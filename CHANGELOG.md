@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+The design surface gains the bracket family (rs#195):
+`options.design.structures.bracket` names the fence behaviors the
+reference product cycles per structure. `extent: symmetric` stretches a
+fence equally above and below the baseline (twice the row's larger ink
+half) instead of spanning the row's ink extents - Core's default stays
+absent-equals-identity. `center_on_axis: true` moves the assembled row's
+ink centre onto the math axis by displacing the content inside its own
+baseline (the wrap keeps the baseline distance and changes only the
+content's offset, with the glyphs following). Closed keys, typed paths
+for a bad extent spelling or a non-boolean flag, 78 contract cases
+green, and a layout test pinning both geometries (the centre riding the
+axis to a millionth). Absent block: byte-identical renders.
+
 The design surface gains the LaTeX alternative text (rs#198):
 `alt_text: latex` writes the formula's canonical LaTeX spelling into the
 SVG `<desc>`, beside the shipped `mathml` spelling - the reference
