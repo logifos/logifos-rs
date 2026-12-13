@@ -254,3 +254,37 @@ fn the_structures_block_carries_the_big_operator_placement() {
         )
     );
 }
+
+/// The fraction block carries the bar and alignment defaults; a bad
+/// alignment spelling or a non-boolean bar refuses with its path.
+#[test]
+fn the_fraction_block_carries_the_defaults() {
+    let design = json!({
+        "version": 1,
+        "structures": {"fraction": {"bar": false, "denominator_alignment": "left"}}
+    });
+    let reply = render(FRACTION, design);
+    assert_eq!(reply["ok"], true, "fraction design failed: {reply}");
+    let barless = reply["result"]["svg"].as_str().expect("svg");
+    assert!(!barless.contains("<rect"), "the rule is gone: {barless}");
+    assert_eq!(
+        error_of(&render(
+            FRACTION,
+            json!({"version": 1, "structures": {"fraction": {"denominator_alignment": "middle"}}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/structures/fraction/denominator_alignment".into()
+        )
+    );
+    assert_eq!(
+        error_of(&render(
+            FRACTION,
+            json!({"version": 1, "structures": {"fraction": {"bar": "no"}}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/structures/fraction/bar".into()
+        )
+    );
+}

@@ -357,18 +357,15 @@ fn build<'a>(
             Ok(node)
         }
         _ => {
-            let mut node = build_construct(
-                formula,
-                fonts,
-                style,
-                budget,
-                depth,
-                accent,
-                FractionAlign {
-                    numerator: numerator_align,
-                    denominator: denominator_align,
-                },
-            )?;
+            // The design's fraction defaults apply where the formula carries
+            // no alignment statement of its own.
+            let design = fonts.design();
+            let fraction_align = FractionAlign {
+                numerator: numerator_align.or_else(|| design.fraction_numerator_alignment()),
+                denominator: denominator_align.or_else(|| design.fraction_denominator_alignment()),
+            };
+            let mut node =
+                build_construct(formula, fonts, style, budget, depth, accent, fraction_align)?;
             node.max_size_percent = max_size_percent;
             Ok(node)
         }
@@ -558,14 +555,27 @@ fn build_construct<'a>(
                 budget,
                 depth + 1,
             )?;
-            fraction::fraction(
-                numerator,
-                denominator,
-                fraction_align.numerator,
-                fraction_align.denominator,
-                fonts,
-                style,
-            )
+            // The design's bar default applies to the plain shape; the
+            // barless shape below keeps its own unconditional statement.
+            match fonts.design().fraction_bar() {
+                Some(false) => fraction::fraction_with_bar(
+                    numerator,
+                    denominator,
+                    fraction_align.numerator,
+                    fraction_align.denominator,
+                    fonts,
+                    style,
+                    false,
+                ),
+                _ => fraction::fraction(
+                    numerator,
+                    denominator,
+                    fraction_align.numerator,
+                    fraction_align.denominator,
+                    fonts,
+                    style,
+                ),
+            }
         }
         Formula::FractionNoBar(numerator, denominator) => {
             let child_style = style.raise(fonts, u8::from(!style.display), style.cramped)?;

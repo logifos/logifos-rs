@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+The design surface gains the fraction family (rs#193):
+`options.design.structures.fraction` names the plain fraction's defaults -
+`bar: false` lays `Formula::Fraction` without its rule (the barless shape
+`FractionNoBar` stays unconditional, its statement being its own), and
+`numerator_alignment`/`denominator_alignment` (`left`/`center`/`right`)
+apply where the formula carries no alignment statement of its own, moving
+the narrower child inside the wider sibling's width. The facade validates
+the block with closed keys and typed paths for a non-boolean bar or an
+unknown alignment spelling, the contract schema and checker carry it
+(62 cases green), and two layout tests plus a wire test pin the geometry
+and the refusals. Absent block: byte-identical renders.
+
 The design surface gains its first structure-behavior toggle (rs#188):
 `options.design.structures.big_operator.inline_limits` names the movable
 big operators' limit placement - `true` lays the limits of a sum, product

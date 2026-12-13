@@ -100,6 +100,9 @@ pub struct Design {
     script_percent_scale_down: Option<i16>,
     script_script_percent_scale_down: Option<i16>,
     big_operator_inline_limits: Option<bool>,
+    fraction_bar: Option<bool>,
+    fraction_numerator_alignment: Option<logifos_model::ColumnAlign>,
+    fraction_denominator_alignment: Option<logifos_model::ColumnAlign>,
 }
 
 impl Default for Design {
@@ -110,6 +113,9 @@ impl Default for Design {
             script_percent_scale_down: None,
             script_script_percent_scale_down: None,
             big_operator_inline_limits: None,
+            fraction_bar: None,
+            fraction_numerator_alignment: None,
+            fraction_denominator_alignment: None,
         }
     }
 }
@@ -214,6 +220,42 @@ impl Design {
     /// The named big-operator limit placement, if the design names one.
     pub fn big_operator_inline_limits(&self) -> Option<bool> {
         self.big_operator_inline_limits
+    }
+
+    /// Names the plain fraction's default: `false` lays `Fraction` without
+    /// its rule. The barless shape (`FractionNoBar`) stays unconditional.
+    pub fn set_fraction_bar(&mut self, bar: bool) {
+        self.fraction_bar = Some(bar);
+    }
+
+    /// The named fraction bar default, if the design names one.
+    pub fn fraction_bar(&self) -> Option<bool> {
+        self.fraction_bar
+    }
+
+    /// Names the fraction children's default alignment; an authored
+    /// alignment hint on the formula keeps its own statement.
+    pub fn set_fraction_alignments(
+        &mut self,
+        numerator: Option<logifos_model::ColumnAlign>,
+        denominator: Option<logifos_model::ColumnAlign>,
+    ) {
+        if numerator.is_some() {
+            self.fraction_numerator_alignment = numerator;
+        }
+        if denominator.is_some() {
+            self.fraction_denominator_alignment = denominator;
+        }
+    }
+
+    /// The named numerator alignment default, if the design names one.
+    pub fn fraction_numerator_alignment(&self) -> Option<logifos_model::ColumnAlign> {
+        self.fraction_numerator_alignment
+    }
+
+    /// The named denominator alignment default, if the design names one.
+    pub fn fraction_denominator_alignment(&self) -> Option<logifos_model::ColumnAlign> {
+        self.fraction_denominator_alignment
     }
 
     /// The constant a wire name spells.
