@@ -138,6 +138,9 @@ fn design(options: &Value) -> Result<DesignOptions> {
         &[
             "version",
             "math_constants",
+            "typography",
+            "script_scale_percent",
+            "script_script_scale_percent",
             "spacing",
             "canvas",
             "alt_text",
@@ -153,6 +156,7 @@ fn design(options: &Value) -> Result<DesignOptions> {
     {
         return Err(invalid("/options/design/version"));
     }
+    let mut axis_named = false;
     if let Some(constants) = map.get("math_constants") {
         let map = object(constants, "/options/design/math_constants")?;
         for (name, value) in map {
@@ -160,11 +164,72 @@ fn design(options: &Value) -> Result<DesignOptions> {
             let constant =
                 logifos_layout::Design::constant_by_name(name).ok_or_else(|| invalid(&path))?;
             let em = value.as_f64().ok_or_else(|| invalid(&path))?;
+            if constant == logifos_layout::font::math::MathConstant::AxisHeight {
+                axis_named = true;
+            }
             result
                 .design
                 .set_constant(constant, em)
                 .map_err(|_| invalid(&path))?;
         }
+    }
+    if let Some(typography) = map.get("typography") {
+        let map = object(typography, "/options/design/typography")?;
+        closed(
+            map,
+            &["axis_height_em", "capital_height_em", "italic_slant_deg"],
+            "/options/design/typography",
+            "UNKNOWN_OPTION",
+        )?;
+        if let Some(axis) = map.get("axis_height_em") {
+            // The friendly alias of math_constants.axis_height; naming both
+            // is a conflict, never an override.
+            let path = "/options/design/typography/axis_height_em";
+            if axis_named {
+                return Err(invalid(path));
+            }
+            let em = axis.as_f64().ok_or_else(|| invalid(path))?;
+            result
+                .design
+                .set_constant(logifos_layout::font::math::MathConstant::AxisHeight, em)
+                .map_err(|_| invalid(path))?;
+        }
+        for reserved in ["capital_height_em", "italic_slant_deg"] {
+            if map.contains_key(reserved) {
+                // No layout semantics yet; the field is reserved and refuses
+                // typed rather than being silently ignored.
+                return Err(fail(
+                    "NOT_IMPLEMENTED",
+                    &format!("/options/design/typography/{reserved}"),
+                ));
+            }
+        }
+    }
+    let percent = |field: &str| -> Result<Option<i16>> {
+        match map.get(field) {
+            Some(value) => {
+                let path = format!("/options/design/{field}");
+                Ok(Some(
+                    value
+                        .as_i64()
+                        .filter(|p| (1..=100).contains(p))
+                        .ok_or_else(|| invalid(&path))? as i16,
+                ))
+            }
+            None => Ok(None),
+        }
+    };
+    if let Some(percent) = percent("script_scale_percent")? {
+        result
+            .design
+            .set_script_percent_scale_down(percent)
+            .map_err(|_| invalid("/options/design/script_scale_percent"))?;
+    }
+    if let Some(percent) = percent("script_script_scale_percent")? {
+        result
+            .design
+            .set_script_script_percent_scale_down(percent)
+            .map_err(|_| invalid("/options/design/script_script_scale_percent"))?;
     }
     if let Some(spacing) = map.get("spacing") {
         let map = object(spacing, "/options/design/spacing")?;

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+The design surface gains the typography family (rs#191): the friendly
+alias layer over the face's metrics and the script-size percentages on
+the wire. `typography.axis_height_em` aliases
+`math_constants.axis_height` - rendering identically, and naming both
+refuses as a conflict, never an override; `typography.capital_height_em`
+and `typography.italic_slant_deg` are reserved (no layout semantics yet)
+and refuse typed with `NOT_IMPLEMENTED` rather than being silently
+ignored. `script_scale_percent` and `script_script_scale_percent`
+(integer, 1..=100) expose the MATH percentage constants the layout
+already consumed internally. 74 contract cases green; a wire test pins
+the alias's identity, the conflict, the reservation and the percents.
+
 The design surface gains the per-class spacing grid (rs#192):
 `options.design.spacing` names `thin_mu`/`medium_mu`/`thick_mu` (within
 ±18 mu) to replace the operator dictionary's unit counts per class - the
