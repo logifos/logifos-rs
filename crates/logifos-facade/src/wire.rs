@@ -219,7 +219,7 @@ fn design(options: &Value) -> Result<DesignOptions> {
         let map = object(structures, "/options/design/structures")?;
         closed(
             map,
-            &["big_operator"],
+            &["big_operator", "fraction"],
             "/options/design/structures",
             "UNKNOWN_OPTION",
         )?;
@@ -236,6 +236,39 @@ fn design(options: &Value) -> Result<DesignOptions> {
                 let inline = inline.as_bool().ok_or_else(|| invalid(path))?;
                 result.design.set_big_operator_inline_limits(inline);
             }
+        }
+        if let Some(fraction) = map.get("fraction") {
+            let map = object(fraction, "/options/design/structures/fraction")?;
+            closed(
+                map,
+                &["bar", "numerator_alignment", "denominator_alignment"],
+                "/options/design/structures/fraction",
+                "UNKNOWN_OPTION",
+            )?;
+            if let Some(bar) = map.get("bar") {
+                let path = "/options/design/structures/fraction/bar";
+                let bar = bar.as_bool().ok_or_else(|| invalid(path))?;
+                result.design.set_fraction_bar(bar);
+            }
+            let alignment = |value: Option<&Value>, path: &'static str| -> Result<_> {
+                match value.and_then(Value::as_str) {
+                    Some(spell) => logifos_model::ColumnAlign::parse(spell)
+                        .map(Some)
+                        .ok_or_else(|| invalid(path)),
+                    None => Ok(None),
+                }
+            };
+            let numerator = alignment(
+                map.get("numerator_alignment"),
+                "/options/design/structures/fraction/numerator_alignment",
+            )?;
+            let denominator = alignment(
+                map.get("denominator_alignment"),
+                "/options/design/structures/fraction/denominator_alignment",
+            )?;
+            result
+                .design
+                .set_fraction_alignments(numerator, denominator);
         }
     }
     Ok(result)

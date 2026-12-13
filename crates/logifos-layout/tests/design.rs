@@ -240,3 +240,49 @@ fn an_authored_movablelimits_beats_the_design() {
     // The authored statement keeps the limits beside in display style.
     assert!(laid.glyphs[1].origin.x() > laid.glyphs[0].origin.x());
 }
+
+/// The design's fraction bar default strips the rule from a plain fraction;
+/// the barless shape stays unconditional and an authored `true` is identity.
+#[test]
+fn the_fraction_bar_default_strips_the_rule() {
+    let plain = Formula::Fraction(Box::new(symbol("x")), Box::new(symbol("y")));
+    let with = laid(&plain, None);
+    let mut design = Design::new();
+    design.set_fraction_bar(false);
+    let without = laid(&plain, Some(design));
+    assert!(
+        with.tree.metrics().height() + with.tree.metrics().depth()
+            > without.tree.metrics().height() + without.tree.metrics().depth()
+    );
+    // The barless shape ignores the design's bar (its statement is its own).
+    let barless = Formula::FractionNoBar(Box::new(symbol("x")), Box::new(symbol("y")));
+    let mut design = Design::new();
+    design.set_fraction_bar(true);
+    let forced = laid(&barless, Some(design));
+    let untouched = laid(&barless, None);
+    assert_eq!(forced.tree, untouched.tree);
+}
+
+/// The design's alignment defaults apply where the formula carries no
+/// alignment statement: the narrow child moves inside the wide one's width.
+#[test]
+fn the_fraction_alignment_defaults_apply() {
+    let plain = Formula::Fraction(
+        Box::new(Formula::Sequence(vec![symbol("x"), operator("+")])),
+        Box::new(symbol("y")),
+    );
+    let centered = laid(&plain, None);
+    let mut design = Design::new();
+    design.set_fraction_alignments(None, Some(logifos_model::ColumnAlign::Left));
+    let left = laid(&plain, Some(design));
+    assert_ne!(centered.tree, left.tree);
+    // The denominator (the narrow child) starts at the left edge now.
+    let denominator_offset = |laid: &logifos_layout::layout::Layout| {
+        laid.glyphs
+            .last()
+            .expect("the denominator glyph")
+            .origin
+            .x()
+    };
+    assert!(denominator_offset(&left) < denominator_offset(&centered));
+}

@@ -483,6 +483,30 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "fraction": {
+              "type": "object",
+              "properties": {
+                "bar": {
+                  "type": "boolean"
+                },
+                "numerator_alignment": {
+                  "enum": [
+                    "left",
+                    "center",
+                    "right"
+                  ]
+                },
+                "denominator_alignment": {
+                  "enum": [
+                    "left",
+                    "center",
+                    "right"
+                  ]
+                }
+              },
+              "required": [],
+              "additionalProperties": false
             }
           },
           "required": [],
