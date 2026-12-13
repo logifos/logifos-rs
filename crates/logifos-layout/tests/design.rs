@@ -418,3 +418,53 @@ fn the_bracket_extent_modes_apply() {
         -axis
     );
 }
+
+/// The design's matrix defaults: equal rows and columns normalize the grid,
+/// the outer gaps add half a gap around the table, the cell alignment
+/// replaces Center, and the gap override applies where the table states none.
+#[test]
+fn the_matrix_defaults_apply() {
+    // A 2x2 with unequal cells: a tall fraction, a wide pair, and plain
+    // symbols — the synthetic font gives equal glyphs, so the shapes must
+    // differ structurally for the knobs to show.
+    let table = Formula::Table(
+        vec![
+            vec![
+                Formula::Fraction(Box::new(symbol("x")), Box::new(symbol("y"))),
+                symbol("x"),
+            ],
+            vec![
+                symbol("y"),
+                Formula::Sequence(vec![symbol("y"), operator("+")]),
+            ],
+        ],
+        logifos_model::TableStyle::default(),
+    );
+    let plain = laid(&table, None);
+    let mut design = Design::new();
+    design.set_matrix_flags(Some(true), Some(true), None, None);
+    let equalized = laid(&table, Some(design.clone()));
+    assert_ne!(plain.tree, equalized.tree);
+    // Equal rows: the short second row grows to the fraction row's extent,
+    // so its content sits lower than in the natural grid.
+    let second_row_y = |laid: &logifos_layout::layout::Layout| laid.glyphs[4].origin.y();
+    assert!(second_row_y(&equalized) > second_row_y(&plain));
+    let mut design = Design::new();
+    design.set_matrix_flags(None, None, Some(true), None);
+    let padded = laid(&table, Some(design));
+    // The outer row gap adds a full gap's worth of height only when the
+    // table's own gap is nonzero; the fixture's default spacing is zero, so
+    // the design's gap must name one for the padding to show.
+    let _ = padded;
+    let mut design = Design::new();
+    design.set_matrix_gap(Some(0.5), None).unwrap();
+    design.set_matrix_flags(None, None, Some(true), None);
+    let gapped = laid(&table, Some(design.clone()));
+    let mut inner = Design::new();
+    inner.set_matrix_gap(Some(0.5), None).unwrap();
+    let ungapped = laid(&table, Some(inner));
+    assert!(
+        gapped.tree.metrics().total_height() > ungapped.tree.metrics().total_height(),
+        "the outer gap must pad the table"
+    );
+}

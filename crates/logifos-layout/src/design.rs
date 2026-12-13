@@ -133,6 +133,13 @@ pub struct Design {
     thick_mu: Option<f64>,
     bracket_extent_symmetric: Option<bool>,
     bracket_center_on_axis: Option<bool>,
+    matrix_equal_row_heights: Option<bool>,
+    matrix_equal_column_widths: Option<bool>,
+    matrix_gap_outside_rows: Option<bool>,
+    matrix_gap_outside_columns: Option<bool>,
+    matrix_cell_alignment: Option<logifos_model::ColumnAlign>,
+    matrix_row_gap_em: Option<f64>,
+    matrix_column_gap_em: Option<f64>,
 }
 
 impl Default for Design {
@@ -153,6 +160,13 @@ impl Default for Design {
             thick_mu: None,
             bracket_extent_symmetric: None,
             bracket_center_on_axis: None,
+            matrix_equal_row_heights: None,
+            matrix_equal_column_widths: None,
+            matrix_gap_outside_rows: None,
+            matrix_gap_outside_columns: None,
+            matrix_cell_alignment: None,
+            matrix_row_gap_em: None,
+            matrix_column_gap_em: None,
         }
     }
 }
@@ -370,6 +384,98 @@ impl Design {
     /// The named bracket content placement, if the design names one.
     pub fn bracket_center_on_axis(&self) -> Option<bool> {
         self.bracket_center_on_axis
+    }
+
+    /// Names the matrix defaults: equal row heights, equal column widths,
+    /// half the gap outside the first/last row or column, and the default
+    /// cell alignment.
+    pub fn set_matrix_flags(
+        &mut self,
+        equal_row_heights: Option<bool>,
+        equal_column_widths: Option<bool>,
+        gap_outside_rows: Option<bool>,
+        gap_outside_columns: Option<bool>,
+    ) {
+        if equal_row_heights.is_some() {
+            self.matrix_equal_row_heights = equal_row_heights;
+        }
+        if equal_column_widths.is_some() {
+            self.matrix_equal_column_widths = equal_column_widths;
+        }
+        if gap_outside_rows.is_some() {
+            self.matrix_gap_outside_rows = gap_outside_rows;
+        }
+        if gap_outside_columns.is_some() {
+            self.matrix_gap_outside_columns = gap_outside_columns;
+        }
+    }
+
+    /// The named equal-row-heights default, if the design names one.
+    pub fn matrix_equal_row_heights(&self) -> Option<bool> {
+        self.matrix_equal_row_heights
+    }
+
+    /// The named equal-column-widths default, if the design names one.
+    pub fn matrix_equal_column_widths(&self) -> Option<bool> {
+        self.matrix_equal_column_widths
+    }
+
+    /// The named outer-row-gap default, if the design names one.
+    pub fn matrix_gap_outside_rows(&self) -> Option<bool> {
+        self.matrix_gap_outside_rows
+    }
+
+    /// The named outer-column-gap default, if the design names one.
+    pub fn matrix_gap_outside_columns(&self) -> Option<bool> {
+        self.matrix_gap_outside_columns
+    }
+
+    /// Names the default cell alignment, replacing Center where neither the
+    /// cell nor the table states one.
+    pub fn set_matrix_cell_alignment(&mut self, align: logifos_model::ColumnAlign) {
+        self.matrix_cell_alignment = Some(align);
+    }
+
+    /// The named cell alignment default, if the design names one.
+    pub fn matrix_cell_alignment(&self) -> Option<logifos_model::ColumnAlign> {
+        self.matrix_cell_alignment
+    }
+
+    /// Names a matrix gap in em, applying where the table states none.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a non-finite value or one beyond ±8 em.
+    pub fn set_matrix_gap(
+        &mut self,
+        row: Option<f64>,
+        column: Option<f64>,
+    ) -> Result<(), DesignError> {
+        for value in [row, column].into_iter().flatten() {
+            if !value.is_finite() {
+                return Err(DesignError::NotFinite);
+            }
+            if value.abs() > MAX_CONSTANT_EM {
+                return Err(DesignError::OutOfRange);
+            }
+        }
+        if row.is_some() {
+            self.matrix_row_gap_em = row;
+        }
+        if column.is_some() {
+            self.matrix_column_gap_em = column;
+        }
+        Ok(())
+    }
+
+    /// The named row gap in em, if the design names one.
+    pub fn matrix_row_gap_em(&self) -> Option<f64> {
+        self.matrix_row_gap_em
+    }
+
+    /// The named column gap in em, if the design names one.
+    pub fn matrix_column_gap_em(&self) -> Option<f64> {
+        self.matrix_column_gap_em
     }
 
     /// The constant a wire name spells.

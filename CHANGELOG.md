@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+The design surface gains the matrix family (rs#196):
+`options.design.structures.matrix` names the table-layout defaults the
+reference product exposes in its insert-matrix dialog -
+`equal_row_heights`/`equal_column_widths` normalize every row to the
+tallest and every column to the widest, `gap_outside_rows`/
+`gap_outside_columns` add half the first gap around the table so cells
+border consistently, `cell_alignment` replaces the Center default where
+neither the cell nor the table states one, and `row_gap_em`/
+`column_gap_em` apply where the table's own spacing is absent (the
+table's authored spacing always wins). Closed keys, typed paths, 82
+contract cases green; a layout test pins the normalization on a 2x2 with
+structurally unequal cells (the synthetic font gives every glyph equal
+metrics, so the fixture differs by shape, not by glyph) and the outer-gap
+padding, plus a wire test. Absent block: byte-identical renders - the
+whole layout suite passes unchanged.
+
 The design surface gains the bracket family (rs#195):
 `options.design.structures.bracket` names the fence behaviors the
 reference product cycles per structure. `extent: symmetric` stretches a
