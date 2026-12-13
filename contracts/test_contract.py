@@ -61,6 +61,9 @@ def run():
     request('design-padding-negative', {**parse,'options':{'design':{'version':1,'canvas':{'padding_px':-1}}}}, 'INVALID_REQUEST')
     request('design-background-word', {**parse,'options':{'design':{'version':1,'canvas':{'background':'red'}}}}, 'INVALID_REQUEST')
     request('design-alt-unknown-syntax', {**parse,'options':{'design':{'version':1,'alt_text':'latex'}}}, 'INVALID_REQUEST')
+    request('design-structures-envelope', {**parse,'options':{'design':{'version':1,'structures':{'big_operator':{'inline_limits':True}}}}})
+    request('design-structures-unknown', {**parse,'options':{'design':{'version':1,'structures':{'radical':{}}}}}, 'UNKNOWN_OPTION')
+    request('design-structures-not-bool', {**parse,'options':{'design':{'version':1,'structures':{'big_operator':{'inline_limits':'yes'}}}}}, 'INVALID_REQUEST')
     font={'id':'fresh','sha256':hashlib.sha256(b'authored-invalid-font').hexdigest(),'bytes_base64':base64.b64encode(b'authored-invalid-font').decode(),'face_index':0}
     def withfont(**changes):
         return {**parse,'options':{'fonts':[{**font,**changes}],'fallback_order':['fresh']}}

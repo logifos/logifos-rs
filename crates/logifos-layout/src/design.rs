@@ -99,6 +99,7 @@ pub struct Design {
     spacing_scale: f64,
     script_percent_scale_down: Option<i16>,
     script_script_percent_scale_down: Option<i16>,
+    big_operator_inline_limits: Option<bool>,
 }
 
 impl Default for Design {
@@ -108,6 +109,7 @@ impl Default for Design {
             spacing_scale: 1.0,
             script_percent_scale_down: None,
             script_script_percent_scale_down: None,
+            big_operator_inline_limits: None,
         }
     }
 }
@@ -198,6 +200,20 @@ impl Design {
     /// The multiplier applied to the dictionary's spacing; 1.0 by default.
     pub fn spacing_scale(&self) -> f64 {
         self.spacing_scale
+    }
+
+    /// Names the big operators' limit placement: `true` lays a movable
+    /// operator's limits beside it in display style too, `false` lays them
+    /// under in inline style too. An operator with an authored
+    /// `movablelimits` keeps its own statement; the design only replaces the
+    /// dictionary default.
+    pub fn set_big_operator_inline_limits(&mut self, inline: bool) {
+        self.big_operator_inline_limits = Some(inline);
+    }
+
+    /// The named big-operator limit placement, if the design names one.
+    pub fn big_operator_inline_limits(&self) -> Option<bool> {
+        self.big_operator_inline_limits
     }
 
     /// The constant a wire name spells.

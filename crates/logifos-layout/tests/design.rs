@@ -28,7 +28,12 @@ fn options() -> LayoutOptions {
 }
 
 fn provider() -> FontProvider {
-    let builder = support::FontBuilder::new(&[('x', 1), ('y', 1), ('+', 1), ('-', 1)], 250, true);
+    let mut builder = support::FontBuilder::new(
+        &[('x', 1), ('y', 1), ('+', 1), ('-', 1), ('∑', 2)],
+        250,
+        true,
+    );
+    support::put16(builder.tables.get_mut(b"glyf").unwrap(), 8, 700);
     let bytes = builder.finish();
     let hash = support::digest(&bytes);
     FontProvider::new(
@@ -49,6 +54,18 @@ fn laid(formula: &Formula, design: Option<Design>) -> logifos_layout::layout::La
         fonts.set_design(design);
     }
     layout(formula, &mut fonts, options()).unwrap()
+}
+
+fn laid_display(formula: &Formula, design: Option<Design>) -> logifos_layout::layout::Layout {
+    let mut fonts = provider();
+    if let Some(design) = design {
+        fonts.set_design(design);
+    }
+    let display = LayoutOptions {
+        display: true,
+        ..options()
+    };
+    layout(formula, &mut fonts, display).unwrap()
 }
 
 fn row_width(formula: &Formula, design: Option<Design>) -> f64 {
@@ -170,4 +187,56 @@ fn script_percent_overrides_replace_the_face() {
     };
     assert!(script_size(&without) > base_size * 0.15);
     assert!((script_size(&with) - base_size * 0.2).abs() < 1e-9);
+}
+
+/// The design's big-operator placement overrides the display gate on the
+/// dictionary default: true lays a movable operator's limits beside it even
+/// in display style.
+#[test]
+fn big_operator_inline_limits_overrides_the_display_gate() {
+    let sum = Formula::Under(Box::new(operator("∑")), Box::new(symbol("y")));
+    // Display style: absent design keeps the limits centred under.
+    let shown = laid_display(&sum, None);
+    assert!(shown.glyphs[1].origin.y() > shown.glyphs[0].origin.y());
+    let mut design = Design::new();
+    design.set_big_operator_inline_limits(true);
+    let beside = laid_display(&sum, Some(design));
+    // Beside: the script starts right of the operator (a subscript baseline
+    // legitimately sits below the operator's glyph origin, so x is the
+    // discriminator — the centred layout starts at or left of that edge).
+    assert!(beside.glyphs[1].origin.x() > beside.glyphs[0].origin.x());
+    assert_ne!(shown.glyphs[1].origin.x(), beside.glyphs[1].origin.x());
+}
+
+/// The design's false keeps the limits under even in inline style.
+#[test]
+fn big_operator_inline_limits_false_forces_under_inline() {
+    let sum = Formula::Under(Box::new(operator("∑")), Box::new(symbol("y")));
+    let inline = laid(&sum, None);
+    assert!(inline.glyphs[1].origin.x() > inline.glyphs[0].origin.x());
+    let mut design = Design::new();
+    design.set_big_operator_inline_limits(false);
+    let under = laid(&sum, Some(design));
+    assert!(under.glyphs[1].origin.y() > under.glyphs[0].origin.y());
+}
+
+/// An authored movablelimits statement wins over the design's default.
+#[test]
+fn an_authored_movablelimits_beats_the_design() {
+    use logifos_model::PresentationStyle;
+    let sum = Formula::Under(
+        Box::new(Formula::Styled {
+            style: PresentationStyle {
+                movable_limits: Some(true),
+                ..Default::default()
+            },
+            content: Box::new(operator("∑")),
+        }),
+        Box::new(symbol("y")),
+    );
+    let mut design = Design::new();
+    design.set_big_operator_inline_limits(false);
+    let laid = laid_display(&sum, Some(design));
+    // The authored statement keeps the limits beside in display style.
+    assert!(laid.glyphs[1].origin.x() > laid.glyphs[0].origin.x());
 }
