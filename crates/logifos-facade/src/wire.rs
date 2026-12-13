@@ -219,7 +219,7 @@ fn design(options: &Value) -> Result<DesignOptions> {
         let map = object(structures, "/options/design/structures")?;
         closed(
             map,
-            &["big_operator", "fraction"],
+            &["big_operator", "fraction", "scripts"],
             "/options/design/structures",
             "UNKNOWN_OPTION",
         )?;
@@ -269,6 +269,25 @@ fn design(options: &Value) -> Result<DesignOptions> {
             result
                 .design
                 .set_fraction_alignments(numerator, denominator);
+        }
+        if let Some(scripts) = map.get("scripts") {
+            let map = object(scripts, "/options/design/structures/scripts")?;
+            closed(
+                map,
+                &["italic_kerning", "align_outward"],
+                "/options/design/structures/scripts",
+                "UNKNOWN_OPTION",
+            )?;
+            if let Some(kerning) = map.get("italic_kerning") {
+                let path = "/options/design/structures/scripts/italic_kerning";
+                let kerning = kerning.as_bool().ok_or_else(|| invalid(path))?;
+                result.design.set_scripts_italic_kerning(kerning);
+            }
+            if let Some(outward) = map.get("align_outward") {
+                let path = "/options/design/structures/scripts/align_outward";
+                let outward = outward.as_bool().ok_or_else(|| invalid(path))?;
+                result.design.set_scripts_align_outward(outward);
+            }
         }
     }
     Ok(result)

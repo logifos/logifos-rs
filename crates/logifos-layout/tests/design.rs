@@ -286,3 +286,46 @@ fn the_fraction_alignment_defaults_apply() {
     };
     assert!(denominator_offset(&left) < denominator_offset(&centered));
 }
+
+/// The design's italic-kerning toggle stops the script moving inward under
+/// the base's italic correction. The correction rides the superscript and
+/// the paired-scripts paths; Core lays a plain subscript without the tuck,
+/// so there is nothing to disable on that path.
+#[test]
+fn the_scripts_italic_kerning_toggle_stops_the_inward_shift() {
+    let scripted = Formula::Superscript(Box::new(symbol("x")), Box::new(symbol("y")));
+    let kerned = laid(&scripted, None);
+    let mut design = Design::new();
+    design.set_scripts_italic_kerning(false);
+    let plain = laid(&scripted, Some(design));
+    // The fixture's x carries a 0.45px italic correction at this size; the
+    // correction shifts the superscript right to clear the italic overhang,
+    // and the toggle removes exactly that shift.
+    let script_x = |laid: &logifos_layout::layout::Layout| laid.glyphs[1].origin.x();
+    assert!((script_x(&kerned) - script_x(&plain) - 0.45).abs() < 1e-9);
+    assert_ne!(kerned.tree, plain.tree);
+}
+
+/// The design's outward alignment matches the pair's right edges.
+#[test]
+fn the_scripts_align_outward_matches_the_outer_edges() {
+    let pair = Formula::SubSup(
+        Box::new(symbol("x")),
+        Box::new(Formula::Sequence(vec![symbol("y"), symbol("y")])),
+        Box::new(symbol("y")),
+    );
+    let inward = laid(&pair, None);
+    let mut design = Design::new();
+    design.set_scripts_align_outward(true);
+    let outward = laid(&pair, Some(design));
+    assert_ne!(inward.tree, outward.tree);
+    // The pair keeps its total width; only the edges move.
+    close_enough(
+        inward.tree.metrics().width(),
+        outward.tree.metrics().width(),
+    );
+}
+
+fn close_enough(a: f64, b: f64) {
+    assert!((a - b).abs() < 1e-9, "{a} vs {b}");
+}

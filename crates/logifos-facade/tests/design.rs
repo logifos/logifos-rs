@@ -288,3 +288,25 @@ fn the_fraction_block_carries_the_defaults() {
         )
     );
 }
+
+/// The scripts block carries the italic-kerning and alignment toggles; a
+/// non-boolean value refuses with its path.
+#[test]
+fn the_scripts_block_carries_the_toggles() {
+    let design = json!({
+        "version": 1,
+        "structures": {"scripts": {"italic_kerning": false, "align_outward": true}}
+    });
+    let reply = render(SUM, design);
+    assert_eq!(reply["ok"], true, "scripts design failed: {reply}");
+    assert_eq!(
+        error_of(&render(
+            SUM,
+            json!({"version": 1, "structures": {"scripts": {"align_outward": 1}}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/structures/scripts/align_outward".into()
+        )
+    );
+}

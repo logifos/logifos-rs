@@ -67,6 +67,9 @@ def run():
     request('design-fraction-envelope', {**parse,'options':{'design':{'version':1,'structures':{'fraction':{'bar':False,'numerator_alignment':'left'}}}}})
     request('design-fraction-bad-alignment', {**parse,'options':{'design':{'version':1,'structures':{'fraction':{'denominator_alignment':'middle'}}}}}, 'INVALID_REQUEST')
     request('design-fraction-bad-bar', {**parse,'options':{'design':{'version':1,'structures':{'fraction':{'bar':'no'}}}}}, 'INVALID_REQUEST')
+    request('design-scripts-envelope', {**parse,'options':{'design':{'version':1,'structures':{'scripts':{'italic_kerning':False,'align_outward':True}}}}})
+    request('design-scripts-unknown-key', {**parse,'options':{'design':{'version':1,'structures':{'scripts':{'outward':True}}}}}, 'UNKNOWN_OPTION')
+    request('design-scripts-not-bool', {**parse,'options':{'design':{'version':1,'structures':{'scripts':{'align_outward':1}}}}}, 'INVALID_REQUEST')
     font={'id':'fresh','sha256':hashlib.sha256(b'authored-invalid-font').hexdigest(),'bytes_base64':base64.b64encode(b'authored-invalid-font').decode(),'face_index':0}
     def withfont(**changes):
         return {**parse,'options':{'fonts':[{**font,**changes}],'fallback_order':['fresh']}}

@@ -22,8 +22,12 @@ pub(super) fn superscript<'a>(
     } = script;
     // The correction is the base's italic correction unless the base is a
     // largeop embellishment (whose correction is 0 here, as in the spec's
-    // LargeOpItalicCorrection branch).
-    let correction = base.italic;
+    // LargeOpItalicCorrection branch), and unless the design's script
+    // toggle stops the inward movement.
+    let correction = match fonts.design().scripts_italic_kerning() {
+        Some(false) => 0.0,
+        _ => base.italic,
+    };
     let shift = super_shift(&base.tree, &script_tree, fonts, style)?;
     let placed = raised(script_tree, shift)?;
     scripted(
@@ -220,7 +224,13 @@ pub(super) fn multi<'a>(
         sub_max = sub_max.max(down);
         sup_max = sup_max.max(up);
     }
-    let correction = base.italic;
+    let correction = match fonts.design().scripts_italic_kerning() {
+        Some(false) => 0.0,
+        _ => base.italic,
+    };
+    // The design's outward alignment matches the pair's outer edges: the
+    // right edge of postscripts, the left edge of prescripts.
+    let outward = fonts.design().scripts_align_outward() == Some(true);
     let mut all_empty = base.empty;
     // Glyphs and inner y per box item, in hbox order, with the source-order key.
     let mut items = Vec::new();
@@ -237,12 +247,24 @@ pub(super) fn multi<'a>(
         let pair = sub_width.max(sup_width);
         let (sub_tree, sub_y) = lowered(sub.tree, sub_max)?;
         let (sup_tree, sup_y) = raised(sup.tree, sup_max)?;
-        items.push(StackItem::Kern(Kern::new(space + pair - sub_width)?));
+        // Default: both right edges ride the pair end, against the base;
+        // outward: both start at the leading space.
+        let (sub_start, sup_start) = if outward {
+            (space, space)
+        } else {
+            (space + pair - sub_width, space + pair - sup_width)
+        };
+        items.push(StackItem::Kern(Kern::new(sub_start)?));
         items.push(StackItem::Box(sub_tree));
         pieces.push((sub.glyphs, sub_y, sub_key));
-        items.push(StackItem::Kern(Kern::new(-sup_width)?));
+        items.push(StackItem::Kern(Kern::new(
+            sup_start - sub_start - sub_width,
+        )?));
         items.push(StackItem::Box(sup_tree));
         pieces.push((sup.glyphs, sup_y, sup_key));
+        items.push(StackItem::Kern(Kern::new(
+            space + pair - sup_start - sup_width,
+        )?));
     }
     items.push(StackItem::Box(base.tree));
     pieces.push((base.glyphs, 0.0, 0));
@@ -252,15 +274,24 @@ pub(super) fn multi<'a>(
         let pair = sub_width.max(sup_width);
         let (sub_tree, sub_y) = lowered(sub.tree, sub_max)?;
         let (sup_tree, sup_y) = raised(sup.tree, sup_max)?;
-        // Cursor moves relative to the pair start: subscript at 0, the
-        // superscript at the italic correction, then the pair width and space.
+        // Cursor moves relative to the pair start: by default the subscript
+        // at 0 and the superscript at the italic correction; outward, both
+        // right edges ride the pair width.
+        let (sub_start, sup_start) = if outward {
+            (pair - sub_width, pair - sup_width)
+        } else {
+            (0.0, correction)
+        };
+        items.push(StackItem::Kern(Kern::new(sub_start)?));
         items.push(StackItem::Box(sub_tree));
         pieces.push((sub.glyphs, sub_y, sub_key));
-        items.push(StackItem::Kern(Kern::new(correction - sub_width)?));
+        items.push(StackItem::Kern(Kern::new(
+            sup_start - sub_start - sub_width,
+        )?));
         items.push(StackItem::Box(sup_tree));
         pieces.push((sup.glyphs, sup_y, sup_key));
         items.push(StackItem::Kern(Kern::new(
-            pair + space - correction - sup_width,
+            pair + space - sup_start - sup_width,
         )?));
     }
     let tree = BoxTree::hbox(items)?;
