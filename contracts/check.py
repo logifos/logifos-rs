@@ -212,8 +212,14 @@ def validate_design(design):
     if design.get('alt_text', 'none') not in ('none', 'mathml'):
         fail('INVALID_REQUEST', '/options/design/alt_text', 'unknown alternative text syntax')
     structures = design.get('structures', {})
-    if not isinstance(structures, dict) or set(structures) - {'big_operator', 'fraction'}:
+    if not isinstance(structures, dict) or set(structures) - {'big_operator', 'fraction', 'scripts'}:
         fail('UNKNOWN_OPTION', '/options/design/structures', 'unknown structures field')
+    scripts = structures.get('scripts', {})
+    if not isinstance(scripts, dict) or set(scripts) - {'italic_kerning', 'align_outward'}:
+        fail('UNKNOWN_OPTION', '/options/design/structures/scripts', 'unknown scripts field')
+    for key in ('italic_kerning', 'align_outward'):
+        if key in scripts and not isinstance(scripts[key], bool):
+            fail('INVALID_REQUEST', '/options/design/structures/scripts/' + key, key + ' must be a boolean')
     fraction = structures.get('fraction', {})
     if not isinstance(fraction, dict) or set(fraction) - {'bar', 'numerator_alignment', 'denominator_alignment'}:
         fail('UNKNOWN_OPTION', '/options/design/structures/fraction', 'unknown fraction field')

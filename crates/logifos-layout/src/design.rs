@@ -103,6 +103,8 @@ pub struct Design {
     fraction_bar: Option<bool>,
     fraction_numerator_alignment: Option<logifos_model::ColumnAlign>,
     fraction_denominator_alignment: Option<logifos_model::ColumnAlign>,
+    scripts_italic_kerning: Option<bool>,
+    scripts_align_outward: Option<bool>,
 }
 
 impl Default for Design {
@@ -116,6 +118,8 @@ impl Default for Design {
             fraction_bar: None,
             fraction_numerator_alignment: None,
             fraction_denominator_alignment: None,
+            scripts_italic_kerning: None,
+            scripts_align_outward: None,
         }
     }
 }
@@ -256,6 +260,28 @@ impl Design {
     /// The named denominator alignment default, if the design names one.
     pub fn fraction_denominator_alignment(&self) -> Option<logifos_model::ColumnAlign> {
         self.fraction_denominator_alignment
+    }
+
+    /// Names the scripts' italic kerning: `false` stops scripts moving
+    /// inward under the base's italic correction.
+    pub fn set_scripts_italic_kerning(&mut self, kerning: bool) {
+        self.scripts_italic_kerning = Some(kerning);
+    }
+
+    /// The named scripts italic-kerning default, if the design names one.
+    pub fn scripts_italic_kerning(&self) -> Option<bool> {
+        self.scripts_italic_kerning
+    }
+
+    /// Names the paired scripts' alignment: `true` aligns their outer
+    /// edges (the right edge of postscripts, the left edge of prescripts).
+    pub fn set_scripts_align_outward(&mut self, outward: bool) {
+        self.scripts_align_outward = Some(outward);
+    }
+
+    /// The named scripts alignment default, if the design names one.
+    pub fn scripts_align_outward(&self) -> Option<bool> {
+        self.scripts_align_outward
     }
 
     /// The constant a wire name spells.

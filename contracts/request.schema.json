@@ -507,6 +507,19 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "scripts": {
+              "type": "object",
+              "properties": {
+                "italic_kerning": {
+                  "type": "boolean"
+                },
+                "align_outward": {
+                  "type": "boolean"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
             }
           },
           "required": [],

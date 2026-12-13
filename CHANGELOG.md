@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+The design surface gains the scripts family (rs#194):
+`options.design.structures.scripts` names the paired-scripts behavior -
+`italic_kerning: false` removes the base's italic correction from the
+superscript's placement (Core lays a plain subscript without the tuck, so
+that path has nothing to disable), and `align_outward: true` matches the
+pair's outer edges - the right edge of postscripts, the left edge of
+prescripts - instead of the default left-anchored subscript with the
+superscript riding the correction. The pair cursor was rewritten in its
+general form (a start for each script and the trailing space), which
+preserves the default geometry byte for byte (all 53 rows tests pass
+unchanged); the reference product's script properties carry the same two
+toggles. Closed keys, typed paths for non-boolean values, 65 contract
+cases green, three layout tests and a wire test pin the geometry. Absent
+block: byte-identical renders.
+
 The design surface gains the fraction family (rs#193):
 `options.design.structures.fraction` names the plain fraction's defaults -
 `bar: false` lays `Formula::Fraction` without its rule (the barless shape
