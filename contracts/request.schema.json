@@ -436,6 +436,21 @@
               "type": "number",
               "exclusiveMinimum": 0,
               "maximum": 100
+            },
+            "thin_mu": {
+              "type": "number",
+              "minimum": -18,
+              "maximum": 18
+            },
+            "medium_mu": {
+              "type": "number",
+              "minimum": -18,
+              "maximum": 18
+            },
+            "thick_mu": {
+              "type": "number",
+              "minimum": -18,
+              "maximum": 18
             }
           },
           "required": [],

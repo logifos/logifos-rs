@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+The design surface gains the per-class spacing grid (rs#192):
+`options.design.spacing` names `thin_mu`/`medium_mu`/`thick_mu` (within
+±18 mu) to replace the operator dictionary's unit counts per class - the
+3-unit classes are the thin space, 4 the medium, 5 the thick; asymmetric
+categories substitute their nonzero side, fences keep their zero, an
+authored space receives nothing, and the scale still multiplies the
+substituted result (the composition is exact: (12+12)*2 - (4+4)*1 = 40 mu
+on the pinned fixture). The dictionary settings now travel as one
+`Spacing` carrier read once per row. Closed keys, typed paths, 68
+contract cases green, a layout test pinning the substitution, the
+composition and the class isolation. Absent fields: byte-identical
+renders.
+
 The design surface gains the scripts family (rs#194):
 `options.design.structures.scripts` names the paired-scripts behavior -
 `italic_kerning: false` removes the base's italic correction from the
