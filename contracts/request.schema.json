@@ -539,6 +539,35 @@
           },
           "required": [],
           "additionalProperties": false
+        },
+        "typography": {
+          "type": "object",
+          "description": "The friendly alias layer over the font's metrics. axis_height_em aliases math_constants.axis_height (naming both refuses); capital_height_em and italic_slant_deg are reserved and refuse NOT_IMPLEMENTED.",
+          "properties": {
+            "axis_height_em": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "capital_height_em": {
+              "type": "number"
+            },
+            "italic_slant_deg": {
+              "type": "number"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "script_scale_percent": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "script_script_scale_percent": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
         }
       },
       "required": [

@@ -310,3 +310,39 @@ fn the_scripts_block_carries_the_toggles() {
         )
     );
 }
+
+/// The typography block's alias lands on the canonical constant, conflicts
+/// with it when both are named, and the reserved fields refuse typed; the
+/// script-size percentages ride the wire.
+#[test]
+fn the_typography_block_aliases_and_reserves() {
+    let alias = json!({"version": 1, "typography": {"axis_height_em": 8.0}});
+    let canonical = json!({"version": 1, "math_constants": {"axis_height": 8.0}});
+    let alias_svg = rendered_svg(SUM, alias);
+    let canonical_svg = rendered_svg(SUM, canonical);
+    assert_eq!(alias_svg, canonical_svg, "the alias renders identically");
+    assert_eq!(
+        error_of(&render(
+            SUM,
+            json!({"version": 1, "math_constants": {"axis_height": 0.3},
+                   "typography": {"axis_height_em": 0.28}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/typography/axis_height_em".into()
+        )
+    );
+    assert_eq!(
+        error_of(&render(
+            SUM,
+            json!({"version": 1, "typography": {"capital_height_em": 0.66}})
+        )),
+        (
+            "NOT_IMPLEMENTED".into(),
+            "/options/design/typography/capital_height_em".into()
+        )
+    );
+    let percents =
+        json!({"version": 1, "script_scale_percent": 20, "script_script_scale_percent": 10});
+    assert_eq!(render(SUM, percents)["ok"], true, "the percents render");
+}

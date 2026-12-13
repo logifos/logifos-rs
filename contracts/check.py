@@ -186,7 +186,8 @@ def validate_design(design):
     """The design block, mirroring the engine's own validation rule."""
     if not isinstance(design, dict):
         fail('INVALID_REQUEST', '/options/design', 'design must be an object')
-    if set(design) - {'version', 'math_constants', 'spacing', 'canvas', 'alt_text', 'structures'}:
+    if set(design) - {'version', 'math_constants', 'typography', 'script_scale_percent',
+                     'script_script_scale_percent', 'spacing', 'canvas', 'alt_text', 'structures'}:
         fail('UNKNOWN_OPTION', '/options/design', 'unknown design field')
     if design.get('version') != 1:
         fail('INVALID_REQUEST', '/options/design/version', 'unsupported design version')
@@ -195,6 +196,24 @@ def validate_design(design):
         if name not in DESIGN_CONSTANTS:
             fail('INVALID_REQUEST', path, 'unknown MATH constant')
         design_number(em, path, -8, 8)
+    typography = design.get('typography', {})
+    if not isinstance(typography, dict) or set(typography) - {'axis_height_em', 'capital_height_em', 'italic_slant_deg'}:
+        fail('UNKNOWN_OPTION', '/options/design/typography', 'unknown typography field')
+    if 'axis_height_em' in typography:
+        if 'axis_height' in design.get('math_constants', {}):
+            fail('INVALID_REQUEST', '/options/design/typography/axis_height_em',
+                 'naming the alias and the constant together is a conflict')
+        design_number(typography['axis_height_em'], '/options/design/typography/axis_height_em', -8, 8)
+    for reserved in ('capital_height_em', 'italic_slant_deg'):
+        if reserved in typography:
+            fail('NOT_IMPLEMENTED', '/options/design/typography/' + reserved,
+                 'reserved: no layout semantics yet')
+    for field in ('script_scale_percent', 'script_script_scale_percent'):
+        if field in design:
+            value = design[field]
+            if type(value) is not int or isinstance(value, bool) or not 1 <= value <= 100:
+                fail('INVALID_REQUEST', '/options/design/' + field,
+                     'the percentage must be an integer within 1..=100')
     spacing = design.get('spacing', {})
     if not isinstance(spacing, dict) or set(spacing) - {'scale', 'thin_mu', 'medium_mu', 'thick_mu'}:
         fail('UNKNOWN_OPTION', '/options/design/spacing', 'unknown spacing field')
