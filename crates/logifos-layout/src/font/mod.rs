@@ -350,6 +350,7 @@ pub struct StretchedGlyph {
 pub struct FontProvider {
     faces: Vec<(String, Arc<FontFace>)>,
     used: Vec<usize>,
+    design: crate::design::Design,
 }
 
 impl FontProvider {
@@ -413,6 +414,7 @@ impl FontProvider {
         Ok(Self {
             faces,
             used: Vec::new(),
+            design: crate::design::Design::default(),
         })
     }
 
@@ -423,7 +425,19 @@ impl FontProvider {
         Self {
             faces,
             used: Vec::new(),
+            design: crate::design::Design::default(),
         }
+    }
+
+    /// Installs this call's design overrides, consulted before the face's
+    /// own MATH constants.
+    pub fn set_design(&mut self, design: crate::design::Design) {
+        self.design = design;
+    }
+
+    /// The design in effect for this call.
+    pub fn design(&self) -> &crate::design::Design {
+        &self.design
     }
 
     /// Accessing primary metrics or constants records that resource as used.
@@ -434,6 +448,10 @@ impl FontProvider {
 
     pub fn math_constant_px(&mut self, constant: MathConstant, font_size_px: f64) -> Result<f64> {
         check_size(font_size_px)?;
+        if let Some(em) = self.design.constant(constant) {
+            // A design value is already in em, unlike the face's design units.
+            return Ok(em * font_size_px);
+        }
         let font = self.primary();
         font.scale(f64::from(font.math.constants.value(constant)), font_size_px)
     }

@@ -46,6 +46,21 @@ def run():
     request('bool-bound', {**parse,'options':{'limits':{'source_bytes':True}}}, 'INVALID_REQUEST')
     request('font-size-huge-integer', {**parse,'options':{'font_size_px':10**400}}, 'INVALID_REQUEST')
     request('zero-font-size', {**parse,'options':{'font_size_px':0}}, 'INVALID_REQUEST')
+    design={'version':1,'math_constants':{'fraction_rule_thickness':0.05,'axis_height':0.25},
+            'spacing':{'scale':2.0},'canvas':{'padding_px':4,'background':None},'alt_text':'mathml'}
+    request('design-envelope', {**parse,'options':{'design':design}})
+    request('design-empty', {**parse,'options':{'design':{'version':1}}})
+    request('design-null-background', {**parse,'options':{'design':{'version':1,'canvas':{'background':None}}}})
+    request('design-version', {**parse,'options':{'design':{'version':2}}}, 'INVALID_REQUEST')
+    request('design-missing-version', {**parse,'options':{'design':{}}}, 'INVALID_REQUEST')
+    request('design-unknown-key', {**parse,'options':{'design':{'version':1,'other':1}}}, 'UNKNOWN_OPTION')
+    request('design-unknown-constant', {**parse,'options':{'design':{'version':1,'math_constants':{'nope':1}}}}, 'INVALID_REQUEST')
+    request('design-constant-range', {**parse,'options':{'design':{'version':1,'math_constants':{'axis_height':9}}}}, 'INVALID_REQUEST')
+    request('design-scale-zero', {**parse,'options':{'design':{'version':1,'spacing':{'scale':0}}}}, 'INVALID_REQUEST')
+    request('design-scale-over', {**parse,'options':{'design':{'version':1,'spacing':{'scale':100.5}}}}, 'INVALID_REQUEST')
+    request('design-padding-negative', {**parse,'options':{'design':{'version':1,'canvas':{'padding_px':-1}}}}, 'INVALID_REQUEST')
+    request('design-background-word', {**parse,'options':{'design':{'version':1,'canvas':{'background':'red'}}}}, 'INVALID_REQUEST')
+    request('design-alt-unknown-syntax', {**parse,'options':{'design':{'version':1,'alt_text':'latex'}}}, 'INVALID_REQUEST')
     font={'id':'fresh','sha256':hashlib.sha256(b'authored-invalid-font').hexdigest(),'bytes_base64':base64.b64encode(b'authored-invalid-font').decode(),'face_index':0}
     def withfont(**changes):
         return {**parse,'options':{'fonts':[{**font,**changes}],'fallback_order':['fresh']}}

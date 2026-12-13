@@ -1,0 +1,232 @@
+//! The design block on the wire (#188): named MATH-constant overrides, the
+//! operator-spacing scale, and the emission's canvas and alternative text,
+//! refused with typed paths when a name or value is not accepted.
+
+#[allow(dead_code)]
+mod support;
+
+use base64::{engine::general_purpose::STANDARD, Engine};
+use logifos_facade::request_json;
+use logifos_model::FORMULA_CONTRACT;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+fn font() -> Vec<u8> {
+    support::FontBuilder::new(&[('x', 1), ('\u{1d465}', 1), ('1', 3), ('+', 2)], 250, true).finish()
+}
+
+fn parse_model(source: &str) -> Value {
+    let request = json!({
+        "abi_version": 1, "schema_version": 1,
+        "op": "parse", "format": "mathml", "source": source,
+    });
+    let reply = request_json(request.to_string().as_bytes());
+    assert_eq!(reply["ok"], true, "parse failed: {reply}");
+    reply["result"]["model"].clone()
+}
+
+fn render(source: &str, design: Value) -> Value {
+    let font = font();
+    let contract = json!({
+        "origin": FORMULA_CONTRACT.origin,
+        "revision": FORMULA_CONTRACT.revision,
+        "schema_path": FORMULA_CONTRACT.definition_path,
+        "sha256": FORMULA_CONTRACT.sha256,
+    });
+    let mut options = json!({
+        "fonts": [{"id": "main", "sha256": format!("{:x}", Sha256::digest(&font)),
+                   "bytes_base64": STANDARD.encode(&font), "face_index": 0}],
+        "fallback_order": ["main"],
+    });
+    if !design.is_null() {
+        options["design"] = design;
+    }
+    let request = json!({
+        "abi_version": 1, "schema_version": 1,
+        "op": "render",
+        "formula_contract": contract,
+        "formula": parse_model(source),
+        "output": "svg",
+        "options": options,
+    });
+    request_json(request.to_string().as_bytes())
+}
+
+fn rendered_svg(source: &str, design: Value) -> String {
+    let reply = render(source, design);
+    assert_eq!(reply["ok"], true, "render failed: {reply}");
+    reply["result"]["svg"]
+        .as_str()
+        .expect("svg string")
+        .to_owned()
+}
+
+fn error_of(reply: &Value) -> (String, String) {
+    assert_eq!(reply["ok"], false, "expected refusal: {reply}");
+    (
+        reply["error"]["code"].as_str().unwrap().to_owned(),
+        reply["error"]["path"].as_str().unwrap().to_owned(),
+    )
+}
+
+/// The viewBox extents as four numbers.
+fn view_box(svg: &str) -> [f64; 4] {
+    let at = svg.find("viewBox=\"").expect("viewBox present") + 9;
+    let rest = &svg[at..];
+    let end = rest.find('"').expect("viewBox closed");
+    rest[..end]
+        .split(' ')
+        .map(|n| n.parse().expect("viewBox number"))
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("four viewBox numbers")
+}
+
+const FRACTION: &str = "<math><mfrac><mi>x</mi><mn>1</mn></mfrac></math>";
+const SUM: &str = "<math><mi>x</mi><mo>+</mo><mn>1</mn></math>";
+
+/// The full block: padding expands the viewport symmetrically, the background
+/// paints, and the alternative text carries the MathML spelling.
+#[test]
+fn the_design_block_renders_canvas_and_alt_text() {
+    let base = view_box(&rendered_svg(FRACTION, Value::Null));
+    let svg = rendered_svg(
+        FRACTION,
+        json!({
+            "version": 1,
+            "canvas": {"padding_px": 4, "background": "#FFFFFF"},
+            "alt_text": "mathml",
+        }),
+    );
+    let padded = view_box(&svg);
+    assert_eq!(padded[0], base[0] - 4.0, "left padding: {svg}");
+    assert_eq!(padded[1], base[1] - 4.0, "top padding: {svg}");
+    assert_eq!(
+        padded[2],
+        base[2] + 8.0,
+        "width grows by both paddings: {svg}"
+    );
+    assert_eq!(
+        padded[3],
+        base[3] + 8.0,
+        "height grows by both paddings: {svg}"
+    );
+    assert!(svg.contains("fill=\"#ffffff\""), "background: {svg}");
+    let start = svg.find("<desc>").expect("desc present");
+    let end = svg.find("</desc>").expect("desc closed");
+    let desc = &svg[start + 6..end];
+    assert!(
+        desc.contains("&lt;mfrac"),
+        "alt text carries MathML: {desc}"
+    );
+}
+
+/// A constant override changes the render and leaves determinism intact.
+#[test]
+fn a_constant_override_changes_the_render_deterministically() {
+    let without = rendered_svg(FRACTION, Value::Null);
+    let plain = rendered_svg(FRACTION, json!({"version": 1}));
+    assert_eq!(without, plain, "an empty design renders as no design");
+    let design = json!({"version": 1, "math_constants": {"fraction_rule_thickness": 0.5}});
+    let first = rendered_svg(FRACTION, design.clone());
+    assert_ne!(first, plain, "the override must change the bytes");
+    assert!(
+        first.contains("width=\"11.520000000000001\" height=\"12\""),
+        "the rule is now half an em tall: {first}"
+    );
+    let second = rendered_svg(FRACTION, design);
+    assert_eq!(first, second, "the same request renders identical bytes");
+}
+
+/// The spacing scale widens the operator's spacing and accepts the boundaries.
+#[test]
+fn the_spacing_scale_applies_on_the_wire() {
+    let plain = rendered_svg(SUM, json!({"version": 1}));
+    let scaled = rendered_svg(SUM, json!({"version": 1, "spacing": {"scale": 3.0}}));
+    assert_ne!(plain, scaled, "the scale must change the bytes");
+    assert!(
+        view_box(&scaled)[2] > view_box(&plain)[2],
+        "more spacing means a wider viewport: {scaled}"
+    );
+    rendered_svg(SUM, json!({"version": 1, "spacing": {"scale": 100.0}}));
+}
+
+/// Unknown names, bad values and unknown keys refuse with their paths.
+#[test]
+fn bad_names_and_values_refuse_with_paths() {
+    let mut design = json!({"version": 1, "math_constants": {}});
+    design["math_constants"]["not_a_constant"] = json!(1.0);
+    assert_eq!(
+        error_of(&render(FRACTION, design)),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/math_constants/not_a_constant".into()
+        )
+    );
+    let mut big = json!({"version": 1, "math_constants": {}});
+    big["math_constants"]["axis_height"] = json!(99.0);
+    assert_eq!(
+        error_of(&render(FRACTION, big)),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/math_constants/axis_height".into()
+        )
+    );
+    assert_eq!(
+        error_of(&render(
+            FRACTION,
+            json!({"version": 1, "canvas": {"padding_px": -1.0}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/canvas/padding_px".into()
+        )
+    );
+    assert_eq!(
+        error_of(&render(
+            FRACTION,
+            json!({"version": 1, "canvas": {"background": "red"}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/canvas/background".into()
+        )
+    );
+    assert_eq!(
+        error_of(&render(
+            FRACTION,
+            json!({"version": 1, "alt_text": "latex"})
+        )),
+        ("INVALID_REQUEST".into(), "/options/design/alt_text".into())
+    );
+    assert_eq!(
+        error_of(&render(FRACTION, json!({"version": 1, "unknown_key": 1}))),
+        ("UNKNOWN_OPTION".into(), "/options/design".into())
+    );
+    assert_eq!(
+        error_of(&render(FRACTION, json!({"version": 2}))),
+        ("INVALID_REQUEST".into(), "/options/design/version".into())
+    );
+    assert_eq!(
+        error_of(&render(FRACTION, json!({}))),
+        ("INVALID_REQUEST".into(), "/options/design/version".into())
+    );
+}
+
+/// The design block validates for every operation, not only render.
+#[test]
+fn the_design_block_validates_before_any_operation() {
+    let request = json!({
+        "abi_version": 1, "schema_version": 1,
+        "op": "negotiate",
+        "options": {"design": {"version": 1, "spacing": {"scale": 0.0}}},
+    });
+    let reply = request_json(request.to_string().as_bytes());
+    assert_eq!(
+        error_of(&reply),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/spacing/scale".into()
+        )
+    );
+}

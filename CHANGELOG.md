@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+The render boundary gains a design surface (rs#188): a new `design`
+block in the request's `options` names MATH constants to replace and
+scales the operator dictionary's inter-symbol spacing, alongside the
+emission's canvas and alternative text - a declarative superset of the
+reference surface Radical Pie exposes through its Windows-only design
+dialogs, made headless and per-request. `math_constants` names any of
+the 51 OpenType MATH MathValueRecords by its snake_case name with a
+value in em; `spacing.scale` multiplies the operator dictionary's em
+spacing; `canvas.padding_px` pads the viewport symmetrically,
+`canvas.background` paints behind it, and `alt_text: mathml` writes
+the formula's MathML spelling into the SVG `<desc>` (never silently
+dropped: a formula the writer refuses fails the render as
+`UNSUPPORTED_ALT_TEXT`). An absent block leaves the face's own values,
+so nothing renders differently by default; every unknown name, bad
+value and unknown key refuses typed with its JSON path, and the same
+request renders identical bytes. The layout consults the design at the
+one spacing choke point (`math_constant_px`) and at the script-size
+percents, the facade validates the block for every operation, the
+contract schema and its checker carry the block with its own cases,
+and the SVG emitter's vocabulary gains the background rect and the
+`<desc>` element. Deeper structure-behavior knobs (italic-kerning
+toggles, inline limits, matrix gap paddings, per-class spacing grids)
+are follow-up families on the same surface.
+
 The LaTeX syntax crate lands (rs#94, gate 4): `logifos-syntax-latex` -
 a math-mode parser into its own token tree, a transformer into the
 engine's Formula tree, and the canonical writer back, mirroring the

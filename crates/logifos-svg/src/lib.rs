@@ -31,12 +31,20 @@ use logifos_layout::layout::{MathColor, PlacedGlyph};
 use logifos_layout::{ArcCorner, Bounds, BoxKind, BoxTree, GeometryError, Metrics, Point};
 
 /// Per-emission presentation. No CSS, URLs, or raw XML are accepted.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SvgOptions {
     /// A six-digit RGB hex color (`#RRGGBB`), emitted in lowercase.
     pub color: String,
     /// Optional plain-text SVG title, escaped as XML 1.0 character data.
     pub title: Option<String>,
+    /// An empty margin added on every side of the viewport, in CSS pixels,
+    /// within [0, 4096]. The viewBox origin records it.
+    pub padding_px: f64,
+    /// Optional six-digit RGB hex fill painted behind the whole viewport.
+    pub background: Option<String>,
+    /// Optional plain text written to a `<desc>` element, the alternative-text
+    /// channel for the equation.
+    pub desc: Option<String>,
 }
 
 impl Default for SvgOptions {
@@ -44,6 +52,9 @@ impl Default for SvgOptions {
         Self {
             color: "#000000".into(),
             title: None,
+            padding_px: 0.0,
+            background: None,
+            desc: None,
         }
     }
 }
@@ -55,6 +66,8 @@ pub enum SvgError {
     InvalidColor,
     /// The title contains a character forbidden by XML 1.0.
     InvalidXmlCharacter,
+    /// Padding must be a finite number within [0, 4096].
+    InvalidPadding,
     /// Combining logical and ink extents exceeded representable geometry.
     Geometry(GeometryError),
     /// Invalid outline commands, non-finite points, or glyph placement overflow.
@@ -65,7 +78,8 @@ impl fmt::Display for SvgError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidColor => f.write_str("SVG color must be a six-digit RGB hex string"),
-            Self::InvalidXmlCharacter => f.write_str("SVG title contains an invalid XML character"),
+            Self::InvalidXmlCharacter => f.write_str("SVG text contains an invalid XML character"),
+            Self::InvalidPadding => f.write_str("SVG padding must be within [0, 4096] pixels"),
             Self::Geometry(error) => write!(f, "SVG viewport: {error}"),
             Self::Outline(error) => write!(f, "SVG {error}"),
         }
@@ -157,18 +171,36 @@ pub fn emit(
     {
         return Err(SvgError::InvalidColor);
     }
-    if let Some(title) = &options.title {
-        if !title.chars().all(is_xml_character) {
+    if let Some(background) = &options.background {
+        if background.len() != 7
+            || !background.starts_with('#')
+            || !background.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)
+        {
+            return Err(SvgError::InvalidColor);
+        }
+    }
+    if !options.padding_px.is_finite() || !(0.0..=4096.0).contains(&options.padding_px) {
+        return Err(SvgError::InvalidPadding);
+    }
+    for text in [&options.title, &options.desc].into_iter().flatten() {
+        if !text.chars().all(is_xml_character) {
             return Err(SvgError::InvalidXmlCharacter);
         }
     }
 
     let metrics = tree.metrics();
     let logical = Bounds::new(0.0, 0.0, metrics.width(), metrics.total_height())?;
-    let viewport = match tree.ink_bounds() {
+    let base = match tree.ink_bounds() {
         Some(ink) => logical.union(ink)?,
         None => logical,
     };
+    let padding = options.padding_px;
+    let viewport = Bounds::new(
+        base.origin().x() - padding,
+        base.origin().y() - padding,
+        base.width() + padding * 2.0,
+        base.height() + padding * 2.0,
+    )?;
     let mut svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}px\" height=\"{}px\" viewBox=\"{} {} {} {}\">",
         number(viewport.width()),
@@ -182,6 +214,21 @@ pub fn emit(
         svg.push_str("<title>");
         escape_text(title, &mut svg);
         svg.push_str("</title>");
+    }
+    if let Some(desc) = &options.desc {
+        svg.push_str("<desc>");
+        escape_text(desc, &mut svg);
+        svg.push_str("</desc>");
+    }
+    if let Some(background) = &options.background {
+        svg.push_str(&format!(
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>",
+            number(viewport.origin().x()),
+            number(viewport.origin().y()),
+            number(viewport.width()),
+            number(viewport.height()),
+            background.to_ascii_lowercase()
+        ));
     }
     svg.push_str(&format!(
         "<g fill=\"{}\">",
