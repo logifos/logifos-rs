@@ -61,17 +61,25 @@ pub(super) fn form(index: usize, count: usize) -> Form {
 }
 
 /// The spacing in pixels; an explicit rspace replaces the trailing space.
-pub(super) fn space(text: &str, form: Form, size: f64, right: Option<f64>) -> (f64, f64) {
-    let (lead, trail) = dictionary_space(text, form, size);
+/// The design's scale multiplies the dictionary's spacing only: an authored
+/// space is the formula's own intent and is never scaled.
+pub(super) fn space(
+    text: &str,
+    form: Form,
+    size: f64,
+    scale: f64,
+    right: Option<f64>,
+) -> (f64, f64) {
+    let (lead, trail) = dictionary_space(text, form, size, scale);
     (lead, right.unwrap_or(trail))
 }
 
-fn dictionary_space(text: &str, form: Form, size: f64) -> (f64, f64) {
+fn dictionary_space(text: &str, form: Form, size: f64, scale: f64) -> (f64, f64) {
     // Core 3.2.4.2: the dictionary category supplies the leading space in
     // 1/18 em on each side. Fences are category F or G: no space on either side.
     if is_fence(text) {
         return (0.0, 0.0);
     }
     let (lead, trail) = operator::resolve(text, form).spacing_units();
-    (size * (lead / 18.0), size * (trail / 18.0))
+    (size * (lead / 18.0) * scale, size * (trail / 18.0) * scale)
 }

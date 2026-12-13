@@ -3,7 +3,9 @@ use logifos_layout::font::{FontFace, FontProvider};
 use logifos_layout::layout::{layout as layout_formula, LayoutOptions};
 use logifos_model::{Formula, FORMULA_CONTRACT};
 use logifos_svg::{emit as emit_svg, SvgOptions};
-use logifos_syntax_mathml::{parse as parse_mathml, transform as transform_mathml};
+use logifos_syntax_mathml::{
+    parse as parse_mathml, transform as transform_mathml, write as write_mathml,
+};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
@@ -98,6 +100,115 @@ fn hex(value: &str, length: usize) -> bool {
         && value
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// This call's design: the face's MATH constants replaced by name and the
+/// operator dictionary's spacing scaled, plus the emission's canvas and
+/// alternative text. An absent `design` object leaves the face's own values.
+#[derive(Debug)]
+struct DesignOptions {
+    design: logifos_layout::Design,
+    padding_px: f64,
+    background: Option<String>,
+    alt_text: AltText,
+}
+
+/// The syntax written to the SVG `<desc>` for alternative text. A formula the
+/// chosen writer refuses fails the whole render: alternative text is never
+/// silently dropped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AltText {
+    None,
+    Mathml,
+}
+
+fn design(options: &Value) -> Result<DesignOptions> {
+    let mut result = DesignOptions {
+        design: logifos_layout::Design::new(),
+        padding_px: 0.0,
+        background: None,
+        alt_text: AltText::None,
+    };
+    let Some(value) = options.get("design") else {
+        return Ok(result);
+    };
+    let map = object(value, "/options/design")?;
+    closed(
+        map,
+        &["version", "math_constants", "spacing", "canvas", "alt_text"],
+        "/options/design",
+        "UNKNOWN_OPTION",
+    )?;
+    if map
+        .get("version")
+        .and_then(Value::as_f64)
+        .is_none_or(|version| version != 1.0)
+    {
+        return Err(invalid("/options/design/version"));
+    }
+    if let Some(constants) = map.get("math_constants") {
+        let map = object(constants, "/options/design/math_constants")?;
+        for (name, value) in map {
+            let path = format!("/options/design/math_constants/{name}");
+            let constant =
+                logifos_layout::Design::constant_by_name(name).ok_or_else(|| invalid(&path))?;
+            let em = value.as_f64().ok_or_else(|| invalid(&path))?;
+            result
+                .design
+                .set_constant(constant, em)
+                .map_err(|_| invalid(&path))?;
+        }
+    }
+    if let Some(spacing) = map.get("spacing") {
+        let map = object(spacing, "/options/design/spacing")?;
+        closed(map, &["scale"], "/options/design/spacing", "UNKNOWN_OPTION")?;
+        if let Some(scale) = map.get("scale") {
+            let path = "/options/design/spacing/scale";
+            let scale = scale.as_f64().ok_or_else(|| invalid(path))?;
+            result
+                .design
+                .set_spacing_scale(scale)
+                .map_err(|_| invalid(path))?;
+        }
+    }
+    if let Some(canvas) = map.get("canvas") {
+        let map = object(canvas, "/options/design/canvas")?;
+        closed(
+            map,
+            &["padding_px", "background"],
+            "/options/design/canvas",
+            "UNKNOWN_OPTION",
+        )?;
+        if let Some(padding) = map.get("padding_px") {
+            let path = "/options/design/canvas/padding_px";
+            let padding = padding.as_f64().ok_or_else(|| invalid(path))?;
+            if !padding.is_finite() || !(0.0..=4096.0).contains(&padding) {
+                return Err(invalid(path));
+            }
+            result.padding_px = padding;
+        }
+        if let Some(background) = map.get("background") {
+            let path = "/options/design/canvas/background";
+            let spell = background.as_str().filter(|spell| {
+                spell.len() == 7
+                    && spell.starts_with('#')
+                    && spell.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)
+            });
+            match (background.is_null(), spell) {
+                (true, _) => {}
+                (_, Some(spell)) => result.background = Some(spell.to_owned()),
+                (_, None) => return Err(invalid(path)),
+            }
+        }
+    }
+    if let Some(alt_text) = map.get("alt_text") {
+        result.alt_text = match alt_text.as_str() {
+            Some("none") => AltText::None,
+            Some("mathml") => AltText::Mathml,
+            _ => return Err(invalid("/options/design/alt_text")),
+        };
+    }
+    Ok(result)
 }
 
 const CEILINGS: &[(&str, u64)] = &[
@@ -244,6 +355,7 @@ pub(super) fn handle(request: &Value, bytes: &[u8]) -> Result<Value> {
             "color",
             "fonts",
             "fallback_order",
+            "design",
         ],
         "/options",
         "UNKNOWN_OPTION",
@@ -272,7 +384,8 @@ pub(super) fn handle(request: &Value, bytes: &[u8]) -> Result<Value> {
     }
     font_envelopes(options)?;
     let limits = Limits::lowered(options_map.get("limits"))?;
-    let outcome = execute(request, bytes, operation, options, &limits);
+    let design_options = design(options)?;
+    let outcome = execute(request, bytes, operation, options, &limits, &design_options);
     let encoded_size = match &outcome {
         Ok(result) => json!({"abi_version":1,"schema_version":1,"ok":true,"result":result}),
         Err(error) => error.response(),
@@ -291,6 +404,7 @@ fn execute(
     operation: &str,
     options: &Value,
     limits: &Limits,
+    design: &DesignOptions,
 ) -> Result<Value> {
     if bytes.len() > limits.get("request_bytes") {
         return Err(fail("RESOURCE_LIMIT", ""));
@@ -384,6 +498,7 @@ fn execute(
                 faces.push(((*id).to_owned(), face));
             }
             let mut provider = FontProvider::from_faces(faces);
+            provider.set_design(design.design.clone());
             let font_size_px = options
                 .get("font_size_px")
                 .and_then(Value::as_f64)
@@ -403,12 +518,22 @@ fn execute(
                 .get("color")
                 .and_then(Value::as_str)
                 .unwrap_or("#000000");
+            let desc = match design.alt_text {
+                AltText::None => None,
+                AltText::Mathml => Some(
+                    write_mathml(&formula)
+                        .map_err(|_| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
+                ),
+            };
             let document = emit_svg(
                 &laid.tree,
                 &laid.glyphs,
                 &SvgOptions {
                     color: color.to_owned(),
                     title: None,
+                    padding_px: design.padding_px,
+                    background: design.background.clone(),
+                    desc,
                 },
             )
             .map_err(|_| fail("RENDER_FAILED", ""))?;

@@ -63,7 +63,7 @@ pub fn layout(
     } else {
         style
     };
-    let node = rows::finish(node, style)?;
+    let node = rows::finish(node, style, fonts.design().spacing_scale())?;
     Ok(Layout {
         tree: node.tree,
         glyphs: node.glyphs,

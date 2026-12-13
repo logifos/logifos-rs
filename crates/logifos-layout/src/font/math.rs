@@ -5,7 +5,7 @@ use super::reader::{Budget, Reader};
 use std::collections::BTreeMap;
 
 /// The MathValueRecord fields, in specification order (not the percentage fields).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(usize)]
 pub enum MathConstant {
     MathLeading,

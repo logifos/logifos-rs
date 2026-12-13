@@ -168,19 +168,36 @@ impl ResolvedStyle {
     }
 }
 
+/// The two script-size percentages in effect: the design's override, else the
+/// face's own MATH constants.
+fn script_percents(fonts: &mut FontProvider) -> (i16, i16) {
+    let (face_first, face_second) = {
+        let c = &fonts.primary().math.constants;
+        (
+            c.script_percent_scale_down,
+            c.script_script_percent_scale_down,
+        )
+    };
+    let design = fonts.design();
+    (
+        design.script_percent_scale_down().unwrap_or(face_first),
+        design
+            .script_script_percent_scale_down()
+            .unwrap_or(face_second),
+    )
+}
+
 /// The level's size as a factor of the level-zero size.
 fn schedule(fonts: &mut FontProvider, level: u8) -> Result<f64, LayoutError> {
     if level == 0 {
         return Ok(1.0);
     }
-    let c = &fonts.primary().math.constants;
-    let first = c.script_percent_scale_down;
+    let (first, second) = script_percents(fonts);
     if !(1..=100).contains(&first) {
         return Err(LayoutError::InvalidMathConstants);
     }
     let mut factor = f64::from(first) / 100.0;
     if level > 1 {
-        let second = c.script_script_percent_scale_down;
         if !(1..=first).contains(&second) {
             return Err(LayoutError::InvalidMathConstants);
         }
@@ -213,9 +230,7 @@ fn depth_scale(
     }
     let (a, b) = (from.min(to), from.max(to));
     let mut exponent = b - a;
-    let c = &fonts.primary().math.constants;
-    let first = c.script_percent_scale_down;
-    let second = c.script_script_percent_scale_down;
+    let (first, second) = script_percents(fonts);
     if (a <= 1 && b >= 1 && !(1..=100).contains(&first))
         || (a <= 1 && b >= 2 && !(1..=first).contains(&second))
     {

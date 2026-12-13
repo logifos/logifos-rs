@@ -154,6 +154,65 @@ def external_pin(identity, name, pins):
     fail('NOT_IMPLEMENTED', '/' + name, 'external payload validator must be supplied by the owning card')
 
 
+DESIGN_CONSTANTS = {'math_leading', 'axis_height', 'accent_base_height',
+    'flattened_accent_base_height', 'subscript_shift_down', 'subscript_top_max',
+    'subscript_baseline_drop_min', 'superscript_shift_up', 'superscript_shift_up_cramped',
+    'superscript_bottom_min', 'superscript_baseline_drop_max', 'sub_superscript_gap_min',
+    'superscript_bottom_max_with_subscript', 'space_after_script', 'upper_limit_gap_min',
+    'upper_limit_baseline_rise_min', 'lower_limit_gap_min', 'lower_limit_baseline_drop_min',
+    'stack_top_shift_up', 'stack_top_display_style_shift_up', 'stack_bottom_shift_down',
+    'stack_bottom_display_style_shift_down', 'stack_gap_min', 'stack_display_style_gap_min',
+    'stretch_stack_top_shift_up', 'stretch_stack_bottom_shift_down', 'stretch_stack_gap_above_min',
+    'stretch_stack_gap_below_min', 'fraction_numerator_shift_up',
+    'fraction_numerator_display_style_shift_up', 'fraction_denominator_shift_down',
+    'fraction_denominator_display_style_shift_down', 'fraction_numerator_gap_min',
+    'fraction_num_display_style_gap_min', 'fraction_rule_thickness', 'fraction_denominator_gap_min',
+    'fraction_denom_display_style_gap_min', 'skewed_fraction_horizontal_gap',
+    'skewed_fraction_vertical_gap', 'overbar_vertical_gap', 'overbar_rule_thickness',
+    'overbar_extra_ascender', 'underbar_vertical_gap', 'underbar_rule_thickness',
+    'underbar_extra_descender', 'radical_vertical_gap', 'radical_display_style_vertical_gap',
+    'radical_rule_thickness', 'radical_extra_ascender', 'radical_kern_before_degree',
+    'radical_kern_after_degree'}
+
+
+def design_number(value, path, low, high, exclusive_low=False):
+    if type(value) not in (int, float) or isinstance(value, bool) or not math.isfinite(value):
+        fail('INVALID_REQUEST', path, 'design value must be a finite number')
+    if value < low or value > high or (exclusive_low and value == low):
+        fail('INVALID_REQUEST', path, 'design value outside bounds')
+
+
+def validate_design(design):
+    """The design block, mirroring the engine's own validation rule."""
+    if not isinstance(design, dict):
+        fail('INVALID_REQUEST', '/options/design', 'design must be an object')
+    if set(design) - {'version', 'math_constants', 'spacing', 'canvas', 'alt_text'}:
+        fail('UNKNOWN_OPTION', '/options/design', 'unknown design field')
+    if design.get('version') != 1:
+        fail('INVALID_REQUEST', '/options/design/version', 'unsupported design version')
+    for name, em in design.get('math_constants', {}).items():
+        path = '/options/design/math_constants/' + name
+        if name not in DESIGN_CONSTANTS:
+            fail('INVALID_REQUEST', path, 'unknown MATH constant')
+        design_number(em, path, -8, 8)
+    spacing = design.get('spacing', {})
+    if not isinstance(spacing, dict) or set(spacing) - {'scale'}:
+        fail('UNKNOWN_OPTION', '/options/design/spacing', 'unknown spacing field')
+    if 'scale' in spacing:
+        design_number(spacing['scale'], '/options/design/spacing/scale', 0, 100, exclusive_low=True)
+    canvas = design.get('canvas', {})
+    if not isinstance(canvas, dict) or set(canvas) - {'padding_px', 'background'}:
+        fail('UNKNOWN_OPTION', '/options/design/canvas', 'unknown canvas field')
+    if 'padding_px' in canvas:
+        design_number(canvas['padding_px'], '/options/design/canvas/padding_px', 0, 4096)
+    background = canvas.get('background')
+    if background is not None and (not isinstance(background, str)
+                                   or re.fullmatch(r'#[0-9a-fA-F]{6}', background) is None):
+        fail('INVALID_REQUEST', '/options/design/canvas/background', 'background must be #RRGGBB or null')
+    if design.get('alt_text', 'none') not in ('none', 'mathml'):
+        fail('INVALID_REQUEST', '/options/design/alt_text', 'unknown alternative text syntax')
+
+
 def validate_request(raw):
     value = decode(raw, LIMITS['request_bytes'])
     if isinstance(value, dict):
@@ -161,9 +220,11 @@ def validate_request(raw):
             if field in value and (type(value[field]) is not int or value[field] != 1):
                 fail(code, '/' + field, 'unsupported version')
         options = value.get('options', {})
-        known = {'limits', 'font_size_px', 'display', 'color', 'fonts', 'fallback_order'}
+        known = {'limits', 'font_size_px', 'display', 'color', 'fonts', 'fallback_order', 'design'}
         if isinstance(options, dict) and set(options) - known:
             fail('UNKNOWN_OPTION', '/options', 'unknown per-call option')
+        if isinstance(options, dict) and 'design' in options:
+            validate_design(options['design'])
     schema = json.loads((ROOT / 'request.schema.json').read_text())
     matches(value, schema, schema)
     options = value.get('options', {})

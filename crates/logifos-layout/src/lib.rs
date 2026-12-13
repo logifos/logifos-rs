@@ -10,9 +10,11 @@
 //! performed here. Equal inputs produce equal geometry without hidden state.
 
 pub mod boxes;
+pub mod design;
 pub mod font;
 pub mod geometry;
 pub mod layout;
 
 pub use boxes::{ArcCorner, BoxKind, BoxTree, Kern, PositionedBox, StackItem};
+pub use design::{Design, DesignError};
 pub use geometry::{Bounds, GeometryError, Metrics, Point};

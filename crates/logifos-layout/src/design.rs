@@ -1,0 +1,272 @@
+//! Per-call design overrides: a request names MATH constants to replace the
+//! face's own values, and scales the operator dictionary's inter-symbol
+//! spacing. An absent entry keeps the face's value, so a design without
+//! overrides renders exactly as no design at all.
+//!
+//! Overrides are recorded in em and scaled to the call's size at use, the
+//! same way the face's design-unit values are. The wire spells each constant
+//! by its snake_case name and refuses an unknown name or an out-of-range value
+//! before layout runs.
+
+use crate::font::math::MathConstant;
+use std::collections::BTreeMap;
+use std::fmt;
+
+/// An override outside the range a MATH constant can meaningfully take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DesignError {
+    /// The value is not a finite number.
+    NotFinite,
+    /// The value is outside the accepted range for its parameter.
+    OutOfRange,
+}
+
+impl fmt::Display for DesignError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFinite => f.write_str("design value must be a finite number"),
+            Self::OutOfRange => f.write_str("design value is outside its accepted range"),
+        }
+    }
+}
+
+impl std::error::Error for DesignError {}
+
+/// The largest magnitude a constant override may take, in em. The constants
+/// describe distances and shifts inside one glyph em; anything past this is
+/// a unit confusion, not a design.
+pub const MAX_CONSTANT_EM: f64 = 8.0;
+
+/// The wire names of the 51 MathValueRecords, in `MathConstant` order.
+const NAMES: [&str; 51] = [
+    "math_leading",
+    "axis_height",
+    "accent_base_height",
+    "flattened_accent_base_height",
+    "subscript_shift_down",
+    "subscript_top_max",
+    "subscript_baseline_drop_min",
+    "superscript_shift_up",
+    "superscript_shift_up_cramped",
+    "superscript_bottom_min",
+    "superscript_baseline_drop_max",
+    "sub_superscript_gap_min",
+    "superscript_bottom_max_with_subscript",
+    "space_after_script",
+    "upper_limit_gap_min",
+    "upper_limit_baseline_rise_min",
+    "lower_limit_gap_min",
+    "lower_limit_baseline_drop_min",
+    "stack_top_shift_up",
+    "stack_top_display_style_shift_up",
+    "stack_bottom_shift_down",
+    "stack_bottom_display_style_shift_down",
+    "stack_gap_min",
+    "stack_display_style_gap_min",
+    "stretch_stack_top_shift_up",
+    "stretch_stack_bottom_shift_down",
+    "stretch_stack_gap_above_min",
+    "stretch_stack_gap_below_min",
+    "fraction_numerator_shift_up",
+    "fraction_numerator_display_style_shift_up",
+    "fraction_denominator_shift_down",
+    "fraction_denominator_display_style_shift_down",
+    "fraction_numerator_gap_min",
+    "fraction_num_display_style_gap_min",
+    "fraction_rule_thickness",
+    "fraction_denominator_gap_min",
+    "fraction_denom_display_style_gap_min",
+    "skewed_fraction_horizontal_gap",
+    "skewed_fraction_vertical_gap",
+    "overbar_vertical_gap",
+    "overbar_rule_thickness",
+    "overbar_extra_ascender",
+    "underbar_vertical_gap",
+    "underbar_rule_thickness",
+    "underbar_extra_descender",
+    "radical_vertical_gap",
+    "radical_display_style_vertical_gap",
+    "radical_rule_thickness",
+    "radical_extra_ascender",
+    "radical_kern_before_degree",
+    "radical_kern_after_degree",
+];
+
+/// Named replacements for a face's MATH constants, in em at the call's size.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Design {
+    constants: BTreeMap<MathConstant, f64>,
+    spacing_scale: f64,
+    script_percent_scale_down: Option<i16>,
+    script_script_percent_scale_down: Option<i16>,
+}
+
+impl Default for Design {
+    fn default() -> Self {
+        Self {
+            constants: BTreeMap::new(),
+            spacing_scale: 1.0,
+            script_percent_scale_down: None,
+            script_script_percent_scale_down: None,
+        }
+    }
+}
+
+impl Design {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Records a constant's value in em.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a non-finite value or one beyond [`MAX_CONSTANT_EM`].
+    pub fn set_constant(&mut self, constant: MathConstant, em: f64) -> Result<(), DesignError> {
+        if !em.is_finite() {
+            return Err(DesignError::NotFinite);
+        }
+        if em.abs() > MAX_CONSTANT_EM {
+            return Err(DesignError::OutOfRange);
+        }
+        self.constants.insert(constant, em);
+        Ok(())
+    }
+
+    /// The override for a constant, in em.
+    pub fn constant(&self, constant: MathConstant) -> Option<f64> {
+        self.constants.get(&constant).copied()
+    }
+
+    /// The number of constants overridden.
+    pub fn constant_count(&self) -> usize {
+        self.constants.len()
+    }
+
+    /// Replaces the face's script-size percentage.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a percentage outside 1..=100, the range the MATH table's
+    /// `MathPercentScaleDown` values are specified within.
+    pub fn set_script_percent_scale_down(&mut self, percent: i16) -> Result<(), DesignError> {
+        if !(1..=100).contains(&percent) {
+            return Err(DesignError::OutOfRange);
+        }
+        self.script_percent_scale_down = Some(percent);
+        Ok(())
+    }
+
+    /// Replaces the face's script-script-size percentage; same range.
+    pub fn set_script_script_percent_scale_down(
+        &mut self,
+        percent: i16,
+    ) -> Result<(), DesignError> {
+        if !(1..=100).contains(&percent) {
+            return Err(DesignError::OutOfRange);
+        }
+        self.script_script_percent_scale_down = Some(percent);
+        Ok(())
+    }
+
+    /// The overridden script-size percentage, if the design names one.
+    pub fn script_percent_scale_down(&self) -> Option<i16> {
+        self.script_percent_scale_down
+    }
+
+    /// The overridden script-script-size percentage, if the design names one.
+    pub fn script_script_percent_scale_down(&self) -> Option<i16> {
+        self.script_script_percent_scale_down
+    }
+
+    /// Scales the operator dictionary's inter-symbol spacing.
+    ///
+    /// # Errors
+    ///
+    /// Refuses zero, a negative, a non-finite value, or one above 100.
+    pub fn set_spacing_scale(&mut self, scale: f64) -> Result<(), DesignError> {
+        if !scale.is_finite() {
+            return Err(DesignError::NotFinite);
+        }
+        if !(0.0..=100.0).contains(&scale) || scale == 0.0 {
+            return Err(DesignError::OutOfRange);
+        }
+        self.spacing_scale = scale;
+        Ok(())
+    }
+
+    /// The multiplier applied to the dictionary's spacing; 1.0 by default.
+    pub fn spacing_scale(&self) -> f64 {
+        self.spacing_scale
+    }
+
+    /// The constant a wire name spells.
+    pub fn constant_by_name(name: &str) -> Option<MathConstant> {
+        NAMES
+            .iter()
+            .position(|candidate| *candidate == name)
+            .map(|index| all_constants()[index])
+    }
+
+    /// The wire name of a constant.
+    pub fn constant_name(constant: MathConstant) -> &'static str {
+        NAMES[constant as usize]
+    }
+}
+
+/// Every constant in declaration order.
+pub fn all_constants() -> [MathConstant; 51] {
+    [
+        MathConstant::MathLeading,
+        MathConstant::AxisHeight,
+        MathConstant::AccentBaseHeight,
+        MathConstant::FlattenedAccentBaseHeight,
+        MathConstant::SubscriptShiftDown,
+        MathConstant::SubscriptTopMax,
+        MathConstant::SubscriptBaselineDropMin,
+        MathConstant::SuperscriptShiftUp,
+        MathConstant::SuperscriptShiftUpCramped,
+        MathConstant::SuperscriptBottomMin,
+        MathConstant::SuperscriptBaselineDropMax,
+        MathConstant::SubSuperscriptGapMin,
+        MathConstant::SuperscriptBottomMaxWithSubscript,
+        MathConstant::SpaceAfterScript,
+        MathConstant::UpperLimitGapMin,
+        MathConstant::UpperLimitBaselineRiseMin,
+        MathConstant::LowerLimitGapMin,
+        MathConstant::LowerLimitBaselineDropMin,
+        MathConstant::StackTopShiftUp,
+        MathConstant::StackTopDisplayStyleShiftUp,
+        MathConstant::StackBottomShiftDown,
+        MathConstant::StackBottomDisplayStyleShiftDown,
+        MathConstant::StackGapMin,
+        MathConstant::StackDisplayStyleGapMin,
+        MathConstant::StretchStackTopShiftUp,
+        MathConstant::StretchStackBottomShiftDown,
+        MathConstant::StretchStackGapAboveMin,
+        MathConstant::StretchStackGapBelowMin,
+        MathConstant::FractionNumeratorShiftUp,
+        MathConstant::FractionNumeratorDisplayStyleShiftUp,
+        MathConstant::FractionDenominatorShiftDown,
+        MathConstant::FractionDenominatorDisplayStyleShiftDown,
+        MathConstant::FractionNumeratorGapMin,
+        MathConstant::FractionNumDisplayStyleGapMin,
+        MathConstant::FractionRuleThickness,
+        MathConstant::FractionDenominatorGapMin,
+        MathConstant::FractionDenomDisplayStyleGapMin,
+        MathConstant::SkewedFractionHorizontalGap,
+        MathConstant::SkewedFractionVerticalGap,
+        MathConstant::OverbarVerticalGap,
+        MathConstant::OverbarRuleThickness,
+        MathConstant::OverbarExtraAscender,
+        MathConstant::UnderbarVerticalGap,
+        MathConstant::UnderbarRuleThickness,
+        MathConstant::UnderbarExtraDescender,
+        MathConstant::RadicalVerticalGap,
+        MathConstant::RadicalDisplayStyleVerticalGap,
+        MathConstant::RadicalRuleThickness,
+        MathConstant::RadicalExtraAscender,
+        MathConstant::RadicalKernBeforeDegree,
+        MathConstant::RadicalKernAfterDegree,
+    ]
+}

@@ -15,6 +15,7 @@ struct Element {
 struct Parsed {
     elements: Vec<Element>,
     title: Option<String>,
+    desc: Option<String>,
 }
 
 // Decode references once, normalize literal line endings, and normalize literal
@@ -79,6 +80,7 @@ fn parse_xml(document: &str) -> Parsed {
     let mut parents: Vec<usize> = Vec::new();
     let mut pending = None;
     let mut title = None;
+    let mut desc = None;
     let mut ids = BTreeSet::new();
     let mut consumed = 0;
     for token in Tokenizer::from(document) {
@@ -98,7 +100,10 @@ fn parse_xml(document: &str) -> Parsed {
                 assert!(prefix.is_empty(), "unexpected element prefix");
                 assert!(pending.is_none());
                 if let Some(&parent) = parents.last() {
-                    assert_ne!(elements[parent].name, "title", "markup inside title");
+                    assert!(
+                        !matches!(elements[parent].name.as_str(), "title" | "desc"),
+                        "markup inside title or desc"
+                    );
                 } else {
                     assert!(elements.is_empty(), "multiple XML roots");
                 }
@@ -123,10 +128,10 @@ fn parse_xml(document: &str) -> Parsed {
                 let allowed = match name.as_str() {
                     "svg" => &["xmlns", "width", "height", "viewBox"][..],
                     "g" => &["id", "transform", "fill"][..],
-                    "rect" => &["x", "y", "width", "height"][..],
+                    "rect" => &["x", "y", "width", "height", "fill"][..],
                     "ellipse" => &["cx", "cy", "rx", "ry", "fill", "stroke", "stroke-width"][..],
                     "path" => &["d", "fill", "stroke", "stroke-width"][..],
-                    "title" => &[][..],
+                    "title" | "desc" => &[][..],
                     other => panic!("unexpected SVG element: {other}"),
                 };
                 assert!(allowed.contains(&key), "unexpected {name}.{key}");
@@ -147,10 +152,13 @@ fn parse_xml(document: &str) -> Parsed {
                 let name = elements[index].name.as_str();
                 assert!(matches!(
                     name,
-                    "svg" | "g" | "rect" | "ellipse" | "path" | "title"
+                    "svg" | "g" | "rect" | "ellipse" | "path" | "title" | "desc"
                 ));
                 if name == "title" {
                     assert!(title.replace(String::new()).is_none(), "duplicate title");
+                }
+                if name == "desc" {
+                    assert!(desc.replace(String::new()).is_none(), "duplicate desc");
                 }
                 if matches!(
                     token,
@@ -173,11 +181,12 @@ fn parse_xml(document: &str) -> Parsed {
             }
             Token::Text { text } => {
                 let index = *parents.last().expect("text outside root");
-                assert_eq!(elements[index].name, "title", "unexpected text");
-                title
-                    .as_mut()
-                    .unwrap()
-                    .push_str(&decode_xml(text.as_str(), false));
+                let decoded = decode_xml(text.as_str(), false);
+                match elements[index].name.as_str() {
+                    "title" => title.as_mut().unwrap().push_str(&decoded),
+                    "desc" => desc.as_mut().unwrap().push_str(&decoded),
+                    other => panic!("unexpected text inside {other}"),
+                }
             }
             token => panic!("unexpected XML token: {token:?}"),
         }
@@ -191,7 +200,11 @@ fn parse_xml(document: &str) -> Parsed {
         elements[0].attributes["xmlns"],
         "http://www.w3.org/2000/svg"
     );
-    Parsed { elements, title }
+    Parsed {
+        elements,
+        title,
+        desc,
+    }
 }
 
 #[test]
@@ -707,6 +720,7 @@ fn title_escapes_markup_entities_quotes_and_preserves_unicode() {
     let options = SvgOptions {
         color: "#A1b2C3".into(),
         title: Some(title.into()),
+        ..SvgOptions::default()
     };
     let document = emit(&rule(1.0, 1.0, 0.0), &[], &options).unwrap();
     let parsed = parse(&document);
@@ -923,5 +937,99 @@ fn nonpositive_stroke_width_refuses() {
     assert_eq!(
         BoxTree::arc(logifos_layout::ArcCorner::TopLeft, metrics, -1.0).unwrap_err(),
         GeometryError::ZeroStroke
+    );
+}
+
+#[test]
+fn padding_expands_the_viewport_symmetrically() {
+    let options = SvgOptions {
+        padding_px: 2.0,
+        ..SvgOptions::default()
+    };
+    let document = emit(&rule(1.0, 1.0, 0.0), &[], &options).unwrap();
+    parse(&document).assert_viewport([-2.0, -2.0, 5.0, 5.0]);
+    assert!(document.as_str().contains("width=\"5px\" height=\"5px\""));
+    // Zero padding is byte-identical to the default.
+    let zero = emit(
+        &rule(1.0, 1.0, 0.0),
+        &[],
+        &SvgOptions {
+            padding_px: 0.0,
+            ..SvgOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(zero.as_str(), emit_default(&rule(1.0, 1.0, 0.0)).as_str());
+}
+
+#[test]
+fn invalid_padding_refuses() {
+    for padding in [-0.5, f64::NAN, f64::INFINITY, 4096.5] {
+        let options = SvgOptions {
+            padding_px: padding,
+            ..SvgOptions::default()
+        };
+        assert_eq!(
+            emit(&rule(1.0, 1.0, 0.0), &[], &options),
+            Err(SvgError::InvalidPadding)
+        );
+    }
+}
+
+#[test]
+fn background_paints_behind_the_whole_viewport() {
+    let options = SvgOptions {
+        padding_px: 1.0,
+        background: Some("#FFFFFF".into()),
+        ..SvgOptions::default()
+    };
+    let document = emit(&rule(1.0, 1.0, 0.0), &[], &options).unwrap();
+    assert!(document
+        .as_str()
+        .contains("<rect x=\"-1\" y=\"-1\" width=\"3\" height=\"3\" fill=\"#ffffff\"/>"));
+    let parsed = parse(&document);
+    let names: Vec<_> = parsed.elements.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["svg", "rect", "g", "g", "rect"]);
+}
+
+#[test]
+fn invalid_backgrounds_refuse_like_colors() {
+    for background in ["red", "#fff", "#12345678", "url(x)"] {
+        let options = SvgOptions {
+            background: Some(background.into()),
+            ..SvgOptions::default()
+        };
+        assert_eq!(
+            emit(&rule(1.0, 1.0, 0.0), &[], &options),
+            Err(SvgError::InvalidColor)
+        );
+    }
+}
+
+#[test]
+fn desc_carries_alternative_text_as_character_data() {
+    let desc = "</desc><script>x</script> a & b";
+    let options = SvgOptions {
+        title: Some("t".into()),
+        desc: Some(desc.into()),
+        ..SvgOptions::default()
+    };
+    let document = emit(&rule(1.0, 1.0, 0.0), &[], &options).unwrap();
+    let parsed = parse(&document);
+    let names: Vec<_> = parsed.elements.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["svg", "title", "desc", "g", "g", "rect"]);
+    assert_eq!(parsed.desc.as_deref(), Some(desc));
+    assert!(document.as_str().contains("&lt;/desc&gt;"));
+}
+
+#[test]
+fn invalid_xml_characters_in_desc_refuse() {
+    let options = SvgOptions {
+        desc: Some("bad\u{7}text".into()),
+        ..SvgOptions::default()
+    };
+    assert_eq!(
+        emit(&rule(1.0, 1.0, 0.0), &[], &options),
+        Err(SvgError::InvalidXmlCharacter)
     );
 }

@@ -65,6 +65,9 @@
             "type": "string"
           },
           "maxItems": 16
+        },
+        "design": {
+          "$ref": "#/$defs/design"
         }
       },
       "required": [],
@@ -154,6 +157,322 @@
         "sha256",
         "bytes_base64",
         "face_index"
+      ],
+      "additionalProperties": false
+    },
+    "design": {
+      "type": "object",
+      "description": "Per-call design: named MATH-constant replacements in em, an operator-dictionary spacing scale, and the emission's canvas and alternative text.",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "math_constants": {
+          "type": "object",
+          "description": "Replaces the face's MATH MathValueRecords; values in em at the call's size.",
+          "properties": {
+            "math_leading": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "axis_height": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "accent_base_height": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "flattened_accent_base_height": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "subscript_shift_down": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "subscript_top_max": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "subscript_baseline_drop_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "superscript_shift_up": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "superscript_shift_up_cramped": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "superscript_bottom_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "superscript_baseline_drop_max": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "sub_superscript_gap_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "superscript_bottom_max_with_subscript": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "space_after_script": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "upper_limit_gap_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "upper_limit_baseline_rise_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "lower_limit_gap_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "lower_limit_baseline_drop_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "stack_top_shift_up": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "stack_top_display_style_shift_up": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "stack_bottom_shift_down": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "stack_bottom_display_style_shift_down": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "stack_gap_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "stack_display_style_gap_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "stretch_stack_top_shift_up": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "stretch_stack_bottom_shift_down": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "stretch_stack_gap_above_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "stretch_stack_gap_below_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "fraction_numerator_shift_up": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "fraction_numerator_display_style_shift_up": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "fraction_denominator_shift_down": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "fraction_denominator_display_style_shift_down": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "fraction_numerator_gap_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "fraction_num_display_style_gap_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "fraction_rule_thickness": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "fraction_denominator_gap_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "fraction_denom_display_style_gap_min": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "skewed_fraction_horizontal_gap": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "skewed_fraction_vertical_gap": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "overbar_vertical_gap": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "overbar_rule_thickness": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "overbar_extra_ascender": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "underbar_vertical_gap": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "underbar_rule_thickness": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "underbar_extra_descender": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "radical_vertical_gap": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "radical_display_style_vertical_gap": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "radical_rule_thickness": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "radical_extra_ascender": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "radical_kern_before_degree": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            "radical_kern_after_degree": {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            }
+          },
+          "additionalProperties": false
+        },
+        "spacing": {
+          "type": "object",
+          "properties": {
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "canvas": {
+          "type": "object",
+          "properties": {
+            "padding_px": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4096
+            },
+            "background": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                }
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "alt_text": {
+          "enum": [
+            "none",
+            "mathml"
+          ]
+        }
+      },
+      "required": [
+        "version"
       ],
       "additionalProperties": false
     }
