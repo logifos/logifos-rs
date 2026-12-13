@@ -587,6 +587,37 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "stack": {
+              "type": "object",
+              "properties": {
+                "tight_layout": {
+                  "type": "boolean"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "group": {
+              "type": "object",
+              "description": "The whole-render carriers. adjustment_scale is reserved (NOT_IMPLEMENTED); the nudges offset the render from its origin in em.",
+              "properties": {
+                "adjustment_scale": {
+                  "type": "number"
+                },
+                "nudge_x_em": {
+                  "type": "number",
+                  "minimum": -8,
+                  "maximum": 8
+                },
+                "nudge_y_em": {
+                  "type": "number",
+                  "minimum": -8,
+                  "maximum": 8
+                }
+              },
+              "required": [],
+              "additionalProperties": false
             }
           },
           "required": [],

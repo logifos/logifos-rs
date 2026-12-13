@@ -64,10 +64,58 @@ pub fn layout(
         style
     };
     let node = rows::finish(node, style, fonts.design().spacing())?;
+    let node = nudged(node, fonts, style.font_size_px)?;
     Ok(Layout {
         tree: node.tree,
         glyphs: node.glyphs,
         style,
+    })
+}
+
+/// The design's whole-render offset: the finished tree translates inside a
+/// box that keeps the baseline distance, the glyphs following.
+fn nudged<'a>(
+    node: Node<'a>,
+    fonts: &mut FontProvider,
+    size: f64,
+) -> Result<Node<'a>, LayoutError> {
+    let dx = fonts.design().nudge_x_em().map_or(0.0, |em| em * size);
+    let dy = fonts.design().nudge_y_em().map_or(0.0, |em| em * size);
+    if dx == 0.0 && dy == 0.0 {
+        return Ok(node);
+    }
+    let metrics = node.tree.metrics();
+    let width = if dx >= 0.0 {
+        crate::geometry::add(metrics.width(), dx)?
+    } else {
+        metrics.width()
+    };
+    let total = crate::geometry::add(
+        crate::geometry::add(metrics.height(), metrics.depth())?,
+        dy.max(0.0),
+    )?;
+    let depth = crate::geometry::subtract(total, metrics.height())?;
+    let tree = BoxTree::composed(
+        crate::BoxKind::HBox,
+        crate::Metrics::new(width, metrics.height(), depth)?,
+        vec![crate::PositionedBox::place(Point::new(dx, dy)?, node.tree)],
+    )?;
+    let mut glyphs = node.glyphs;
+    for glyph in &mut glyphs {
+        glyph.origin = glyph.origin.translated(Point::new(dx, dy)?)?;
+    }
+    Ok(Node {
+        tree,
+        glyphs,
+        operator: node.operator,
+        operator_font_size_px: node.operator_font_size_px,
+        italic: node.italic,
+        empty: node.empty,
+        right_space: node.right_space,
+        left_space: node.left_space,
+        stretchy_fixed: node.stretchy_fixed,
+        movable_limits: node.movable_limits,
+        max_size_percent: node.max_size_percent,
     })
 }
 

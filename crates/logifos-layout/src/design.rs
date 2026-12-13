@@ -140,6 +140,9 @@ pub struct Design {
     matrix_cell_alignment: Option<logifos_model::ColumnAlign>,
     matrix_row_gap_em: Option<f64>,
     matrix_column_gap_em: Option<f64>,
+    stack_tight_layout: Option<bool>,
+    nudge_x_em: Option<f64>,
+    nudge_y_em: Option<f64>,
 }
 
 impl Default for Design {
@@ -167,6 +170,9 @@ impl Default for Design {
             matrix_cell_alignment: None,
             matrix_row_gap_em: None,
             matrix_column_gap_em: None,
+            stack_tight_layout: None,
+            nudge_x_em: None,
+            nudge_y_em: None,
         }
     }
 }
@@ -476,6 +482,50 @@ impl Design {
     /// The named column gap in em, if the design names one.
     pub fn matrix_column_gap_em(&self) -> Option<f64> {
         self.matrix_column_gap_em
+    }
+
+    /// Names the stack labels' tight placement: `true` drops the minimum
+    /// gaps so the labels hug the base's ink.
+    pub fn set_stack_tight_layout(&mut self, tight: bool) {
+        self.stack_tight_layout = Some(tight);
+    }
+
+    /// The named stack placement, if the design names one.
+    pub fn stack_tight_layout(&self) -> Option<bool> {
+        self.stack_tight_layout
+    }
+
+    /// Names the whole render's offset from its origin, in em.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a non-finite value or one beyond ±8 em.
+    pub fn set_nudge(&mut self, x_em: Option<f64>, y_em: Option<f64>) -> Result<(), DesignError> {
+        for value in [x_em, y_em].into_iter().flatten() {
+            if !value.is_finite() {
+                return Err(DesignError::NotFinite);
+            }
+            if value.abs() > MAX_CONSTANT_EM {
+                return Err(DesignError::OutOfRange);
+            }
+        }
+        if x_em.is_some() {
+            self.nudge_x_em = x_em;
+        }
+        if y_em.is_some() {
+            self.nudge_y_em = y_em;
+        }
+        Ok(())
+    }
+
+    /// The named horizontal offset in em, if the design names one.
+    pub fn nudge_x_em(&self) -> Option<f64> {
+        self.nudge_x_em
+    }
+
+    /// The named vertical offset in em, if the design names one.
+    pub fn nudge_y_em(&self) -> Option<f64> {
+        self.nudge_y_em
     }
 
     /// The constant a wire name spells.

@@ -21,6 +21,10 @@ pub(super) fn limits<'a>(
 ) -> Result<Node<'a>, LayoutError> {
     let size = style.font_size_px;
     let largeop = base.operator.is_some_and(operator::large);
+    // The design's tight placement drops the minimum gaps so the labels
+    // hug the base's ink.
+    let tight = fonts.design().stack_tight_layout() == Some(true);
+    let gap = |value: f64| if tight { 0.0 } else { value };
     let base_ascent = ink_ascent(&base.tree);
     let base_descent = ink_descent(&base.tree);
     let mut constant = |c: MathConstant| fonts.math_constant_px(c, size);
@@ -32,16 +36,16 @@ pub(super) fn limits<'a>(
         let descent = ink_descent(&over.tree);
         rise = if largeop {
             constant(MathConstant::UpperLimitBaselineRiseMin)?
-                .max(base_ascent + constant(MathConstant::UpperLimitGapMin)? + descent)
+                .max(base_ascent + gap(constant(MathConstant::UpperLimitGapMin)?) + descent)
         } else if accent {
             base_ascent
                 + (constant(MathConstant::AccentBaseHeight)? - base.tree.metrics().height())
                     .max(0.0)
         } else {
-            base_ascent + constant(MathConstant::OverbarVerticalGap)? + descent
+            base_ascent + gap(constant(MathConstant::OverbarVerticalGap)?) + descent
         };
         if !largeop {
-            extra_ascender = constant(MathConstant::OverbarExtraAscender)?;
+            extra_ascender = gap(constant(MathConstant::OverbarExtraAscender)?);
         }
     }
     // How far the underscript baseline drops below the base baseline.
@@ -51,12 +55,12 @@ pub(super) fn limits<'a>(
         let ascent = ink_ascent(&under.tree);
         drop = if largeop {
             constant(MathConstant::LowerLimitBaselineDropMin)?
-                .max(base_descent + constant(MathConstant::LowerLimitGapMin)? + ascent)
+                .max(base_descent + gap(constant(MathConstant::LowerLimitGapMin)?) + ascent)
         } else {
-            base_descent + constant(MathConstant::UnderbarVerticalGap)? + ascent
+            base_descent + gap(constant(MathConstant::UnderbarVerticalGap)?) + ascent
         };
         if !largeop {
-            extra_descender = constant(MathConstant::UnderbarExtraDescender)?;
+            extra_descender = gap(constant(MathConstant::UnderbarExtraDescender)?);
         }
     }
 
