@@ -230,3 +230,27 @@ fn the_design_block_validates_before_any_operation() {
         )
     );
 }
+
+/// The structures block carries the big-operator limit placement; unknown
+/// structures keys and non-boolean values refuse with their paths.
+#[test]
+fn the_structures_block_carries_the_big_operator_placement() {
+    let mut design = json!({"version": 1, "structures": {"big_operator": {"inline_limits": true}}});
+    let reply = render(SUM, design.clone());
+    assert_eq!(reply["ok"], true, "structures render failed: {reply}");
+    design["structures"]["radical"] = json!({});
+    assert_eq!(
+        error_of(&render(SUM, design)),
+        ("UNKNOWN_OPTION".into(), "/options/design/structures".into())
+    );
+    assert_eq!(
+        error_of(&render(
+            SUM,
+            json!({"version": 1, "structures": {"big_operator": {"inline_limits": "yes"}}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/structures/big_operator/inline_limits".into()
+        )
+    );
+}

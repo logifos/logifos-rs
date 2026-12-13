@@ -135,7 +135,14 @@ fn design(options: &Value) -> Result<DesignOptions> {
     let map = object(value, "/options/design")?;
     closed(
         map,
-        &["version", "math_constants", "spacing", "canvas", "alt_text"],
+        &[
+            "version",
+            "math_constants",
+            "spacing",
+            "canvas",
+            "alt_text",
+            "structures",
+        ],
         "/options/design",
         "UNKNOWN_OPTION",
     )?;
@@ -207,6 +214,29 @@ fn design(options: &Value) -> Result<DesignOptions> {
             Some("mathml") => AltText::Mathml,
             _ => return Err(invalid("/options/design/alt_text")),
         };
+    }
+    if let Some(structures) = map.get("structures") {
+        let map = object(structures, "/options/design/structures")?;
+        closed(
+            map,
+            &["big_operator"],
+            "/options/design/structures",
+            "UNKNOWN_OPTION",
+        )?;
+        if let Some(big_operator) = map.get("big_operator") {
+            let map = object(big_operator, "/options/design/structures/big_operator")?;
+            closed(
+                map,
+                &["inline_limits"],
+                "/options/design/structures/big_operator",
+                "UNKNOWN_OPTION",
+            )?;
+            if let Some(inline) = map.get("inline_limits") {
+                let path = "/options/design/structures/big_operator/inline_limits";
+                let inline = inline.as_bool().ok_or_else(|| invalid(path))?;
+                result.design.set_big_operator_inline_limits(inline);
+            }
+        }
     }
     Ok(result)
 }

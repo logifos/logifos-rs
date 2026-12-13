@@ -469,6 +469,24 @@
             "none",
             "mathml"
           ]
+        },
+        "structures": {
+          "type": "object",
+          "description": "Behavior defaults for structures without an authored hint.",
+          "properties": {
+            "big_operator": {
+              "type": "object",
+              "properties": {
+                "inline_limits": {
+                  "type": "boolean"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [],
+          "additionalProperties": false
         }
       },
       "required": [

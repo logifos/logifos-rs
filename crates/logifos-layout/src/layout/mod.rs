@@ -414,13 +414,18 @@ fn over_style(
 
 /// Core 3.4.2.1: compact limits over an embellished operator with
 /// `movablelimits` lay out as scripts.
-fn movable(base: &Node<'_>, style: ResolvedStyle) -> bool {
+fn movable(base: &Node<'_>, style: ResolvedStyle, fonts: &mut FontProvider) -> bool {
     // Core 3.2.4: an authored movablelimits overrides the dictionary
     // property; display style keeps the limits either way.
-    let limits = base
-        .movable_limits
-        .unwrap_or_else(|| base.operator.is_some_and(operator::movable_limits));
-    !style.display && limits
+    if let Some(hint) = base.movable_limits {
+        return !style.display && hint;
+    }
+    // The design's big-operator placement replaces the dictionary default
+    // and the display gate when it names one.
+    if let Some(inline) = fonts.design().big_operator_inline_limits() {
+        return inline;
+    }
+    !style.display && base.operator.is_some_and(operator::movable_limits)
 }
 
 fn scripted_pair<'a>(
@@ -645,7 +650,7 @@ fn build_construct<'a>(
         }
         Formula::Under(base, under) => {
             let base = build(base, fonts, style, budget, depth + 1)?;
-            if movable(&base, style) {
+            if movable(&base, style, fonts) {
                 let lowered = style.raise(fonts, 1, true)?;
                 let under = build(under, fonts, lowered, budget, depth + 1)?;
                 return scripts::subscript(base, under, fonts, style);
@@ -660,7 +665,7 @@ fn build_construct<'a>(
                 ..style
             };
             let base = build(base, fonts, base_style, budget, depth + 1)?;
-            if movable(&base, style) {
+            if movable(&base, style, fonts) {
                 let raised = style.raise(fonts, 1, style.cramped)?;
                 let over = build(over, fonts, raised, budget, depth + 1)?;
                 return scripts::superscript(base, over, fonts, style);
@@ -675,7 +680,7 @@ fn build_construct<'a>(
                 ..style
             };
             let base = build(base, fonts, base_style, budget, depth + 1)?;
-            if movable(&base, style) {
+            if movable(&base, style, fonts) {
                 return scripted_pair(
                     base,
                     Some(under.as_ref()),

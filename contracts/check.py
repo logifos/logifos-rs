@@ -186,7 +186,7 @@ def validate_design(design):
     """The design block, mirroring the engine's own validation rule."""
     if not isinstance(design, dict):
         fail('INVALID_REQUEST', '/options/design', 'design must be an object')
-    if set(design) - {'version', 'math_constants', 'spacing', 'canvas', 'alt_text'}:
+    if set(design) - {'version', 'math_constants', 'spacing', 'canvas', 'alt_text', 'structures'}:
         fail('UNKNOWN_OPTION', '/options/design', 'unknown design field')
     if design.get('version') != 1:
         fail('INVALID_REQUEST', '/options/design/version', 'unsupported design version')
@@ -211,6 +211,15 @@ def validate_design(design):
         fail('INVALID_REQUEST', '/options/design/canvas/background', 'background must be #RRGGBB or null')
     if design.get('alt_text', 'none') not in ('none', 'mathml'):
         fail('INVALID_REQUEST', '/options/design/alt_text', 'unknown alternative text syntax')
+    structures = design.get('structures', {})
+    if not isinstance(structures, dict) or set(structures) - {'big_operator'}:
+        fail('UNKNOWN_OPTION', '/options/design/structures', 'unknown structures field')
+    big_operator = structures.get('big_operator', {})
+    if not isinstance(big_operator, dict) or set(big_operator) - {'inline_limits'}:
+        fail('UNKNOWN_OPTION', '/options/design/structures/big_operator', 'unknown big_operator field')
+    if 'inline_limits' in big_operator and not isinstance(big_operator['inline_limits'], bool):
+        fail('INVALID_REQUEST', '/options/design/structures/big_operator/inline_limits',
+             'inline_limits must be a boolean')
 
 
 def validate_request(raw):

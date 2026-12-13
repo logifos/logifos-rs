@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+The design surface gains its first structure-behavior toggle (rs#188):
+`options.design.structures.big_operator.inline_limits` names the movable
+big operators' limit placement - `true` lays the limits of a sum, product
+or integral beside it in display style too, `false` keeps them centred
+under even in inline style, and an absent entry keeps Core's rule
+(display under, inline beside per the dictionary's `movablelimits`). The
+placement replaces only the dictionary default: an operator carrying an
+authored `movablelimits` statement keeps its own word, and the decision
+sits at the one place the Under/Over/UnderOver arms already consult.
+The facade validates the block with closed keys and a typed path for a
+non-boolean value, the contract schema and checker carry it, and three
+more contract cases pin the vocabulary (59 green). Deeper structure
+families (italic-kerning toggles, bracket extents, matrix gap paddings)
+follow on the same surface.
+
 The render boundary gains a design surface (rs#188): a new `design`
 block in the request's `options` names MATH constants to replace and
 scales the operator dictionary's inter-symbol spacing, alongside the
