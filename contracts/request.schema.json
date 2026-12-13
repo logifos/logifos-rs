@@ -551,6 +551,42 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "matrix": {
+              "type": "object",
+              "properties": {
+                "equal_row_heights": {
+                  "type": "boolean"
+                },
+                "equal_column_widths": {
+                  "type": "boolean"
+                },
+                "gap_outside_rows": {
+                  "type": "boolean"
+                },
+                "gap_outside_columns": {
+                  "type": "boolean"
+                },
+                "cell_alignment": {
+                  "enum": [
+                    "left",
+                    "center",
+                    "right"
+                  ]
+                },
+                "row_gap_em": {
+                  "type": "number",
+                  "minimum": -8,
+                  "maximum": 8
+                },
+                "column_gap_em": {
+                  "type": "number",
+                  "minimum": -8,
+                  "maximum": 8
+                }
+              },
+              "required": [],
+              "additionalProperties": false
             }
           },
           "required": [],

@@ -31,6 +31,19 @@ pub(super) fn table<'a>(
     layout_style: ResolvedStyle,
 ) -> Result<Node<'a>, LayoutError> {
     let size = layout_style.font_size_px;
+    // The design's matrix defaults, read before the face borrow.
+    let (equal_rows, equal_cols, outside_rows, outside_cols, cell_align, row_gap_em, column_gap_em) = {
+        let design = fonts.design();
+        (
+            design.matrix_equal_row_heights() == Some(true),
+            design.matrix_equal_column_widths() == Some(true),
+            design.matrix_gap_outside_rows() == Some(true),
+            design.matrix_gap_outside_columns() == Some(true),
+            design.matrix_cell_alignment(),
+            design.matrix_row_gap_em(),
+            design.matrix_column_gap_em(),
+        )
+    };
     let font = fonts.primary();
     let ex = match font.x_height {
         Some(units) => f64::from(units) * size / f64::from(font.metrics.units_per_em),
@@ -40,19 +53,25 @@ pub(super) fn table<'a>(
     let vertical_pad = VERTICAL_PAD_EX * ex;
     let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
     let row_count = rows.len();
+    // The table's authored spacing wins; the design's gap applies where the
+    // table states none.
     let row_gap = |index: usize| -> f64 {
         table_style
             .row_spacing
             .get(index)
             .or_else(|| table_style.row_spacing.last())
-            .map_or(0.0, |length| length.px(size, ex))
+            .map_or(row_gap_em.map_or(0.0, |em| em * size), |length| {
+                length.px(size, ex)
+            })
     };
     let column_gap = |index: usize| -> f64 {
         table_style
             .column_spacing
             .get(index)
             .or_else(|| table_style.column_spacing.last())
-            .map_or(0.0, |length| length.px(size, ex))
+            .map_or(column_gap_em.map_or(0.0, |em| em * size), |length| {
+                length.px(size, ex)
+            })
     };
     let row_align = |index: usize| -> RowAlign {
         table_style
@@ -68,7 +87,7 @@ pub(super) fn table<'a>(
             .get(index)
             .or_else(|| table_style.column_align.last())
             .copied()
-            .unwrap_or(ColumnAlign::Center)
+            .unwrap_or(cell_align.unwrap_or(ColumnAlign::Center))
     };
 
     // Grid pass: padded extents fix the column widths and row extents;
@@ -102,17 +121,49 @@ pub(super) fn table<'a>(
         row_extents.push((widths, height, depth));
     }
 
+    // The design's equal extents: every row takes the tallest row's
+    // measures, every column the widest column's width.
+    if equal_cols {
+        let widest = column_widths.iter().copied().fold(0.0, f64::max);
+        column_widths.iter_mut().for_each(|width| *width = widest);
+        for (widths, ..) in &mut row_extents {
+            widths.iter_mut().for_each(|width| *width = widest);
+        }
+    }
+    if equal_rows {
+        let tallest = row_extents
+            .iter()
+            .map(|(_, height, _)| *height)
+            .fold(0.0, f64::max);
+        let deepest = row_extents
+            .iter()
+            .map(|(_, _, depth)| *depth)
+            .fold(0.0, f64::max);
+        for (_, height, depth) in &mut row_extents {
+            *height = tallest;
+            *depth = deepest;
+        }
+    }
+
     // Row pass: cells place themselves per the column alignment and the row
     // alignment, and every glyph records its final in-table offset directly.
     let mut row_trees = Vec::with_capacity(row_count);
     let mut row_bottoms = Vec::with_capacity(row_count);
     let mut glyphs = Vec::new();
-    let mut rows_before = 0.0;
+    // The design's outer gaps put half the first gap before the first row
+    // (and column), so cells border consistently.
+    let lead_row_gap = if outside_rows { row_gap(0) / 2.0 } else { 0.0 };
+    let lead_column_gap = if outside_cols {
+        column_gap(0) / 2.0
+    } else {
+        0.0
+    };
+    let mut rows_before = lead_row_gap;
     for (row_index, (row, (widths, height, depth))) in
         rows.into_iter().zip(row_extents.iter()).enumerate()
     {
         let row_total = add(*height, *depth)?;
-        let mut x = 0.0;
+        let mut x = lead_column_gap;
         let mut children = Vec::with_capacity(columns);
         let mut cells = row.into_iter();
         for column in 0..columns {
@@ -161,7 +212,16 @@ pub(super) fn table<'a>(
                 x = add(x, column_gap(column))?;
             }
         }
-        let tree = BoxTree::composed(BoxKind::HBox, Metrics::new(x, *height, *depth)?, children)?;
+        let row_width = if outside_cols {
+            add(x, column_gap(0) / 2.0)?
+        } else {
+            x
+        };
+        let tree = BoxTree::composed(
+            BoxKind::HBox,
+            Metrics::new(row_width, *height, *depth)?,
+            children,
+        )?;
         row_trees.push(tree);
         let bottom = add(rows_before, row_total)?;
         row_bottoms.push(bottom);
@@ -173,16 +233,28 @@ pub(super) fn table<'a>(
 
     // The table's center rides the math axis; a table smaller than twice the
     // axis floats above the baseline inside a wrapper carrying the gap.
-    let total = rows_before;
+    let total = if outside_rows {
+        add(rows_before, row_gap(row_count.saturating_sub(1)) / 2.0)?
+    } else {
+        rows_before
+    };
     let axis = fonts.math_constant_px(MathConstant::AxisHeight, size)?;
     let baseline = add(total / 2.0, axis)?;
     let items = {
-        let mut items = Vec::with_capacity(row_count * 2);
+        let mut items = Vec::with_capacity(row_count * 2 + 2);
+        if lead_row_gap != 0.0 {
+            items.push(StackItem::Kern(Kern::new(lead_row_gap)?));
+        }
         for (index, tree) in row_trees.into_iter().enumerate() {
             if index > 0 {
                 items.push(StackItem::Kern(Kern::new(row_gap(index - 1))?));
             }
             items.push(StackItem::Box(tree));
+        }
+        if outside_rows {
+            items.push(StackItem::Kern(Kern::new(
+                row_gap(row_count.saturating_sub(1)) / 2.0,
+            )?));
         }
         items
     };

@@ -380,3 +380,36 @@ fn the_bracket_block_carries_the_extent_modes() {
         )
     );
 }
+
+/// The matrix block carries the table defaults; bad values refuse with
+/// their paths.
+#[test]
+fn the_matrix_block_carries_the_defaults() {
+    let design = json!({
+        "version": 1,
+        "structures": {"matrix": {"equal_row_heights": true, "cell_alignment": "left",
+                                   "row_gap_em": 0.1, "gap_outside_rows": true}}
+    });
+    let reply = render(SUM, design);
+    assert_eq!(reply["ok"], true, "matrix design failed: {reply}");
+    assert_eq!(
+        error_of(&render(
+            SUM,
+            json!({"version": 1, "structures": {"matrix": {"cell_alignment": "middle"}}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/structures/matrix/cell_alignment".into()
+        )
+    );
+    assert_eq!(
+        error_of(&render(
+            SUM,
+            json!({"version": 1, "structures": {"matrix": {"column_gap_em": 9.0}}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/structures/matrix".into()
+        )
+    );
+}

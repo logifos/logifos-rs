@@ -306,7 +306,7 @@ fn design(options: &Value) -> Result<DesignOptions> {
         let map = object(structures, "/options/design/structures")?;
         closed(
             map,
-            &["big_operator", "fraction", "scripts", "bracket"],
+            &["big_operator", "fraction", "scripts", "bracket", "matrix"],
             "/options/design/structures",
             "UNKNOWN_OPTION",
         )?;
@@ -377,6 +377,62 @@ fn design(options: &Value) -> Result<DesignOptions> {
                 let center = center.as_bool().ok_or_else(|| invalid(path))?;
                 result.design.set_bracket_center_on_axis(center);
             }
+        }
+        if let Some(matrix) = map.get("matrix") {
+            let map = object(matrix, "/options/design/structures/matrix")?;
+            closed(
+                map,
+                &[
+                    "equal_row_heights",
+                    "equal_column_widths",
+                    "gap_outside_rows",
+                    "gap_outside_columns",
+                    "cell_alignment",
+                    "row_gap_em",
+                    "column_gap_em",
+                ],
+                "/options/design/structures/matrix",
+                "UNKNOWN_OPTION",
+            )?;
+            let flag = |name: &str| -> Result<Option<bool>> {
+                match map.get(name) {
+                    Some(value) => {
+                        let path = format!("/options/design/structures/matrix/{name}");
+                        Ok(Some(value.as_bool().ok_or_else(|| invalid(&path))?))
+                    }
+                    None => Ok(None),
+                }
+            };
+            let equal_rows = flag("equal_row_heights")?;
+            let equal_cols = flag("equal_column_widths")?;
+            let outside_rows = flag("gap_outside_rows")?;
+            let outside_cols = flag("gap_outside_columns")?;
+            result
+                .design
+                .set_matrix_flags(equal_rows, equal_cols, outside_rows, outside_cols);
+            if let Some(align) = map.get("cell_alignment") {
+                let path = "/options/design/structures/matrix/cell_alignment";
+                let align = align
+                    .as_str()
+                    .and_then(logifos_model::ColumnAlign::parse)
+                    .ok_or_else(|| invalid(path))?;
+                result.design.set_matrix_cell_alignment(align);
+            }
+            let gap = |name: &str| -> Result<Option<f64>> {
+                match map.get(name) {
+                    Some(value) => {
+                        let path = format!("/options/design/structures/matrix/{name}");
+                        Ok(Some(value.as_f64().ok_or_else(|| invalid(&path))?))
+                    }
+                    None => Ok(None),
+                }
+            };
+            let row_gap = gap("row_gap_em")?;
+            let column_gap = gap("column_gap_em")?;
+            result
+                .design
+                .set_matrix_gap(row_gap, column_gap)
+                .map_err(|_| invalid("/options/design/structures/matrix"))?;
         }
         if let Some(scripts) = map.get("scripts") {
             let map = object(scripts, "/options/design/structures/scripts")?;

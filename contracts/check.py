@@ -234,8 +234,23 @@ def validate_design(design):
     if design.get('alt_text', 'none') not in ('none', 'mathml', 'latex'):
         fail('INVALID_REQUEST', '/options/design/alt_text', 'unknown alternative text syntax')
     structures = design.get('structures', {})
-    if not isinstance(structures, dict) or set(structures) - {'big_operator', 'fraction', 'scripts', 'bracket'}:
+    if not isinstance(structures, dict) or set(structures) - {'big_operator', 'fraction', 'scripts', 'bracket', 'matrix'}:
         fail('UNKNOWN_OPTION', '/options/design/structures', 'unknown structures field')
+    matrix = structures.get('matrix', {})
+    matrix_fields = {'equal_row_heights', 'equal_column_widths', 'gap_outside_rows',
+                     'gap_outside_columns', 'cell_alignment', 'row_gap_em', 'column_gap_em'}
+    if not isinstance(matrix, dict) or set(matrix) - matrix_fields:
+        fail('UNKNOWN_OPTION', '/options/design/structures/matrix', 'unknown matrix field')
+    for flag_name in ('equal_row_heights', 'equal_column_widths', 'gap_outside_rows', 'gap_outside_columns'):
+        if flag_name in matrix and not isinstance(matrix[flag_name], bool):
+            fail('INVALID_REQUEST', '/options/design/structures/matrix/' + flag_name,
+                 flag_name + ' must be a boolean')
+    if 'cell_alignment' in matrix and matrix['cell_alignment'] not in ('left', 'center', 'right'):
+        fail('INVALID_REQUEST', '/options/design/structures/matrix/cell_alignment',
+             'alignment must be left, center or right')
+    for gap_name in ('row_gap_em', 'column_gap_em'):
+        if gap_name in matrix:
+            design_number(matrix[gap_name], '/options/design/structures/matrix/' + gap_name, -8, 8)
     bracket = structures.get('bracket', {})
     if not isinstance(bracket, dict) or set(bracket) - {'extent', 'center_on_axis'}:
         fail('UNKNOWN_OPTION', '/options/design/structures/bracket', 'unknown bracket field')
