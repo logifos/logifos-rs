@@ -193,10 +193,7 @@ fn bad_names_and_values_refuse_with_paths() {
         )
     );
     assert_eq!(
-        error_of(&render(
-            FRACTION,
-            json!({"version": 1, "alt_text": "latex"})
-        )),
+        error_of(&render(FRACTION, json!({"version": 1, "alt_text": "tex"}))),
         ("INVALID_REQUEST".into(), "/options/design/alt_text".into())
     );
     assert_eq!(
@@ -345,4 +342,19 @@ fn the_typography_block_aliases_and_reserves() {
     let percents =
         json!({"version": 1, "script_scale_percent": 20, "script_script_scale_percent": 10});
     assert_eq!(render(SUM, percents)["ok"], true, "the percents render");
+}
+
+/// The latex alternative-text spelling writes the formula's canonical LaTeX
+/// into the desc; an unknown syntax still refuses.
+#[test]
+fn alt_text_latex_carries_the_latex_spelling() {
+    let svg = rendered_svg(FRACTION, json!({"version": 1, "alt_text": "latex"}));
+    let start = svg.find("<desc>").expect("desc present");
+    let end = svg.find("</desc>").expect("desc closed");
+    let desc = &svg[start + 6..end];
+    assert!(desc.contains("frac"), "alt text carries LaTeX: {desc}");
+    assert_eq!(
+        error_of(&render(FRACTION, json!({"version": 1, "alt_text": "tex"}))),
+        ("INVALID_REQUEST".into(), "/options/design/alt_text".into())
+    );
 }

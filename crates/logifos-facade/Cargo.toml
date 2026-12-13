@@ -15,6 +15,7 @@ ignored = ["logifos-layout", "logifos-model", "logifos-svg", "logifos-syntax-mat
 [dependencies]
 logifos-json = { path = "../logifos-json" }
 logifos-model = { path = "../logifos-model" }
+logifos-syntax-latex = { path = "../logifos-syntax-latex" }
 logifos-syntax-mathml = { path = "../logifos-syntax-mathml" }
 logifos-layout = { path = "../logifos-layout" }
 logifos-svg = { path = "../logifos-svg" }
