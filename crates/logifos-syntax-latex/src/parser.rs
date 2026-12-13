@@ -693,7 +693,8 @@ fn brace_infix(tokens: Vec<Token>) -> Vec<Token> {
         matches!(
             token,
             Token::Command { name, args }
-                if args.is_empty() && (name == "brace" || name == "brack")
+                if args.is_empty()
+                    && matches!(name.as_str(), "brace" | "brack" | "atop" | "above")
         )
     });
     let Some(index) = index else {
@@ -703,6 +704,17 @@ fn brace_infix(tokens: Vec<Token>) -> Vec<Token> {
         Token::Command { name, .. } => name.clone(),
         _ => unreachable!("position found the command"),
     };
+    let numerator = tokens[..index].to_vec();
+    let denominator = tokens[index + 1..].to_vec();
+    if matches!(fence.as_str(), "atop" | "above") {
+        // The ruleless fraction. `\above` takes a dimension the model
+        // does not carry; it rides off the denominator's front.
+        let denominator = strip_leading_dimension(denominator);
+        return vec![Token::Command {
+            name: "frac_nobar".to_owned(),
+            args: vec![numerator, denominator],
+        }];
+    }
     let (open, close) = if fence == "brace" {
         ("{", "}")
     } else {
@@ -712,13 +724,23 @@ fn brace_infix(tokens: Vec<Token>) -> Vec<Token> {
         Token::Atom(open.to_owned()),
         Token::Command {
             name: "frac".to_owned(),
-            args: vec![tokens[..index].to_vec(), tokens[index + 1..].to_vec()],
+            args: vec![numerator, denominator],
         },
         Token::Atom(close.to_owned()),
     ]
 }
 
-/// A braced group with one token collapses to that token.
+/// `\above 1pt`: the infix's dimension argument rides as one atom.
+fn strip_leading_dimension(mut tokens: Vec<Token>) -> Vec<Token> {
+    let leading = matches!(
+        tokens.first(),
+        Some(Token::Atom(text)) if text.chars().next().is_some_and(|c| c.is_ascii_digit())
+    );
+    if leading {
+        tokens.remove(0);
+    }
+    tokens
+}
 fn collapse(tokens: Vec<Token>) -> Token {
     if tokens.len() == 1 {
         tokens.into_iter().next().unwrap()

@@ -309,6 +309,12 @@ impl SyntaxBuilder {
                 });
                 "mo"
             }
+            Formula::FractionNoBar(..) => {
+                // The ruleless fraction is LaTeX's; MathML's linethickness
+                // stays with the layout batch, so the writer refuses the
+                // variant rather than painting a bar.
+                return Err(refusal(WriteErrorKind::InvalidStructure, location));
+            }
             Formula::Fraction(first, second)
             | Formula::Bevelled(first, second)
             | Formula::Subscript(first, second)

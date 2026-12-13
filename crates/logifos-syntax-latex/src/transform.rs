@@ -871,6 +871,7 @@ fn transform_command(name: &str, args: &[Vec<Token>]) -> Result<Formula, ParseEr
                 }),
             })
         }
+        "frac_nobar" => Ok(Formula::FractionNoBar(Box::new(one(0)?), Box::new(one(1)?))),
         "mathchoice" => Ok(Formula::MathChoice {
             display: Box::new(one(0)?),
             text: Box::new(one(1)?),

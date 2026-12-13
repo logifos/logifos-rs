@@ -450,6 +450,13 @@ fn write_node(formula: &Formula, out: &mut String) -> Result<(), WriteError> {
             }
             out.push('}');
         }
+        Formula::FractionNoBar(numerator, denominator) => {
+            out.push('{');
+            push_group(numerator, out)?;
+            out.push_str(" \\atop ");
+            push_group(denominator, out)?;
+            out.push('}');
+        }
         Formula::MathChoice {
             display,
             text,
