@@ -306,7 +306,15 @@ fn design(options: &Value) -> Result<DesignOptions> {
         let map = object(structures, "/options/design/structures")?;
         closed(
             map,
-            &["big_operator", "fraction", "scripts", "bracket", "matrix"],
+            &[
+                "big_operator",
+                "fraction",
+                "scripts",
+                "bracket",
+                "matrix",
+                "stack",
+                "group",
+            ],
             "/options/design/structures",
             "UNKNOWN_OPTION",
         )?;
@@ -433,6 +441,52 @@ fn design(options: &Value) -> Result<DesignOptions> {
                 .design
                 .set_matrix_gap(row_gap, column_gap)
                 .map_err(|_| invalid("/options/design/structures/matrix"))?;
+        }
+        if let Some(stack) = map.get("stack") {
+            let map = object(stack, "/options/design/structures/stack")?;
+            closed(
+                map,
+                &["tight_layout"],
+                "/options/design/structures/stack",
+                "UNKNOWN_OPTION",
+            )?;
+            if let Some(tight) = map.get("tight_layout") {
+                let path = "/options/design/structures/stack/tight_layout";
+                let tight = tight.as_bool().ok_or_else(|| invalid(path))?;
+                result.design.set_stack_tight_layout(tight);
+            }
+        }
+        if let Some(group) = map.get("group") {
+            let map = object(group, "/options/design/structures/group")?;
+            closed(
+                map,
+                &["adjustment_scale", "nudge_x_em", "nudge_y_em"],
+                "/options/design/structures/group",
+                "UNKNOWN_OPTION",
+            )?;
+            if map.contains_key("adjustment_scale") {
+                // An advance-only scale needs a model-level carrier decision;
+                // the field is reserved and refuses typed.
+                return Err(fail(
+                    "NOT_IMPLEMENTED",
+                    "/options/design/structures/group/adjustment_scale",
+                ));
+            }
+            let offset = |name: &str| -> Result<Option<f64>> {
+                match map.get(name) {
+                    Some(value) => {
+                        let path = format!("/options/design/structures/group/{name}");
+                        Ok(Some(value.as_f64().ok_or_else(|| invalid(&path))?))
+                    }
+                    None => Ok(None),
+                }
+            };
+            let x = offset("nudge_x_em")?;
+            let y = offset("nudge_y_em")?;
+            result
+                .design
+                .set_nudge(x, y)
+                .map_err(|_| invalid("/options/design/structures/group"))?;
         }
         if let Some(scripts) = map.get("scripts") {
             let map = object(scripts, "/options/design/structures/scripts")?;

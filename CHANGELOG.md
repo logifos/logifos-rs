@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+The design surface gains the stack and group carriers (rs#197), the last
+itemized family of the parity program:
+`options.design.structures.stack.tight_layout` drops the minimum limit
+gaps so a stack's labels hug the base's ink (the construct measurably
+shrinks); `options.design.structures.group.nudge_x_em`/`nudge_y_em`
+offset the whole render from its origin inside a box that keeps the
+baseline distance, the glyphs following. The group `adjustment_scale` is
+reserved: an advance-only scale needs a model-level carrier decision, and
+the field refuses typed with `NOT_IMPLEMENTED` rather than being silently
+ignored. Closed keys, typed paths, 86 contract cases green; two layout
+tests pin the tightened construct and the exact nudge, plus a wire test.
+Absent block: byte-identical renders - the whole layout suite passes
+unchanged.
+
 The design surface gains the matrix family (rs#196):
 `options.design.structures.matrix` names the table-layout defaults the
 reference product exposes in its insert-matrix dialog -

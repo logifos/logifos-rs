@@ -468,3 +468,49 @@ fn the_matrix_defaults_apply() {
         "the outer gap must pad the table"
     );
 }
+
+/// The design's tight stack placement drops the minimum gaps: the labels
+/// hug the base's ink and the construct shrinks.
+#[test]
+fn the_stack_tight_layout_hugs_the_base() {
+    let stacked = Formula::UnderOver(
+        Box::new(operator("∑")),
+        Box::new(symbol("y")),
+        Box::new(symbol("x")),
+    );
+    let display = LayoutOptions {
+        display: true,
+        ..options()
+    };
+    let laid_display = |design: Option<Design>| {
+        let mut fonts = provider();
+        if let Some(design) = design {
+            fonts.set_design(design);
+        }
+        layout(&stacked, &mut fonts, display).unwrap()
+    };
+    let loose = laid_display(None);
+    let mut design = Design::new();
+    design.set_stack_tight_layout(true);
+    let tight = laid_display(Some(design));
+    assert!(tight.tree.metrics().total_height() < loose.tree.metrics().total_height());
+}
+
+/// The design's nudge offsets the whole render inside a box that keeps the
+/// baseline distance; the glyphs follow.
+#[test]
+fn the_group_nudge_offsets_the_render() {
+    let plain = laid(&symbol("x"), None);
+    let mut design = Design::new();
+    design.set_nudge(Some(0.5), Some(0.25)).unwrap();
+    let nudged = laid(&symbol("x"), Some(design));
+    let size = options().font_size_px;
+    assert!((nudged.glyphs[0].origin.x() - plain.glyphs[0].origin.x() - 0.5 * size).abs() < 1e-9);
+    assert!((nudged.glyphs[0].origin.y() - plain.glyphs[0].origin.y() - 0.25 * size).abs() < 1e-9);
+    // The baseline distance is unchanged; the box grows below and right.
+    assert_eq!(
+        nudged.tree.metrics().height(),
+        plain.tree.metrics().height()
+    );
+    assert!(nudged.tree.metrics().width() > plain.tree.metrics().width());
+}

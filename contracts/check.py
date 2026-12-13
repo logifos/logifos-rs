@@ -234,8 +234,24 @@ def validate_design(design):
     if design.get('alt_text', 'none') not in ('none', 'mathml', 'latex'):
         fail('INVALID_REQUEST', '/options/design/alt_text', 'unknown alternative text syntax')
     structures = design.get('structures', {})
-    if not isinstance(structures, dict) or set(structures) - {'big_operator', 'fraction', 'scripts', 'bracket', 'matrix'}:
+    if not isinstance(structures, dict) or set(structures) - {'big_operator', 'fraction', 'scripts',
+                                                            'bracket', 'matrix', 'stack', 'group'}:
         fail('UNKNOWN_OPTION', '/options/design/structures', 'unknown structures field')
+    stack = structures.get('stack', {})
+    if not isinstance(stack, dict) or set(stack) - {'tight_layout'}:
+        fail('UNKNOWN_OPTION', '/options/design/structures/stack', 'unknown stack field')
+    if 'tight_layout' in stack and not isinstance(stack['tight_layout'], bool):
+        fail('INVALID_REQUEST', '/options/design/structures/stack/tight_layout',
+             'tight_layout must be a boolean')
+    group = structures.get('group', {})
+    if not isinstance(group, dict) or set(group) - {'adjustment_scale', 'nudge_x_em', 'nudge_y_em'}:
+        fail('UNKNOWN_OPTION', '/options/design/structures/group', 'unknown group field')
+    if 'adjustment_scale' in group:
+        fail('NOT_IMPLEMENTED', '/options/design/structures/group/adjustment_scale',
+             'reserved: an advance-only scale needs a model-level carrier')
+    for nudge in ('nudge_x_em', 'nudge_y_em'):
+        if nudge in group:
+            design_number(group[nudge], '/options/design/structures/group/' + nudge, -8, 8)
     matrix = structures.get('matrix', {})
     matrix_fields = {'equal_row_heights', 'equal_column_widths', 'gap_outside_rows',
                      'gap_outside_columns', 'cell_alignment', 'row_gap_em', 'column_gap_em'}

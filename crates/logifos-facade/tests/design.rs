@@ -413,3 +413,25 @@ fn the_matrix_block_carries_the_defaults() {
         )
     );
 }
+
+/// The stack and group blocks carry the tight placement and the nudge; the
+/// reserved adjustment scale and bad values refuse typed.
+#[test]
+fn the_stack_and_group_blocks_carry_their_fields() {
+    let design = json!({
+        "version": 1,
+        "structures": {"stack": {"tight_layout": true}, "group": {"nudge_x_em": 0.1}}
+    });
+    let reply = render(SUM, design);
+    assert_eq!(reply["ok"], true, "stack/group design failed: {reply}");
+    assert_eq!(
+        error_of(&render(
+            SUM,
+            json!({"version": 1, "structures": {"group": {"adjustment_scale": 1.5}}})
+        )),
+        (
+            "NOT_IMPLEMENTED".into(),
+            "/options/design/structures/group/adjustment_scale".into()
+        )
+    );
+}
