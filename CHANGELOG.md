@@ -105,6 +105,20 @@ transforms and writes it back; the scoreboard moves pass 13,945 ->
 13,947, refusal 4,209 -> 4,207, failure 0, refreshed in this pull
 request.
 
+The ruleless fraction lands as `Formula::FractionNoBar` (rs#181's
+`\atop`/`\above` line): the layout stacks the children exactly like a
+fraction's with the rule item left out (the barless layout has its own
+test), the LaTeX crate lowers `{a \atop b}` and `{a \above <dim> b}`
+through the TeX-infix split and writes the construct back as the atop
+form, and the boundaries that cannot express it refuse typed — the
+wire (no plurimath class carries a ruleless fraction, the same
+decision that keeps `linethickness` off it) and the MathML writer
+(MathML's `linethickness` stays with the layout batch, so the variant
+enters only through LaTeX). The scoreboard holds at pass 13,955,
+refusal 4,199, failure 0: the MathML corpora's
+`mfrac@linethickness` keeps its recorded behavior, and the ruleless
+fraction's first entrance is the LaTeX path.
+
 The render-stage census closes the wire's last asymmetric shapes
 (rs#161): an absolute scriptlevel decodes the bare number the encode
 emits, a variant and a color on one node ride a single hint carrier

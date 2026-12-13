@@ -2628,6 +2628,11 @@ fn encode_node(
             }
             ("Math::Function::Longdiv", fields)
         }
+        Formula::FractionNoBar(_, _) => {
+            // No plurimath class carries a ruleless fraction: the wire
+            // refuses it typed rather than painting a bar.
+            return Err(refusal(WireErrorCode::UnsupportedClass, path));
+        }
         Formula::MathChoice { .. } => {
             // No plurimath class carries a style-conditional: the wire
             // refuses it typed rather than dropping a branch.

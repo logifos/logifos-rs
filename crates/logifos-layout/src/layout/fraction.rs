@@ -27,6 +27,28 @@ pub(super) fn fraction<'a>(
     fonts: &mut FontProvider,
     style: ResolvedStyle,
 ) -> Result<Node<'a>, LayoutError> {
+    fraction_with_bar(
+        numerator,
+        denominator,
+        numerator_align,
+        denominator_align,
+        fonts,
+        style,
+        true,
+    )
+}
+
+/// The fraction builder behind both rules: a barless fraction lays its
+/// children out exactly like a fraction's, without the rule item.
+pub(super) fn fraction_with_bar<'a>(
+    numerator: Node<'a>,
+    denominator: Node<'a>,
+    numerator_align: Option<logifos_model::ColumnAlign>,
+    denominator_align: Option<logifos_model::ColumnAlign>,
+    fonts: &mut FontProvider,
+    style: ResolvedStyle,
+    bar: bool,
+) -> Result<Node<'a>, LayoutError> {
     let metrics = Metrics::resolve(fonts, style)?;
     let numerator_tree = numerator.tree;
     let denominator_tree = denominator.tree;
@@ -42,36 +64,33 @@ pub(super) fn fraction<'a>(
     let width = numerator_width.max(denominator_width);
     // The rule keeps at least the minimum gap to each child's ink; the shift
     // grows when the child's far side would come closer than that.
+    let rule = if bar { metrics.rule } else { 0.0 };
     let shift_up = metrics
         .numerator_shift
-        .max(numerator_depth + metrics.rule / 2.0 + metrics.numerator_gap);
+        .max(numerator_depth + rule / 2.0 + metrics.numerator_gap);
     let shift_down = metrics
         .denominator_shift
-        .max(denominator_height + metrics.rule / 2.0 + metrics.denominator_gap);
+        .max(denominator_height + rule / 2.0 + metrics.denominator_gap);
 
-    let numerator_gap_kern = shift_up - numerator_depth - metrics.rule / 2.0;
-    let denominator_gap_kern = shift_down - denominator_height - metrics.rule / 2.0;
+    let numerator_gap_kern = shift_up - numerator_depth - rule / 2.0;
+    let denominator_gap_kern = shift_down - denominator_height - rule / 2.0;
     let numerator_top = aligned(numerator_tree, width, numerator_align)?;
     let denominator_top = aligned(denominator_tree, width, denominator_align)?;
     let denominator_offset = Point::new(
         aligned_offset(denominator_width, width, denominator_align),
-        numerator_height
-            + numerator_depth
-            + numerator_gap_kern
-            + metrics.rule
-            + denominator_gap_kern,
+        numerator_height + numerator_depth + numerator_gap_kern + rule + denominator_gap_kern,
     )?;
     let baseline = numerator_height + shift_up;
-    let tree = BoxTree::vbox(
-        vec![
-            StackItem::Box(numerator_top),
-            StackItem::Kern(Kern::new(numerator_gap_kern)?),
-            StackItem::Box(BoxTree::rule(width, metrics.rule, 0.0)?),
-            StackItem::Kern(Kern::new(denominator_gap_kern)?),
-            StackItem::Box(denominator_top),
-        ],
-        baseline,
-    )?;
+    let mut items = vec![
+        StackItem::Box(numerator_top),
+        StackItem::Kern(Kern::new(numerator_gap_kern)?),
+    ];
+    if bar {
+        items.push(StackItem::Box(BoxTree::rule(width, metrics.rule, 0.0)?));
+    }
+    items.push(StackItem::Kern(Kern::new(denominator_gap_kern)?));
+    items.push(StackItem::Box(denominator_top));
+    let tree = BoxTree::vbox(items, baseline)?;
 
     let mut glyphs = numerator.glyphs;
     let offset = Point::new(aligned_offset(numerator_width, width, numerator_align), 0.0)?;

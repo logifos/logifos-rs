@@ -131,6 +131,10 @@ pub enum Formula {
     Phantom(Vec<Formula>),
     /// A fraction: numerator over denominator.
     Fraction(Box<Formula>, Box<Formula>),
+    /// A fraction without its rule (MathML `mfrac@linethickness="0"`;
+    /// LaTeX `\atop`): the children stack like a fraction's, with no
+    /// bar between them.
+    FractionNoBar(Box<Formula>, Box<Formula>),
     /// Base with a superscript (power) child.
     Superscript(Box<Formula>, Box<Formula>),
     /// Base with a subscript (index) child.

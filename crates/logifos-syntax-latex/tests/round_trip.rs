@@ -86,6 +86,8 @@ fn core_constructs_round_trip() {
         "\\substack{a \\\\ b}",
         "\\sum_{\\substack{0<i<n \\\\ i \\ne j}} x_i",
         "{a \\brace b}",
+        "{a \\atop b}",
+        "{a \\above 1pt b}",
         "\\mathchoice{D}{T}{S}{SS}",
         "{a \\brack b}",
     ] {
@@ -133,7 +135,7 @@ fn transform_refuses_what_it_does_not_yet_speak() {
     use logifos_syntax_latex::ParseErrorKind;
     // The unknown-command refusal is the typed honest shape: content never
     // drops silently.
-    let error = transform(&parse("\\frac{a\\atop b}{c}").unwrap()).expect_err("refuses");
+    let error = transform(&parse("\\vcenter{x}").unwrap()).expect_err("refuses");
     assert_eq!(error.kind, ParseErrorKind::UnsupportedSyntax);
     // And the writer refuses constructs LaTeX cannot re-express.
     let stack = Formula::Sequence(vec![Formula::Operator("+".into())]);

@@ -1112,6 +1112,9 @@ impl Transformer {
                     "mfrac" if attribute_value(element, "bevelled").as_deref() == Some("true") => {
                         Formula::Bevelled(pair.0, pair.1)
                     }
+                    // The fraction's linethickness stays with the layout
+                    // batch (the wire test records the decision): the
+                    // ruleless variant enters only through LaTeX.
                     "mfrac" | "mfraction" => Formula::Fraction(pair.0, pair.1),
                     "msub" => Formula::Subscript(pair.0, pair.1),
                     _ => Formula::Superscript(pair.0, pair.1),

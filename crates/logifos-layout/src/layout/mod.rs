@@ -562,6 +562,29 @@ fn build_construct<'a>(
                 style,
             )
         }
+        Formula::FractionNoBar(numerator, denominator) => {
+            let child_style = style.raise(fonts, u8::from(!style.display), style.cramped)?;
+            let numerator = build(numerator, fonts, child_style, budget, depth + 1)?;
+            let denominator = build(
+                denominator,
+                fonts,
+                ResolvedStyle {
+                    cramped: true,
+                    ..child_style
+                },
+                budget,
+                depth + 1,
+            )?;
+            fraction::fraction_with_bar(
+                numerator,
+                denominator,
+                fraction_align.numerator,
+                fraction_align.denominator,
+                fonts,
+                style,
+                false,
+            )
+        }
         Formula::Bevelled(numerator, denominator) => {
             let child_style = style.raise(fonts, u8::from(!style.display), style.cramped)?;
             let numerator = build(numerator, fonts, child_style, budget, depth + 1)?;
