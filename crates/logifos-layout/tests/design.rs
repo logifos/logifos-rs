@@ -419,6 +419,53 @@ fn the_bracket_extent_modes_apply() {
     );
 }
 
+/// Center-on-axis records a band the row's own descent cannot cover: with
+/// the axis far above the ink centre the centring shift is upward and can
+/// exceed the descent, so the recorded depth clamps at the baseline and the
+/// height absorbs the full shift. The old bookkeeping computed a negative
+/// depth and refused the render.
+#[test]
+fn center_on_axis_records_a_band_beyond_the_row_descent() {
+    // Axis 600 upem against ink [-200, 700]: the ink centre (250) sits far
+    // below the axis, so centring an 18px row raises it by 6.3px — more
+    // than its 3.6px descent.
+    let mut builder = support::FontBuilder::new(&[('x', 1)], 600, true);
+    support::put16(builder.tables.get_mut(b"glyf").unwrap(), 8, 700);
+    let bytes = builder.finish();
+    let hash = support::digest(&bytes);
+    let mut fonts = FontProvider::new(
+        &[FontResource {
+            id: "test",
+            sha256: &hash,
+            bytes: &bytes,
+            face_index: 0,
+        }],
+        &["test"],
+    )
+    .unwrap();
+    let mut design = Design::new();
+    design.set_bracket_center_on_axis(true);
+    let options = LayoutOptions {
+        font_size_px: 18.0,
+        script_level: 0,
+        display: false,
+    };
+    fonts.set_design(design);
+    let centered = layout(&Formula::Sequence(vec![symbol("x")]), &mut fonts, options).unwrap();
+    close_enough(centered.tree.metrics().height(), 18.9);
+    close_enough(centered.tree.metrics().depth(), 0.0);
+    let axis = fonts
+        .math_constant_px(MathConstant::AxisHeight, 18.0)
+        .unwrap();
+    let ink = centered.tree.ink_bounds().expect("ink");
+    let centre = (ink.origin().y() + ink.height() / 2.0) - centered.tree.metrics().height();
+    assert!(
+        (centre + axis).abs() < 1e-6,
+        "centre {centre} must ride the axis at {}",
+        -axis
+    );
+}
+
 /// The design's matrix defaults: equal rows and columns normalize the grid,
 /// the outer gaps add half a gap around the table, the cell alignment
 /// replaces Center, and the gap override applies where the table states none.

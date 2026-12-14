@@ -301,19 +301,16 @@ fn center_on_axis<'a>(
     }
     let metrics = node.tree.metrics();
     // The baseline stays where the surrounding line put it; only the
-    // content displaces, so the box keeps its height (the baseline
-    // distance) and grows or shrinks below.
-    let total = add(metrics.height(), metrics.depth())?;
-    let new_total = add(total, shift)?;
+    // content displaces, so the recorded band hugs the displaced ink: the
+    // extent above the baseline follows the shift, and the extent below
+    // clamps at the baseline when the content's bottom rises above it (a
+    // descent-less row centred by an upward shift).
+    let height = subtract(metrics.height(), shift)?;
     let tree = BoxTree::composed(
         crate::BoxKind::HBox,
-        Metrics::new(
-            metrics.width(),
-            metrics.height(),
-            subtract(new_total, metrics.height())?,
-        )?,
+        Metrics::new(metrics.width(), height, (metrics.depth() + shift).max(0.0))?,
         vec![crate::PositionedBox::place(
-            Point::new(0.0, shift)?,
+            Point::new(0.0, 0.0)?,
             node.tree,
         )],
     )?;
