@@ -322,7 +322,7 @@ fn design(options: &Value) -> Result<DesignOptions> {
             let map = object(big_operator, "/options/design/structures/big_operator")?;
             closed(
                 map,
-                &["inline_limits"],
+                &["inline_limits", "grow"],
                 "/options/design/structures/big_operator",
                 "UNKNOWN_OPTION",
             )?;
@@ -330,6 +330,11 @@ fn design(options: &Value) -> Result<DesignOptions> {
                 let path = "/options/design/structures/big_operator/inline_limits";
                 let inline = inline.as_bool().ok_or_else(|| invalid(path))?;
                 result.design.set_big_operator_inline_limits(inline);
+            }
+            if let Some(grow) = map.get("grow") {
+                let path = "/options/design/structures/big_operator/grow";
+                let grow = grow.as_bool().ok_or_else(|| invalid(path))?;
+                result.design.set_big_operator_grow(grow);
             }
         }
         if let Some(fraction) = map.get("fraction") {

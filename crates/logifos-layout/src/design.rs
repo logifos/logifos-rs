@@ -123,6 +123,7 @@ pub struct Design {
     script_percent_scale_down: Option<i16>,
     script_script_percent_scale_down: Option<i16>,
     big_operator_inline_limits: Option<bool>,
+    big_operator_grow: Option<bool>,
     fraction_bar: Option<bool>,
     fraction_numerator_alignment: Option<logifos_model::ColumnAlign>,
     fraction_denominator_alignment: Option<logifos_model::ColumnAlign>,
@@ -153,6 +154,7 @@ impl Default for Design {
             script_percent_scale_down: None,
             script_script_percent_scale_down: None,
             big_operator_inline_limits: None,
+            big_operator_grow: None,
             fraction_bar: None,
             fraction_numerator_alignment: None,
             fraction_denominator_alignment: None,
@@ -277,6 +279,18 @@ impl Design {
     /// The named big-operator limit placement, if the design names one.
     pub fn big_operator_inline_limits(&self) -> Option<bool> {
         self.big_operator_inline_limits
+    }
+
+    /// Names the big operators' vertical growth: `false` keeps a display
+    /// large operator at its natural (first-variant) size where the formula
+    /// carries no authored `stretchy`/`maxsize` hint; an authored hint wins.
+    pub fn set_big_operator_grow(&mut self, grow: bool) {
+        self.big_operator_grow = Some(grow);
+    }
+
+    /// The named big-operator growth default, if the design names one.
+    pub fn big_operator_grow(&self) -> Option<bool> {
+        self.big_operator_grow
     }
 
     /// Names the plain fraction's default: `false` lays `Fraction` without

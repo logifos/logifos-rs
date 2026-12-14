@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+The design surface gains the growable-operator default (rs#208), caught by
+the program's double audit: `options.design.structures.big_operator.grow`
+names whether a display large operator stretches - `false` keeps it at its
+natural (first-variant) size instead of Core's display-style minimum; the
+authored `stretchy`/`maxsize` hints attach to the fence re-lay, so this
+path carries none, and the design default stands alone. The configuration
+reference is rewritten for the shipped surface: every family's block is
+documented as shipped (the "planned families" framing is gone), the
+contract checker stands at 88 cases, and layout plus wire tests pin the
+growth geometry and the refusal.
+
 The design surface gains the stack and group carriers (rs#197), the last
 itemized family of the parity program:
 `options.design.structures.stack.tight_layout` drops the minimum limit

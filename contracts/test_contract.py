@@ -85,6 +85,8 @@ def run():
     request('design-group-scale-reserved', {**parse,'options':{'design':{'version':1,'structures':{'group':{'adjustment_scale':1.5}}}}}, 'NOT_IMPLEMENTED')
     request('design-stack-not-bool', {**parse,'options':{'design':{'version':1,'structures':{'stack':{'tight_layout':1}}}}}, 'INVALID_REQUEST')
     request('design-group-nudge-range', {**parse,'options':{'design':{'version':1,'structures':{'group':{'nudge_x_em':9}}}}}, 'INVALID_REQUEST')
+    request('design-big-operator-grow', {**parse,'options':{'design':{'version':1,'structures':{'big_operator':{'grow':False}}}}})
+    request('design-big-operator-grow-not-bool', {**parse,'options':{'design':{'version':1,'structures':{'big_operator':{'grow':'no'}}}}}, 'INVALID_REQUEST')
     request('design-fraction-envelope', {**parse,'options':{'design':{'version':1,'structures':{'fraction':{'bar':False,'numerator_alignment':'left'}}}}})
     request('design-fraction-bad-alignment', {**parse,'options':{'design':{'version':1,'structures':{'fraction':{'denominator_alignment':'middle'}}}}}, 'INVALID_REQUEST')
     request('design-fraction-bad-bar', {**parse,'options':{'design':{'version':1,'structures':{'fraction':{'bar':'no'}}}}}, 'INVALID_REQUEST')

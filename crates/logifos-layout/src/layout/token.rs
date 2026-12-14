@@ -22,7 +22,11 @@ pub(super) fn token<'a>(
         // advance; spacing treats them as absent entirely.
         return super::rows::stack(Vec::new());
     }
-    if style.display && operator.is_some_and(operator::large) {
+    // The design's growth default governs the display-operator stretch
+    // (Core 3.2.4.2), which carries no authored hints on this path; the
+    // authored stretchy/maxsize hints attach to the fence re-lay instead.
+    let grow = fonts.design().big_operator_grow().unwrap_or(true);
+    if style.display && grow && operator.is_some_and(operator::large) {
         return display_operator(text, operator, fonts, style);
     }
     let mut children = Vec::new();

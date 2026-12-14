@@ -435,3 +435,24 @@ fn the_stack_and_group_blocks_carry_their_fields() {
         )
     );
 }
+
+/// The growth default rides the wire beside the limit placement.
+#[test]
+fn the_big_operator_grow_rides_the_wire() {
+    let design = json!({
+        "version": 1,
+        "structures": {"big_operator": {"inline_limits": true, "grow": false}}
+    });
+    let reply = render(SUM, design);
+    assert_eq!(reply["ok"], true, "grow design failed: {reply}");
+    assert_eq!(
+        error_of(&render(
+            SUM,
+            json!({"version": 1, "structures": {"big_operator": {"grow": "no"}}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/structures/big_operator/grow".into()
+        )
+    );
+}
