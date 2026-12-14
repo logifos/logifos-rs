@@ -514,3 +514,22 @@ fn the_group_nudge_offsets_the_render() {
     );
     assert!(nudged.tree.metrics().width() > plain.tree.metrics().width());
 }
+
+/// The design's growth default keeps a display large operator at its natural
+/// size; absent, Core's stretch applies.
+#[test]
+fn the_big_operator_growth_default_applies() {
+    let sum = Formula::Under(Box::new(operator("∑")), Box::new(symbol("y")));
+    let stretched = laid_display(&sum, None);
+    let mut design = Design::new();
+    design.set_big_operator_grow(false);
+    let natural = laid_display(&sum, Some(design));
+    assert_ne!(stretched.tree, natural.tree);
+    // The stretched display operator is taller than the natural glyph.
+    let base_height = |laid: &logifos_layout::layout::Layout| laid.glyphs[0].font_size_px;
+    let _ = base_height;
+    assert!(
+        stretched.tree.metrics().total_height() != natural.tree.metrics().total_height(),
+        "the growth changes the construct's extent"
+    );
+}

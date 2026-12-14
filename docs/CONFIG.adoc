@@ -74,18 +74,94 @@ the call's size. The closed name set:
 Each value is a finite number within ±8 em. An unknown name refuses
 `INVALID_REQUEST` at `/options/design/math_constants/<name>`.
 
+=== `typography`
+
+[cols="2,2,4"]
+|===
+| `axis_height_em` | ±8 em | The friendly alias of `math_constants.axis_height`; naming both refuses as a conflict, never an override.
+| `capital_height_em` | — | Reserved: no layout semantics yet; refuses `NOT_IMPLEMENTED` at its path.
+| `italic_slant_deg` | — | Reserved: refuses `NOT_IMPLEMENTED` at its path.
+|===
+
+=== `script_scale_percent` / `script_script_scale_percent`
+
+Integer `1..=100`: replace the face's `ScriptPercentScaleDown` and
+`ScriptScriptPercentScaleDown` — the script-size scaling per level.
+
 === `spacing`
 
-[cols="2,2,2"]
+[cols="2,2,4"]
 |===
 | `scale` | (0, 100] | Multiplies the operator dictionary's inter-symbol spacing. An authored space in the formula is never scaled.
+| `thin_mu` | ±18 mu | Replaces the dictionary's 3-unit (thin) class width; the scale still multiplies the result.
+| `medium_mu` | ±18 mu | Replaces the 4-unit (medium) class width.
+| `thick_mu` | ±18 mu | Replaces the 5-unit (thick) class width.
 |===
+
+One mu is 1/18 em. A class the configuration does not name keeps the
+dictionary's width; fences keep their zero; an authored space receives
+neither the class width nor the scale.
 
 === `structures.big_operator`
 
 [cols="2,2,4"]
 |===
 | `inline_limits` | boolean | `true` lays a movable operator's limits beside it in display style too; `false` keeps them centred under even inline. An operator with an authored `movablelimits` keeps its own statement in both modes.
+| `grow` | boolean | `false` keeps a display large operator at its natural (first-variant) size instead of Core's display-style minimum stretch (the reference product's "grow integral size").
+|===
+
+=== `structures.fraction`
+
+[cols="2,2,4"]
+|===
+| `bar` | boolean | `false` lays a plain fraction without its rule; the barless shape (`FractionNoBar`) stays unconditional.
+| `numerator_alignment` | `left`/`center`/`right` | Applies where the formula carries no alignment statement; moves the narrower child inside the wider sibling's width.
+| `denominator_alignment` | `left`/`center`/`right` | Same, for the denominator.
+|===
+
+=== `structures.scripts`
+
+[cols="2,2,4"]
+|===
+| `italic_kerning` | boolean | `false` removes the base's italic correction from the superscript's placement (Core lays a plain subscript without the tuck, so that path has nothing to disable).
+| `align_outward` | boolean | `true` aligns the pair's outer edges — the right edge of postscripts, the left edge of prescripts.
+|===
+
+=== `structures.bracket`
+
+[cols="2,2,4"]
+|===
+| `extent` | `symmetric` | Stretches a fence equally above and below the baseline (twice the row's larger ink half) instead of spanning the row's ink extents.
+| `center_on_axis` | boolean | `true` moves the row's ink centre onto the math axis; the baseline stays where the surrounding line put it, only the content displaces.
+|===
+
+=== `structures.matrix`
+
+[cols="2,2,4"]
+|===
+| `equal_row_heights` | boolean | Every row takes the tallest row's height and depth.
+| `equal_column_widths` | boolean | Every column takes the widest column's width.
+| `gap_outside_rows` | boolean | Half the first gap before the first row and after the last, so cells border consistently.
+| `gap_outside_columns` | boolean | Same, around the columns.
+| `cell_alignment` | `left`/`center`/`right` | Replaces the `Center` default where neither the cell nor the table states one.
+| `row_gap_em` | ±8 em | Applies where the table's own spacing is absent; the table's authored spacing always wins.
+| `column_gap_em` | ±8 em | Same, for the columns.
+|===
+
+=== `structures.stack`
+
+[cols="2,2,4"]
+|===
+| `tight_layout` | boolean | `true` drops the minimum limit gaps so the labels hug the base's ink.
+|===
+
+=== `structures.group`
+
+[cols="2,2,4"]
+|===
+| `nudge_x_em` | ±8 em | Offsets the whole render horizontally inside a box that keeps the baseline distance.
+| `nudge_y_em` | ±8 em | Same, vertically; the glyphs follow.
+| `adjustment_scale` | — | Reserved: an advance-only scale needs a model-level carrier; refuses `NOT_IMPLEMENTED` at its path.
 |===
 
 === `canvas`
@@ -98,10 +174,10 @@ Each value is a finite number within ±8 em. An unknown name refuses
 
 === `alt_text`
 
-`none` (default) or `mathml`: the formula's MathML spelling is written into
-the SVG `<desc>` as escaped character data. A formula the writer refuses
-fails the whole render as `UNSUPPORTED_ALT_TEXT` — alternative text is never
-silently dropped.
+`none` (default), `mathml` or `latex`: the formula's MathML or canonical
+LaTeX spelling is written into the SVG `<desc>` as escaped character data.
+A formula the chosen writer refuses fails the whole render as
+`UNSUPPORTED_ALT_TEXT` — alternative text is never silently dropped.
 
 == Defaults, precedence and determinism
 
@@ -128,13 +204,17 @@ The full YAML-parser question for Python and TypeScript (reading arbitrary
 YAML directly rather than the JSON-compatible subset) is recorded in their
 configuration PRs as the owner's decision.
 
-== Planned families
+== The parity record
 
-The remaining parity families are itemized with their proposed wire shapes:
-#191 (typography aliases + script percents), #192 (per-class spacing grid),
-#193 (fraction defaults), #194 (script toggles), #195 (bracket extent
-modes), #196 (matrix defaults), #197 (stack tight layout + group carriers),
-#198 (`alt_text: latex`). Deliberately out of scope, recorded in #188: the
-reference product's editor-only features (embedded equation data for
-round-trip editing, the rectangle pixel-snap workaround) and per-document
-line spacing (a single-formula renderer has no lines to space).
+Every family of the program is shipped: #191 (typography + script
+percents, PR #203), #192 (the spacing grid, #202), #193 (fraction
+defaults, #200), #194 (script toggles, #201), #195 (bracket extents, #205),
+#196 (matrix defaults, #206), #197 (stack + group carriers, #207), #198
+(`alt_text: latex`, #204), #208 (the growable-operator default) — with the
+first structure toggle from #190. Deliberately out of scope, recorded in
+#188: the reference product's editor-only features (embedded equation data
+for round-trip editing, the rectangle pixel-snap workaround) and
+per-document line spacing (a single-formula renderer has no lines to
+space). Per-group wire carriers (the reference's per-editor-group scale
+and nudge) remain deferred: they need wire slots, a model-vocabulary
+decision.

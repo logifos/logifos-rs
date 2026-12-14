@@ -292,11 +292,12 @@ def validate_design(design):
             fail('INVALID_REQUEST', '/options/design/structures/fraction/' + side,
                  'alignment must be left, center or right')
     big_operator = structures.get('big_operator', {})
-    if not isinstance(big_operator, dict) or set(big_operator) - {'inline_limits'}:
+    if not isinstance(big_operator, dict) or set(big_operator) - {'inline_limits', 'grow'}:
         fail('UNKNOWN_OPTION', '/options/design/structures/big_operator', 'unknown big_operator field')
-    if 'inline_limits' in big_operator and not isinstance(big_operator['inline_limits'], bool):
-        fail('INVALID_REQUEST', '/options/design/structures/big_operator/inline_limits',
-             'inline_limits must be a boolean')
+    for key in ('inline_limits', 'grow'):
+        if key in big_operator and not isinstance(big_operator[key], bool):
+            fail('INVALID_REQUEST', '/options/design/structures/big_operator/' + key,
+                 key + ' must be a boolean')
 
 
 def validate_request(raw):
