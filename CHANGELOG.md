@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+The design's center-on-axis placement no longer refuses rows whose
+centring shift exceeds their descent (rs#210, caught by the audit
+round's real-font end-to-end render): with `structures.bracket.
+center_on_axis` set, any row whose ink sits high above the baseline (a
+plain variable, a fence's content) moved its centre onto the math axis
+by wrapping the row in a box that kept its height and grew below - and
+a row whose ink bottom rises above the baseline through that shift
+computed a negative depth and refused `INVALID_GEOMETRY`. The recorded
+band now hugs the displaced ink: the extent above the baseline follows
+the shift and the extent below clamps at the baseline when the content
+no longer crosses it. A layout regression test pins the band on a
+descent-tight fixture; the full design surface renders end-to-end
+against a real face.
+
 The design surface gains the growable-operator default (rs#208), caught by
 the program's double audit: `options.design.structures.big_operator.grow`
 names whether a display large operator stretches - `false` keeps it at its
