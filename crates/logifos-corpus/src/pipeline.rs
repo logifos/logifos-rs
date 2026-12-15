@@ -120,8 +120,8 @@ fn execute(
         passed("parse", observations);
         let formula = formula_of(&model).map_err(|failure| refused("transform", failure))?;
         passed("transform", observations);
-        let output = write_plurimath(&formula, "latex")
-            .map_err(|category| refusal("writer", category))?;
+        let output =
+            write_plurimath(&formula, "latex").map_err(|category| refusal("writer", category))?;
         passed("writer", observations);
         let reparsed = convert_plurimath(&output, "latex").map_err(|_| {
             Observation::new("roundtrip", Outcome::Failure, "invalid_writer_output")
@@ -175,13 +175,12 @@ fn execute(
     }
     let text =
         std::str::from_utf8(source).map_err(|_| refusal("parse", "invalid_utf8".to_owned()))?;
-    let model =
-        convert_plurimath(text, "mathml").map_err(|failure| refused("parse", failure))?;
+    let model = convert_plurimath(text, "mathml").map_err(|failure| refused("parse", failure))?;
     passed("parse", observations);
     let formula = formula_of(&model).map_err(|failure| refused("transform", failure))?;
     passed("transform", observations);
-    let output = write_plurimath(&formula, "mathml")
-        .map_err(|category| refusal("writer", category))?;
+    let output =
+        write_plurimath(&formula, "mathml").map_err(|category| refusal("writer", category))?;
     passed("writer", observations);
     let reparsed = convert_plurimath(&output, "mathml")
         .map_err(|_| Observation::new("roundtrip", Outcome::Failure, "invalid_writer_output"))?;
