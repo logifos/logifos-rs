@@ -653,7 +653,7 @@ dependencies = [
 [[package]]
 name = "latexmath"
 version = "0.1.0"
-source = "git+https://github.com/plurimath/latexmath-rs?rev=5c2cbf704f041deee6cbcafcb784a1b3aad208ce#5c2cbf704f041deee6cbcafcb784a1b3aad208ce"
+source = "git+https://github.com/plurimath/latexmath-rs?rev=a02d96606dd215fed30762209bdae7d8bae4e2c4#a02d96606dd215fed30762209bdae7d8bae4e2c4"
 dependencies = [
  "parsanol",
  "serde_json",
@@ -819,12 +819,11 @@ dependencies = [
 
 [[package]]
 name = "moxml"
-version = "0.1.7"
-source = "git+https://github.com/lutaml/moxml-rs?rev=4e9c1b2869f95b3c5174d52a84ab8c172e78ceb5#4e9c1b2869f95b3c5174d52a84ab8c172e78ceb5"
+version = "0.1.0"
+source = "git+https://github.com/lutaml/moxml-rs?rev=e49cdfc97df78bc681c804947e122399f09c50ae#e49cdfc97df78bc681c804947e122399f09c50ae"
 dependencies = [
- "quick-xml",
  "regex",
- "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -986,7 +985,7 @@ dependencies = [
 [[package]]
 name = "plurimath-facade"
 version = "0.1.0"
-source = "git+https://github.com/plurimath/plurimath-rs?rev=632752575b14504691b6b3c79cf8a8d8b4059956#632752575b14504691b6b3c79cf8a8d8b4059956"
+source = "git+https://github.com/plurimath/plurimath-rs?rev=74dbffe4c50e5ed33d25e0f29caddf7e8db776ad#74dbffe4c50e5ed33d25e0f29caddf7e8db776ad"
 dependencies = [
  "asciiunits",
  "latexmath",
@@ -996,7 +995,6 @@ dependencies = [
  "plurimath-json",
  "plurimath-umath",
  "regex",
- "rhoella",
  "serde",
  "serde_json",
  "unitsdb-rs",
@@ -1005,7 +1003,7 @@ dependencies = [
 [[package]]
 name = "plurimath-json"
 version = "0.1.0"
-source = "git+https://github.com/plurimath/plurimath-rs?rev=632752575b14504691b6b3c79cf8a8d8b4059956#632752575b14504691b6b3c79cf8a8d8b4059956"
+source = "git+https://github.com/plurimath/plurimath-rs?rev=74dbffe4c50e5ed33d25e0f29caddf7e8db776ad#74dbffe4c50e5ed33d25e0f29caddf7e8db776ad"
 dependencies = [
  "serde",
  "serde_json",
@@ -1090,15 +1088,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "quick-xml"
-version = "0.36.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7649a7b4df05aed9ea7ec6f628c67c9953a43869b8bc50929569b2999d443fe"
-dependencies = [
- "memchr",
 ]
 
 [[package]]
@@ -1214,17 +1203,6 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
-
-[[package]]
-name = "rhoella"
-version = "0.3.26"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4357076132c8984c7c11bdd5bfafedda14017cd2e22cbb6c4e5e1fdd2c69a160"
-dependencies = [
- "serde",
- "serde_json",
- "unicode-normalization",
-]
 
 [[package]]
 name = "rmp"
@@ -1432,12 +1410,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tinyvec"
-version = "1.13.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
-
-[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1448,15 +1420,6 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
-
-[[package]]
-name = "unicode-normalization"
-version = "0.1.26"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
-dependencies = [
- "tinyvec",
-]
 
 [[package]]
 name = "unitsdb-rs"

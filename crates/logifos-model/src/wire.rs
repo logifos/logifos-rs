@@ -161,6 +161,27 @@ fn with_accent(fields: &Map<String, Value>, construct: Formula) -> Result<Formul
 
 /// Decodes plurimath's parallel sub/sup lists (null, a lone node, or an
 /// array) into aligned script pairs; a hole or a length mismatch refuses.
+/// Children of a container node: plurimath wraps one child bare and several
+/// in a Formula sequence, the engine's own shape is an array, and a null
+/// parameter is the empty container. Accept every spelling.
+fn children_or_single<'a>(
+    value: &'a Value,
+    path: &str,
+) -> Result<(Vec<&'a Value>, bool), WireError> {
+    match value {
+        Value::Null => Ok((Vec::new(), false)),
+        Value::Array(items) => Ok((items.iter().collect(), false)),
+        Value::Object(_) => Ok((vec![value], true)),
+        _ => Err(refusal(WireErrorCode::InvalidValue, path)),
+    }
+}
+
+/// The empty-slot marker of a paired script: plurimath spells `<none/>`
+/// Math::Function::None.
+fn is_none_function(value: &Value) -> bool {
+    value.get("class").and_then(Value::as_str) == Some("Math::Function::None")
+}
+
 fn script_pairs(
     subs: Value,
     sups: Value,
@@ -176,7 +197,8 @@ fn script_pairs(
                 for (index, item) in items.iter().enumerate() {
                     // A null slot is the vocabulary's empty slot: the
                     // MathML `<none/>` marker a paired script never had.
-                    if item.is_null() {
+                    // Plurimath spells the empty slot Math::Function::None.
+                    if item.is_null() || is_none_function(item) {
                         out.push(None);
                         continue;
                     }
@@ -189,6 +211,7 @@ fn script_pairs(
                 }
                 Ok(out)
             }
+            node if is_none_function(node) => Ok(vec![None]),
             node => Ok(vec![Some(decode_value(
                 node,
                 &pointer(path, side),
@@ -1346,7 +1369,11 @@ fn decode_node(
             styled_from_hints(hints, &hints_path, children, &value_path, depth, budget)
         }
         "Math::Formula::Mstyle" => {
-            closed(fields, &["value"], &fields_path)?;
+            closed(
+                fields,
+                &["value", "left_right_wrapper", "displaystyle"],
+                &fields_path,
+            )?;
             let value_path = pointer(&fields_path, "value");
             let children = required(fields, "value", &fields_path)?
                 .as_array()
@@ -1368,19 +1395,20 @@ fn decode_node(
         "Math::Function::Merror" | "Math::Function::Phantom" => {
             closed(fields, &["parameter_one"], &fields_path)?;
             let value_path = pointer(&fields_path, "parameter_one");
-            let children = required(fields, "parameter_one", &fields_path)?
-                .as_array()
-                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &value_path))?;
+            let (children, single) = children_or_single(
+                required(fields, "parameter_one", &fields_path)?,
+                &value_path,
+            )?;
             let nodes = children
                 .iter()
                 .enumerate()
                 .map(|(index, child)| {
-                    decode_value(
-                        child,
-                        &pointer(&value_path, &index.to_string()),
-                        depth + 1,
-                        budget,
-                    )
+                    let child_path = if single {
+                        value_path.clone()
+                    } else {
+                        pointer(&value_path, &index.to_string())
+                    };
+                    decode_value(child, &child_path, depth + 1, budget)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(match class {
@@ -1391,19 +1419,20 @@ fn decode_node(
         "Math::Function::Mpadded" => {
             closed(fields, &["parameter_one", "options"], &fields_path)?;
             let value_path = pointer(&fields_path, "parameter_one");
-            let children = required(fields, "parameter_one", &fields_path)?
-                .as_array()
-                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &value_path))?;
+            let (children, single) = children_or_single(
+                required(fields, "parameter_one", &fields_path)?,
+                &value_path,
+            )?;
             let nodes = children
                 .iter()
                 .enumerate()
                 .map(|(index, child)| {
-                    decode_value(
-                        child,
-                        &pointer(&value_path, &index.to_string()),
-                        depth + 1,
-                        budget,
-                    )
+                    let child_path = if single {
+                        value_path.clone()
+                    } else {
+                        pointer(&value_path, &index.to_string())
+                    };
+                    decode_value(child, &child_path, depth + 1, budget)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             let mut extents = [None; 5];
