@@ -6,8 +6,8 @@ use logifos_layout::{
     font::{FontProvider, FontResource},
     layout::{layout, Layout, LayoutError, LayoutOptions},
 };
-use logifos_svg::{emit, SvgOptions};
 use logifos_model::Formula;
+use logifos_svg::{emit, SvgOptions};
 
 fn render(body: &str) -> Result<Layout, LayoutError> {
     // The bare identifiers resolve through their plane-1 italic characters

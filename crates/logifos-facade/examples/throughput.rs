@@ -15,8 +15,8 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutOptions};
-use logifos_svg::{emit, SvgOptions};
 use logifos_model::Formula;
+use logifos_svg::{emit, SvgOptions};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::hint::black_box;
@@ -25,8 +25,8 @@ use std::time::Instant;
 /// The plurimath conversion boundary (rs#211): the notation source converts
 /// to this engine's Formula on plurimath's side.
 fn convert(source: &str) -> Result<Formula, String> {
-    let model = plurimath_facade::parse(source, "mathml")
-        .map_err(|error| format!("parse: {error}"))?;
+    let model =
+        plurimath_facade::parse(source, "mathml").map_err(|error| format!("parse: {error}"))?;
     let object = model
         .as_object()
         .ok_or_else(|| "parse: invalid model".to_owned())?;
