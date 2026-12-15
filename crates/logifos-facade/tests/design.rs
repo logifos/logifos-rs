@@ -130,8 +130,10 @@ fn a_constant_override_changes_the_render_deterministically() {
     let design = json!({"version": 1, "math_constants": {"fraction_rule_thickness": 0.5}});
     let first = rendered_svg(FRACTION, design.clone());
     assert_ne!(first, plain, "the override must change the bytes");
+    // Plurimath's model carries displaystyle true for <math>, so the
+    // fraction lays out in display style: the rule box is 14.4 wide.
     assert!(
-        first.contains("width=\"11.520000000000001\" height=\"12\""),
+        first.contains("width=\"14.4\" height=\"12\""),
         "the rule is now half an em tall: {first}"
     );
     let second = rendered_svg(FRACTION, design);
