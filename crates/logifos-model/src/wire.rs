@@ -927,13 +927,29 @@ fn decode_node(
                         )
                     })?;
                     let content = group_content(nodes);
-                    Ok(Formula::Styled {
-                        style: PresentationStyle {
-                            displaystyle: Some(displaystyle),
-                            ..PresentationStyle::default()
-                        },
-                        content: Box::new(content),
-                    })
+                    // Plurimath stacks the displaystyle outside a group's
+                    // wrapper (mrow is a nested Math::Formula too): one
+                    // Styled carries the hints, a nested Styled refuses at
+                    // the layout.
+                    match content {
+                        Formula::Styled {
+                            style: inner,
+                            content: inner_content,
+                        } => Ok(Formula::Styled {
+                            style: PresentationStyle {
+                                displaystyle: Some(displaystyle),
+                                ..inner
+                            },
+                            content: inner_content,
+                        }),
+                        content => Ok(Formula::Styled {
+                            style: PresentationStyle {
+                                displaystyle: Some(displaystyle),
+                                ..PresentationStyle::default()
+                            },
+                            content: Box::new(content),
+                        }),
+                    }
                 }
             }
         }
@@ -1575,6 +1591,14 @@ fn decode_node(
             let height = length("height")?;
             let depth = length("depth")?;
             Ok(Formula::Space(width, height, depth))
+        }
+        "Math::Function::Semantics" => {
+            closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
+            let value_path = pointer(&fields_path, "parameter_one");
+            match required(fields, "parameter_one", &fields_path)? {
+                Value::Null => Err(refusal(WireErrorCode::InvalidValue, &value_path)),
+                content => decode_value(content, &value_path, depth + 1, budget),
+            }
         }
         "Math::Function::Ms" => {
             closed(fields, &["parameter_one"], &fields_path)?;

@@ -85,11 +85,11 @@ fn typed_refusals_and_integrity_failures_are_counted_without_skips() {
     assert_eq!(report["total"], 6);
     assert_eq!(report["counts"], json!({"pass":0,"refusal":5,"failure":1}));
     for (category, count) in [
-        ("refusal:parse:malformed_xml", 1),
-        ("refusal:parse:unsafe_xml", 1),
-        ("refusal:transform:unsupported_attribute", 1),
-        // menclose transforms now and stops at the layout gate like the
-        // plain row.
+        // plurimath's parse refuses the malformed and the DOCTYPE source;
+        // the empty menclose stops at the wire decode; the fontsize source
+        // parses and stops at the layout gate like the plain row.
+        ("refusal:parse:PARSE_ERROR", 2),
+        ("refusal:transform:invalid_value", 1),
         ("refusal:layout:font_not_configured", 2),
         ("failure:input:hash_mismatch", 1),
     ] {
@@ -223,15 +223,21 @@ fn symlink_inputs_are_failures() {
 }
 
 #[test]
-fn writer_and_parser_resource_refusals_keep_distinct_stages() {
+fn large_sources_stop_at_their_stage_under_the_plurimath_converter() {
+    // The old converter's resource limits went with the syntax crates: the
+    // expansion converts through plurimath and stops at the layout gate
+    // (no font configured); the non-XML source refuses at parse.
     let expansion = format!("<math><mi>{}</mi></math>", ">".repeat(300_000));
     let excessive = vec![b'x'; 1_048_577];
     let corpus = Corpus::new(&[("expansion", expansion.as_bytes()), ("large", &excessive)]);
     let report = grade(&corpus.path(), None).unwrap();
     assert_eq!(report["counts"], json!({"pass":0,"refusal":2,"failure":0}));
-    assert_eq!(report["categories"]["refusal:writer:resource_limit"], 1);
-    assert_eq!(report["categories"]["refusal:parse:resource_limit"], 1);
-    assert!(report["stage_counts"]["roundtrip:pass:complete"].is_null());
+    assert_eq!(
+        report["categories"]["refusal:layout:font_not_configured"],
+        1
+    );
+    assert_eq!(report["categories"]["refusal:parse:PARSE_ERROR"], 1);
+    assert_eq!(report["stage_counts"]["roundtrip:pass:complete"], 1);
 }
 
 #[test]
@@ -302,11 +308,10 @@ fn presentation_containers_complete_the_grading_pipeline() {
     let report = grade(&corpus.path(), Some(&mut fonts)).unwrap();
     // The mpadded width is an authored metric now (Core 3.3.6.2), so the
     // case that used to refuse at the attribute completes the pipeline.
-    assert_eq!(report["counts"], json!({"pass":6,"refusal":3,"failure":0}));
-    assert_eq!(report["stage_counts"]["emit:pass:complete"], 6);
-    assert_eq!(
-        report["categories"]["refusal:transform:invalid_structure"],
-        2
-    );
+    // The semantics wrapper is plurimath's Math::Function::Semantics; the
+    // empty one refuses, the contented ones pass.
+    assert_eq!(report["counts"], json!({"pass":7,"refusal":2,"failure":0}));
+    assert_eq!(report["stage_counts"]["emit:pass:complete"], 7);
+    assert_eq!(report["categories"]["refusal:transform:invalid_value"], 1);
     assert_eq!(report["categories"]["refusal:layout:MISSING_GLYPH"], 1);
 }

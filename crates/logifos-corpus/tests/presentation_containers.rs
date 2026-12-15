@@ -59,18 +59,17 @@ fn svg(layout: &Layout) -> String {
 }
 
 #[test]
-fn a_mathbackground_panel_paints_through_the_pipeline() {
-    // Core 3.3.6.2: the panel rides the internal pipeline even though the
-    // wire keeps a typed refusal for it (plurimath's envelope has no slot).
+fn mathbackground_is_dropped_by_the_plurimath_conversion() {
+    // Core 3.3.6.2's mathbackground panel used to ride the internal
+    // pipeline; plurimath's mathml conversion drops the attribute
+    // (plurimath-rs#70), so no panel reaches the layout.
     let laid = render("<mstyle mathbackground='red'><mi>x</mi></mstyle>").unwrap();
     let mstyle_svg = svg(&laid);
-    assert!(mstyle_svg.contains("fill=\"red\""), "{mstyle_svg}");
+    assert!(!mstyle_svg.contains("fill=\"red\""), "{mstyle_svg}");
     assert!(mstyle_svg.matches("<path").count() >= 1, "{mstyle_svg}");
-    // An mpadded with authored metrics takes the padded-box path; the panel
-    // still wraps it.
     let padded = render("<mpadded width='2em' mathbackground='red'><mi>x</mi></mpadded>").unwrap();
     let padded_svg = svg(&padded);
-    assert!(padded_svg.contains("fill=\"red\""), "{padded_svg}");
+    assert!(!padded_svg.contains("fill=\"red\""), "{padded_svg}");
 }
 
 #[test]
@@ -84,6 +83,14 @@ fn visible_containers_have_row_layout_and_svg() {
         let row = render(&format!("<mrow>{content}</mrow>")).unwrap();
         for name in ["mstyle", "merror", "mpadded"] {
             let grouped = render(&format!("<{name}>{content}</{name}>")).unwrap();
+            if name != "mstyle" {
+                // plurimath keeps Math::Function::Merror and Mpadded and the
+                // layout wraps each group in its own HBox; metrics and
+                // glyphs equal the plain row's.
+                assert_eq!(grouped.tree.metrics(), row.tree.metrics(), "{name}");
+                assert_eq!(grouped.glyphs, row.glyphs, "{name}");
+                continue;
+            }
             assert_eq!(grouped.tree, row.tree, "{name}");
             assert_eq!(grouped.glyphs, row.glyphs, "{name}");
             assert_eq!(svg(&grouped), svg(&row), "{name}");
