@@ -3,10 +3,6 @@ use logifos_layout::font::{FontFace, FontProvider};
 use logifos_layout::layout::{layout as layout_formula, LayoutOptions};
 use logifos_model::{Formula, FORMULA_CONTRACT};
 use logifos_svg::{emit as emit_svg, SvgOptions};
-use logifos_syntax_latex::write as write_latex;
-use logifos_syntax_mathml::{
-    parse as parse_mathml, transform as transform_mathml, write as write_mathml,
-};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
@@ -50,6 +46,13 @@ fn formula_contract_value() -> Value {
 /// The pinned identity must name exactly this workspace's formula contract.
 fn contract_pinned(identity: &Value) -> bool {
     identity == &formula_contract_value()
+}
+
+/// The alternative text: plurimath's writer spells the model in the chosen
+/// notation (rs#211 — the syntax writers are plurimath's too).
+fn write_alt_text(formula: &Formula, format: &str) -> Result<String, ()> {
+    let model = formula.to_wire().map_err(|_| ())?;
+    plurimath_facade::writer::write(&model, format, &json!({})).map_err(|_| ())
 }
 
 pub(super) struct Failure {
@@ -735,19 +738,15 @@ fn execute(
             "limits":limits.as_value()}),
         "parse" => {
             let source = text(&request["source"], "/source")?;
-            let document = parse_mathml(source).map_err(|error| {
+            // The conversion is plurimath's: its facade parses the notation
+            // into the Formula model this boundary re-exports (rs#211).
+            let model = plurimath_facade::parse(source, "mathml").map_err(|error| {
                 let mut failure = fail("INVALID_SOURCE", "/source");
-                failure.message = format!("parse failed: {error}");
-                failure
-            })?;
-            let formula = transform_mathml(&document).map_err(|error| {
-                let mut failure = fail("TRANSFORM_FAILED", "/source");
-                failure.message = format!("transform failed: {error}");
-                failure
-            })?;
-            let model = formula.to_wire().map_err(|error| {
-                let mut failure = fail("WIRE_FAILED", "/source");
-                failure.message = format!("wire encode failed: {error}");
+                let message = error
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("invalid source");
+                failure.message = format!("parse failed: {message}");
                 failure
             })?;
             return Ok(json!({"model": model, "formula_contract": formula_contract_value()}));
@@ -826,11 +825,11 @@ fn execute(
             let desc = match design.alt_text {
                 AltText::None => None,
                 AltText::Mathml => Some(
-                    write_mathml(&formula)
+                    write_alt_text(&formula, "mathml")
                         .map_err(|_| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
                 ),
                 AltText::Latex => Some(
-                    write_latex(&formula)
+                    write_alt_text(&formula, "latex")
                         .map_err(|_| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
                 ),
             };

@@ -4,9 +4,6 @@ use logifos_layout::{
 };
 use logifos_model::{Formula, WireError, WireErrorCode, FORMULA_CONTRACT};
 use logifos_svg::{emit, SvgOptions};
-use logifos_syntax_mathml::{
-    parse, transform, write, ParseErrorKind, TransformErrorKind, WriteErrorKind,
-};
 use serde_json::{json, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,53 +111,22 @@ fn execute(
         return Ok(());
     }
     if kind == "latex" {
-        // The LaTeX syntax crate (gate 4): the same stages as the MathML
-        // path, through the LaTeX parser, transformer and canonical writer.
+        // The LaTeX conversion is plurimath's (rs#211): parse through its
+        // facade, the writer stage, and the round-trip law over its model.
         let text =
             std::str::from_utf8(source).map_err(|_| refusal("parse", "invalid_utf8".to_owned()))?;
-        let tokens = logifos_syntax_latex::parse(text).map_err(|e| {
-            refusal(
-                "parse",
-                match e.kind {
-                    logifos_syntax_latex::ParseErrorKind::InvalidUtf8 => "invalid_utf8",
-                    logifos_syntax_latex::ParseErrorKind::MalformedLatex => "malformed_latex",
-                    logifos_syntax_latex::ParseErrorKind::UnsupportedSyntax => "unsupported_syntax",
-                    logifos_syntax_latex::ParseErrorKind::ResourceLimit => "resource_limit",
-                }
-                .into(),
-            )
-        })?;
+        let model =
+            convert_plurimath(text, "latex").map_err(|failure| refused("parse", failure))?;
         passed("parse", observations);
-        let formula = logifos_syntax_latex::transform(&tokens).map_err(|e| {
-            refusal(
-                "transform",
-                match e.kind {
-                    logifos_syntax_latex::ParseErrorKind::MalformedLatex => "malformed_latex",
-                    logifos_syntax_latex::ParseErrorKind::UnsupportedSyntax => "unsupported_syntax",
-                    logifos_syntax_latex::ParseErrorKind::InvalidUtf8 => "invalid_utf8",
-                    logifos_syntax_latex::ParseErrorKind::ResourceLimit => "resource_limit",
-                }
-                .into(),
-            )
-        })?;
+        let formula = formula_of(&model).map_err(|failure| refused("transform", failure))?;
         passed("transform", observations);
-        let output = logifos_syntax_latex::write(&formula).map_err(|e| {
-            refusal(
-                "writer",
-                match e.kind {
-                    logifos_syntax_latex::WriteErrorKind::UnsupportedConstruct => {
-                        "unsupported_construct"
-                    }
-                    logifos_syntax_latex::WriteErrorKind::ResourceLimit => "resource_limit",
-                }
-                .into(),
-            )
-        })?;
+        let output = write_plurimath(&formula, "latex")
+            .map_err(|category| refusal("writer", category))?;
         passed("writer", observations);
-        let reparsed = logifos_syntax_latex::parse(&output).map_err(|_| {
+        let reparsed = convert_plurimath(&output, "latex").map_err(|_| {
             Observation::new("roundtrip", Outcome::Failure, "invalid_writer_output")
         })?;
-        let restored = logifos_syntax_latex::transform(&reparsed).map_err(|_| {
+        let restored = formula_of(&reparsed).map_err(|_| {
             Observation::new(
                 "roundtrip",
                 Outcome::Failure,
@@ -207,52 +173,19 @@ fn execute(
             "unsupported_input_kind",
         ));
     }
-    let document = parse(source).map_err(|e| {
-        refusal(
-            "parse",
-            match e.kind {
-                ParseErrorKind::InvalidUtf8 => "invalid_utf8",
-                ParseErrorKind::MalformedXml => "malformed_xml",
-                ParseErrorKind::UnsafeXml => "unsafe_xml",
-                ParseErrorKind::UnsupportedSyntax => "unsupported_syntax",
-                ParseErrorKind::ResourceLimit => "resource_limit",
-                ParseErrorKind::InvalidLimits => "invalid_limits",
-            }
-            .into(),
-        )
-    })?;
+    let text =
+        std::str::from_utf8(source).map_err(|_| refusal("parse", "invalid_utf8".to_owned()))?;
+    let model =
+        convert_plurimath(text, "mathml").map_err(|failure| refused("parse", failure))?;
     passed("parse", observations);
-    let formula = transform(&document).map_err(|e| {
-        refusal(
-            "transform",
-            match e.kind {
-                TransformErrorKind::UnsupportedElement => "unsupported_element",
-                TransformErrorKind::UnsupportedAttribute => "unsupported_attribute",
-                TransformErrorKind::UnsupportedOperator => "unsupported_operator",
-                TransformErrorKind::UnsupportedContent => "unsupported_content",
-                TransformErrorKind::InvalidStructure => "invalid_structure",
-                TransformErrorKind::ResourceLimit => "resource_limit",
-            }
-            .into(),
-        )
-    })?;
+    let formula = formula_of(&model).map_err(|failure| refused("transform", failure))?;
     passed("transform", observations);
-    let output = write(&formula).map_err(|e| {
-        refusal(
-            "writer",
-            match e.kind {
-                WriteErrorKind::InvalidStructure => "invalid_structure",
-                WriteErrorKind::UnsupportedOperator => "unsupported_operator",
-                WriteErrorKind::InvalidCharacter => "invalid_character",
-                WriteErrorKind::ResourceLimit => "resource_limit",
-            }
-            .into(),
-        )
-    })?;
+    let output = write_plurimath(&formula, "mathml")
+        .map_err(|category| refusal("writer", category))?;
     passed("writer", observations);
-    let reparsed = parse(&output)
+    let reparsed = convert_plurimath(&output, "mathml")
         .map_err(|_| Observation::new("roundtrip", Outcome::Failure, "invalid_writer_output"))?;
-    let restored = transform(&reparsed).map_err(|_| {
+    let restored = formula_of(&reparsed).map_err(|_| {
         Observation::new(
             "roundtrip",
             Outcome::Failure,
@@ -268,6 +201,64 @@ fn execute(
     }
     passed("roundtrip", observations);
     render(formula, fonts, observations, captured)
+}
+
+/// A plurimath conversion refusal as one observation: its stable error code
+/// is the category, its message the detail.
+fn refused(stage: &'static str, (category, detail): (String, Option<String>)) -> Observation {
+    let observation = Observation::new(stage, Outcome::Refusal, category);
+    match detail {
+        Some(detail) => observation.with_detail(detail),
+        None => observation,
+    }
+}
+
+/// The plurimath conversion boundary (rs#211): the notation source parses on
+/// plurimath's side into the Formula model this engine consumes.
+fn convert_plurimath(text: &str, notation: &str) -> Result<Value, (String, Option<String>)> {
+    plurimath_facade::parse(text, notation).map_err(|error| {
+        let message = error
+            .get("message")
+            .and_then(Value::as_str)
+            .filter(|message| !message.is_empty())
+            .map(str::to_owned);
+        let stable = |code: &str| {
+            !code.is_empty()
+                && code.len() <= 64
+                && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        };
+        let category = match error.get("code").and_then(Value::as_str) {
+            Some(code) if stable(code) => code.to_owned(),
+            _ => "conversion_error".to_owned(),
+        };
+        (category, message)
+    })
+}
+
+/// The converted model as the engine's Formula: the wire decode is lossless
+/// or names where it refused.
+fn formula_of(model: &Value) -> Result<Formula, (String, Option<String>)> {
+    let object = model
+        .as_object()
+        .ok_or(("invalid_model".to_owned(), None))?;
+    Formula::from_wire(object).map_err(|error| {
+        let category = match error.code {
+            WireErrorCode::MissingField => "missing_field",
+            WireErrorCode::InvalidValue => "invalid_value",
+            WireErrorCode::UnsupportedField => "unsupported_field",
+            WireErrorCode::UnsupportedClass => "unsupported_class",
+            WireErrorCode::UnsupportedOperator => "unsupported_operator",
+            WireErrorCode::ResourceLimit => "resource_limit",
+        };
+        (category.to_owned(), wire_gap(model, &error))
+    })
+}
+
+/// plurimath's writer spells the model in the notation; its failure is the
+/// writer stage's category.
+fn write_plurimath(formula: &Formula, notation: &str) -> Result<String, String> {
+    let model = formula.to_wire().map_err(|_| "encode_failed".to_owned())?;
+    plurimath_facade::writer::write(&model, notation, &json!({}))
 }
 
 /// The `formula_wire` document: the Formula wire model under `formula` and

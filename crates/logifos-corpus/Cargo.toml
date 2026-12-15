@@ -9,12 +9,11 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+plurimath-facade = { git = "https://github.com/plurimath/plurimath-rs", rev = "632752575b14504691b6b3c79cf8a8d8b4059956" }
 logifos-json = { path = "../logifos-json" }
 logifos-facade = { path = "../logifos-facade" }
 logifos-layout = { path = "../logifos-layout" }
 logifos-model = { path = "../logifos-model" }
-logifos-syntax-latex = { path = "../logifos-syntax-latex" }
-logifos-syntax-mathml = { path = "../logifos-syntax-mathml" }
 logifos-svg = { path = "../logifos-svg" }
 serde_json.workspace = true
 yaml-rust2 = "0.10"
