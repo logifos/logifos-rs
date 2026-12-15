@@ -26,29 +26,24 @@ fn tally_wire_refusals_over_the_corpus() {
         }
         let bytes = std::fs::read(&path).expect("case reads");
         let mut tally = |key: &str| *tallies.entry(key.to_owned()).or_default() += 1;
-        let parsed = logifos_syntax_mathml::parse(&bytes);
-        match parsed
-            .map_err(|error| format!("transform:parse_refused:{:?}", error.kind))
-            .and_then(|document| {
-                logifos_syntax_mathml::transform(&document).map_err(|error| {
-                    format!(
-                        "transform:{}:{}:{}",
-                        match error.kind {
-                            logifos_syntax_mathml::TransformErrorKind::UnsupportedElement =>
-                                "element",
-                            logifos_syntax_mathml::TransformErrorKind::UnsupportedAttribute =>
-                                "attribute",
-                            _ => "other",
-                        },
-                        error.element.local,
-                        error
-                            .attribute
-                            .as_ref()
-                            .map(|a| a.local.as_str())
-                            .unwrap_or("-")
-                    )
+        let parsed = std::str::from_utf8(&bytes)
+            .map_err(|_| "parse:invalid_utf8".to_owned())
+            .and_then(|source| {
+                plurimath_facade::parse(source, "mathml").map_err(|error| {
+                    let code = error
+                        .get("code")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("refused");
+                    format!("parse:{code}")
                 })
-            }) {
+            })
+            .and_then(|model| {
+                logifos_model::Formula::from_wire(
+                    model.as_object().unwrap_or(&serde_json::Map::new()),
+                )
+                .map_err(|error| format!("transform:{:?}", error.code))
+            });
+        match parsed {
             Err(kind) => tally(&kind),
             Ok(formula) => match formula.to_wire() {
                 Ok(_) => tally("encoded"),

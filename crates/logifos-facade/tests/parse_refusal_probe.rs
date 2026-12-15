@@ -28,15 +28,25 @@ fn print_parse_refusals_over_the_corpus() {
             .expect("named")
             .to_string_lossy()
             .to_string();
-        match logifos_syntax_mathml::parse(&bytes) {
-            Err(error) => {
-                *tallies.entry(format!("{error:?} :: {name}")).or_default() += 1;
-            }
-            Ok(document) => {
-                if let Err(error) = logifos_syntax_mathml::transform(&document) {
-                    *tallies.entry(format!("{error:?} :: {name}")).or_default() += 1;
-                }
-            }
+        let parsed = std::str::from_utf8(&bytes)
+            .map_err(|_| "invalid_utf8".to_owned())
+            .and_then(|source| {
+                plurimath_facade::parse(source, "mathml").map_err(|error| {
+                    let code = error
+                        .get("code")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("refused");
+                    format!("parse:{code}")
+                })
+            })
+            .and_then(|model| {
+                logifos_model::Formula::from_wire(
+                    model.as_object().unwrap_or(&serde_json::Map::new()),
+                )
+                .map_err(|error| format!("transform:{:?}", error.code))
+            });
+        if let Err(error) = parsed {
+            *tallies.entry(format!("{error:?} :: {name}")).or_default() += 1;
         }
     }
     for (key, count) in &tallies {

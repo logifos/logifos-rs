@@ -690,8 +690,7 @@ dependencies = [
  "logifos-layout",
  "logifos-model",
  "logifos-svg",
- "logifos-syntax-latex",
- "logifos-syntax-mathml",
+ "plurimath-facade",
  "serde_json",
  "sha2 0.10.8",
  "yaml-rust2",
@@ -707,8 +706,6 @@ dependencies = [
  "logifos-layout",
  "logifos-model",
  "logifos-svg",
- "logifos-syntax-latex",
- "logifos-syntax-mathml",
  "plurimath-facade",
  "serde_json",
  "sha2 0.10.8",
@@ -753,22 +750,6 @@ name = "logifos-svg"
 version = "0.1.1"
 dependencies = [
  "logifos-layout",
- "xmlparser",
-]
-
-[[package]]
-name = "logifos-syntax-latex"
-version = "0.1.1"
-dependencies = [
- "logifos-model",
-]
-
-[[package]]
-name = "logifos-syntax-mathml"
-version = "0.1.1"
-dependencies = [
- "logifos-json",
- "logifos-model",
  "xmlparser",
 ]
 

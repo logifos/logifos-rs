@@ -9,7 +9,7 @@ use logifos_layout::{
     font::FontProvider,
     layout::{layout, LayoutOptions},
 };
-use logifos_syntax_mathml::{parse, transform};
+use logifos_model::Formula;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -85,14 +85,9 @@ fn audit_fonts() -> Vec<AuditFont> {
 }
 
 fn missing_char_for(bytes: &[u8], fonts: &mut FontProvider) -> Option<char> {
-    let document = match parse(bytes) {
-        Ok(document) => document,
-        Err(_) => return None,
-    };
-    let formula = match transform(&document) {
-        Ok(formula) => formula,
-        Err(_) => return None,
-    };
+    let text = std::str::from_utf8(bytes).ok()?;
+    let model = plurimath_facade::parse(text, "mathml").ok()?;
+    let formula = Formula::from_wire(model.as_object()?).ok()?;
     match layout(
         &formula,
         fonts,

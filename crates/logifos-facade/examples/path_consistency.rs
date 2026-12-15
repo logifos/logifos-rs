@@ -20,7 +20,6 @@ use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutOptions};
 use logifos_model::Formula;
 use logifos_svg::{emit, SvgOptions};
-use logifos_syntax_mathml::{parse, transform, write};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -28,9 +27,19 @@ use std::{
     path::Path,
 };
 
+/// The plurimath conversion boundary (rs#211): the source converts to the
+/// Formula on plurimath's side.
+fn convert(bytes: &[u8]) -> Result<Formula, String> {
+    let source = std::str::from_utf8(bytes).map_err(|_| "parse: invalid utf8".to_owned())?;
+    let model = plurimath_facade::parse(source, "mathml").map_err(|e| format!("parse: {e:?}"))?;
+    let object = model
+        .as_object()
+        .ok_or_else(|| "parse: invalid model".to_owned())?;
+    Formula::from_wire(object).map_err(|e| format!("transform: {e:?}"))
+}
+
 fn native(bytes: &[u8], fonts: &mut FontProvider) -> Result<(Formula, String), String> {
-    let document = parse(bytes).map_err(|e| format!("parse: {e:?}"))?;
-    let formula = transform(&document).map_err(|e| format!("transform: {e:?}"))?;
+    let formula = convert(bytes)?;
     let laid = layout(
         &formula,
         fonts,
@@ -196,7 +205,9 @@ fn main() {
                     corpus.both += 1;
                     let differs = theirs != ours;
                     let drawing_differs = differs && !same_drawing(theirs, ours);
-                    let written = write(formula).expect("a laid-out formula writes back");
+                    let wire = formula.to_wire().expect("a laid-out formula encodes");
+                    let written = plurimath_facade::writer::write(&wire, "mathml", &json!({}))
+                        .expect("a laid-out formula writes back");
                     for text in operators(&written) {
                         let operator = format!("Operator({text:?})");
                         if let Some(back) = crossing(&text) {

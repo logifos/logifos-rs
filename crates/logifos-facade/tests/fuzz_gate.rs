@@ -379,20 +379,29 @@ const MATHML_TOKENS: [&str; 24] = [
     "&hearts;",
 ];
 
-/// A document that parses is carried on through every stage that consumes
-/// it; none of them may panic on what an arbitrary document says.
-fn carry(document: &logifos_syntax_mathml::MathmlDocument) {
-    let Ok(formula) = logifos_syntax_mathml::transform(document) else {
+/// A source that converts is carried on through every stage that consumes
+/// the model; none of them may panic on what an arbitrary document says.
+fn carry(model: &serde_json::Value) {
+    let Some(object) = model.as_object() else {
         return;
     };
-    let _ = logifos_syntax_mathml::write(&formula);
+    let Ok(formula) = Formula::from_wire(object) else {
+        return;
+    };
+    let _ = write_spelled(&formula);
     let Ok(wire) = formula.to_wire() else {
         return;
     };
     if let Ok(decoded) = Formula::from_wire(wire.as_object().expect("wire is an object")) {
         let _ = decoded.to_wire();
-        let _ = logifos_syntax_mathml::write(&decoded);
+        let _ = write_spelled(&decoded);
     }
+}
+
+/// plurimath's writer spells the model in the notation (rs#211).
+fn write_spelled(formula: &Formula) -> Result<String, String> {
+    let wire = formula.to_wire().map_err(|error| format!("{error:?}"))?;
+    plurimath_facade::writer::write(&wire, "mathml", &serde_json::json!({}))
 }
 
 #[test]
@@ -413,8 +422,9 @@ fn mutations_of_mathml_never_panic_the_syntax_parser() {
             } else {
                 mutator.mutate(source.as_bytes())
             };
-            if let Ok(document) = logifos_syntax_mathml::parse(&bytes) {
-                carry(&document);
+            let text = String::from_utf8_lossy(&bytes);
+            if let Ok(model) = plurimath_facade::parse(&text, "mathml") {
+                carry(&model);
             }
         }
     }

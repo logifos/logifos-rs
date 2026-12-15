@@ -24,8 +24,11 @@ fn print_unclaimed_operator_texts() {
             continue;
         }
         let bytes = std::fs::read(&path).expect("case reads");
-        if let Ok(document) = logifos_syntax_mathml::parse(&bytes) {
-            if let Ok(formula) = logifos_syntax_mathml::transform(&document) {
+        let Ok(source) = std::str::from_utf8(&bytes) else {
+            continue;
+        };
+        if let Ok(model) = plurimath_facade::parse(source, "mathml") {
+            if let Ok(formula) = Formula::from_wire(model.as_object().unwrap_or(&serde_json::Map::new())) {
                 walk(&formula, &mut texts);
             }
         }

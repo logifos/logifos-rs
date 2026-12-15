@@ -16,11 +16,22 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutOptions};
 use logifos_svg::{emit, SvgOptions};
-use logifos_syntax_mathml::{parse, transform};
+use logifos_model::Formula;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::hint::black_box;
 use std::time::Instant;
+
+/// The plurimath conversion boundary (rs#211): the notation source converts
+/// to this engine's Formula on plurimath's side.
+fn convert(source: &str) -> Result<Formula, String> {
+    let model = plurimath_facade::parse(source, "mathml")
+        .map_err(|error| format!("parse: {error}"))?;
+    let object = model
+        .as_object()
+        .ok_or_else(|| "parse: invalid model".to_owned())?;
+    Formula::from_wire(object).map_err(|error| format!("transform: {error}"))
+}
 
 fn request(value: &Value) -> Value {
     let bytes = value.to_string().into_bytes();
@@ -120,8 +131,7 @@ fn main() {
         // The native stages answer a size or the stage's own refusal text.
         type Timed = Result<usize, String>;
         let hot = || -> Timed {
-            let document = parse(source).map_err(|error| format!("parse: {error}"))?;
-            let formula = transform(&document).map_err(|error| format!("transform: {error}"))?;
+            let formula = convert(source)?;
             let laid = layout(&formula, &mut loaded, options)
                 .map_err(|error| format!("layout: {}", error.code()))?;
             Ok(emit(&laid.tree, &laid.glyphs, &SvgOptions::default())
