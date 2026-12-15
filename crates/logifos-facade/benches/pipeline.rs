@@ -186,15 +186,18 @@ fn render(c: &mut Criterion) {
     group.finish();
 }
 
-/// A render request of `source` carrying `font` as its only face.
-fn render_request(source: &str, font: &[u8]) -> Vec<u8> {
+/// A render request of `source` carrying `font` as its only face. None when
+/// the boundary refuses the shape (the mstack Stackrel shape, plurimath-rs#70).
+fn render_request(source: &str, font: &[u8]) -> Option<Vec<u8>> {
     let parse_request = format!(
         "{{\"abi_version\":1,\"schema_version\":1,\"op\":\"parse\",\"format\":\"mathml\",\"source\":{}}}",
         serde_json::to_string(source).unwrap()
     );
     let parsed: serde_json::Value =
         serde_json::from_slice(&request_bytes(parse_request.as_bytes())).unwrap();
-    assert_eq!(parsed["ok"], true, "{source}");
+    if parsed["ok"] != true {
+        return None;
+    }
     let request = serde_json::json!({
         "abi_version": 1,
         "schema_version": 1,
@@ -214,8 +217,10 @@ fn render_request(source: &str, font: &[u8]) -> Vec<u8> {
     });
     let request = request.to_string().into_bytes();
     let reply: serde_json::Value = serde_json::from_slice(&request_bytes(&request)).unwrap();
-    assert_eq!(reply["ok"], true, "{source}: {reply}");
-    request
+    if reply["ok"] != true {
+        return None;
+    }
+    Some(request)
 }
 
 fn boundary(c: &mut Criterion) {
@@ -227,7 +232,9 @@ fn boundary(c: &mut Criterion) {
             serde_json::to_string(&source).unwrap()
         )
         .into_bytes();
-        let render = render_request(&source, &font);
+        let Some(render) = render_request(&source, &font) else {
+            continue;
+        };
         group.bench_with_input(
             BenchmarkId::new("parse", name),
             &parse_request,
