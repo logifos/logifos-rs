@@ -84,12 +84,13 @@ LICENSES = (
     ("Unicode-3.0", ("UNICODE LICENSE V3",)),
     ("Apache-2.0", ("Apache License", "Version 2.0, January 2004")),
     ("BSD-3-Clause", ("Redistribution and use in source and binary forms", "Neither the name of")),
+    ("BSD-2-Clause", ("Redistribution and use in source and binary forms", "Redistributions in binary form must reproduce the above copyright")),
     ("Zlib", ("This software is provided 'as-is'",)),
     ("MIT", ("Permission is hereby granted, free of charge",)),
 )
 # Of the licenses joined by OR in a declaration, one notice is carried: the
 # first of these the package provides. BSD-3-Clause leads by the owner's policy.
-PREFERENCE = ("BSD-3-Clause", "MIT", "Zlib", "Apache-2.0", "Unicode-3.0")
+PREFERENCE = ("BSD-3-Clause", "BSD-2-Clause", "MIT", "Zlib", "Apache-2.0", "Unicode-3.0")
 
 BSD_3_CLAUSE = """Redistribution and use in source and binary forms, with or without \
 modification, are permitted provided that the following conditions are met:
