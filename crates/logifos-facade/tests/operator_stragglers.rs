@@ -28,7 +28,9 @@ fn print_unclaimed_operator_texts() {
             continue;
         };
         if let Ok(model) = plurimath_facade::parse(source, "mathml") {
-            if let Ok(formula) = Formula::from_wire(model.as_object().unwrap_or(&serde_json::Map::new())) {
+            if let Ok(formula) =
+                Formula::from_wire(model.as_object().unwrap_or(&serde_json::Map::new()))
+            {
                 walk(&formula, &mut texts);
             }
         }
