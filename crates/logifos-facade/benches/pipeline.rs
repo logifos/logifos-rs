@@ -23,7 +23,6 @@ use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutOptions};
 use logifos_model::Formula;
 use logifos_svg::{emit, SvgOptions};
-use logifos_syntax_mathml::{parse, transform, write};
 use sha2::{Digest, Sha256};
 use std::hint::black_box;
 use std::time::Duration;
@@ -121,21 +120,27 @@ fn options() -> LayoutOptions {
     }
 }
 
+/// The plurimath conversion boundary (rs#211): the notation source converts
+/// to this engine's Formula on plurimath's side.
+fn convert(source: &str) -> Formula {
+    let model = plurimath_facade::parse(source, "mathml").unwrap();
+    Formula::from_wire(model.as_object().unwrap()).unwrap()
+}
+
+fn write_spelled(formula: &Formula) -> String {
+    let wire = formula.to_wire().unwrap();
+    plurimath_facade::writer::write(&wire, "mathml", &serde_json::json!({})).unwrap()
+}
+
 fn syntax(c: &mut Criterion) {
     let mut group = c.benchmark_group("syntax");
     for (name, source) in shapes() {
-        group.bench_with_input(BenchmarkId::new("parse", name), &source, |b, source| {
-            b.iter(|| parse(black_box(source)).unwrap())
+        group.bench_with_input(BenchmarkId::new("convert", name), &source, |b, source| {
+            b.iter(|| convert(black_box(source)))
         });
-        let document = parse(&source).unwrap();
-        group.bench_with_input(
-            BenchmarkId::new("transform", name),
-            &document,
-            |b, document| b.iter(|| transform(black_box(document)).unwrap()),
-        );
-        let formula = transform(&document).unwrap();
+        let formula = convert(&source);
         group.bench_with_input(BenchmarkId::new("write", name), &formula, |b, formula| {
-            b.iter(|| write(black_box(formula)).unwrap())
+            b.iter(|| write_spelled(black_box(formula)))
         });
     }
     group.finish();
@@ -144,7 +149,7 @@ fn syntax(c: &mut Criterion) {
 fn wire(c: &mut Criterion) {
     let mut group = c.benchmark_group("wire");
     for (name, source) in shapes() {
-        let formula = transform(&parse(&source).unwrap()).unwrap();
+        let formula = convert(&source);
         let model = formula.to_wire().unwrap();
         group.bench_with_input(BenchmarkId::new("encode", name), &formula, |b, formula| {
             b.iter(|| black_box(formula).to_wire().unwrap())
@@ -160,7 +165,7 @@ fn render(c: &mut Criterion) {
     let bytes = font();
     let mut group = c.benchmark_group("render");
     for (name, source) in shapes() {
-        let formula = transform(&parse(&source).unwrap()).unwrap();
+        let formula = convert(&source);
         let mut fonts = provider(&bytes);
         group.bench_with_input(BenchmarkId::new("layout", name), &formula, |b, formula| {
             b.iter(|| layout(black_box(formula), &mut fonts, options()).unwrap())

@@ -7,7 +7,7 @@ use logifos_layout::{
     layout::{layout, Layout, LayoutError, LayoutOptions},
 };
 use logifos_svg::{emit, SvgOptions};
-use logifos_syntax_mathml::{parse, transform};
+use logifos_model::Formula;
 
 fn render(body: &str) -> Result<Layout, LayoutError> {
     // The bare identifiers resolve through their plane-1 italic characters
@@ -37,7 +37,9 @@ fn render(body: &str) -> Result<Layout, LayoutError> {
         &["test"],
     )
     .unwrap();
-    let formula = transform(&parse(format!("<math>{body}</math>")).unwrap()).unwrap();
+    let source = format!("<math>{body}</math>");
+    let model = plurimath_facade::parse(&source, "mathml").unwrap();
+    let formula = Formula::from_wire(model.as_object().unwrap()).unwrap();
     layout(
         &formula,
         &mut fonts,
