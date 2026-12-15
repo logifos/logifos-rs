@@ -10,15 +10,14 @@ repository.workspace = true
 
 # Reserved pipeline boundaries; remove each exemption when the facade calls it.
 [package.metadata.cargo-machete]
-ignored = ["logifos-layout", "logifos-model", "logifos-svg", "logifos-syntax-mathml"]
+ignored = ["logifos-layout", "logifos-model", "logifos-svg"]
 
 [dependencies]
 logifos-json = { path = "../logifos-json" }
 logifos-model = { path = "../logifos-model" }
-logifos-syntax-latex = { path = "../logifos-syntax-latex" }
-logifos-syntax-mathml = { path = "../logifos-syntax-mathml" }
 logifos-layout = { path = "../logifos-layout" }
 logifos-svg = { path = "../logifos-svg" }
+plurimath-facade = { git = "https://github.com/plurimath/plurimath-rs", rev = "632752575b14504691b6b3c79cf8a8d8b4059956" }
 serde_json = { workspace = true }
 base64 = "=0.22.1"
 sha2 = "=0.10.8"
