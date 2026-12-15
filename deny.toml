@@ -15,8 +15,12 @@ ignore = []
 # build through rb-sys and bindgen, whose build-only chain (clang-sys,
 # libloading) carries the Apache-2.0 and ISC terms. The python feature's
 # pyo3 chain pulls target-lexicon under the Apache-2.0 LLVM exception.
+# The conversion boundary (rs#211) is plurimath's: plurimath-facade and its
+# ecosystem (amath, latexmath, umath, asciiunits, unitsdb, moxml, lutaml)
+# carry BSD-2-Clause.
 allow = [
     "MIT",
+    "BSD-2-Clause",
     "BSD-3-Clause",
     "Unicode-3.0",
     "Zlib",
@@ -46,4 +50,14 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = ["https://github.com/fontist/fontisan-rs"]
+allow-git = [
+    "https://github.com/fontist/fontisan-rs",
+    "https://github.com/plurimath/plurimath-rs",
+    "https://github.com/plurimath/amath-rs",
+    "https://github.com/plurimath/latexmath-rs",
+    "https://github.com/plurimath/umath-rs",
+    "https://github.com/unitsml/asciiunits-rs",
+    "https://github.com/unitsml/unitsdb-rs",
+    "https://github.com/lutaml/moxml-rs",
+    "https://github.com/lutaml/lutaml-rs",
+]
