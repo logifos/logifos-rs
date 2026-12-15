@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What logifos-rs is
 
-A Rust workspace rendering math formulas to deterministic SVG. The central model is the Plurimath Formula model (the `{class, fields}` source contract of plurimath-rs), mirrored as a typed Rust tree in `logifos-model`. Syntax crates transform syntax models into Formula and back; `logifos-layout` lowers Formula into a box tree; `logifos-svg` emits deterministic SVG. Fonts and the OpenType MATH table come through Fontisan; PNG is delegated to claricle/svgpng. Clean-room: no Lasem code and no Lasem relation. Read `docs/PLAN.adoc` for the phased architecture and the recorded decisions; the workspace `../CLAUDE.md` carries the cross-repo lockstep rules.
+A Rust workspace rendering math formulas to deterministic SVG. The central model is the Plurimath Formula model (the `{class, fields}` source contract of plurimath-rs), mirrored as a typed Rust tree in `logifos-model`. **The engine never handles math syntax (rs#211)**: parsing and writing MathML/LaTeX/AsciiMath belong to plurimath — `logifos-facade` converts through `plurimath-facade` and consumes its Formula model. `logifos-layout` lowers Formula into a box tree; `logifos-svg` emits deterministic SVG. Fonts and the OpenType MATH table come through Fontisan; PNG is delegated to claricle/svgpng. Clean-room: no Lasem code and no Lasem relation. Read `docs/PLAN.adoc` for the phased architecture and the recorded decisions; the workspace `../CLAUDE.md` carries the cross-repo lockstep rules.
 
 ## Commands
 
@@ -20,7 +20,6 @@ cargo test -p logifos-corpus --test coverage_audit -- --ignored --nocapture    #
 cargo run --release -p logifos-facade --example path_consistency   # native stages against the facade, SVG per corpus case; ranks the tokens the wire changed (needs the corpora and STIX Two Math fetched)
 cargo run --release -p logifos-corpus -- --reference > corpus/reference/report.json   # the scoreboard snapshot; refresh it in its own PR after a rendering change
 cargo run -p logifos-corpus -- --canon <renderer>   # the canon comparison (#27); then node scripts/build-canon-review.mjs for the review set under corpus/canon/review/
-cargo run -p logifos-syntax-latex --example latex_census -- roundtrip   # the LaTeX crate's corpus censuses over corpus/reference/katex/derived (roundtrip | vocabulary | refusers | ops); the vocabulary batch planner
 python3 scripts/export-formula-wire.py --facade <libplurimath_facade> --plurimath-rs <checkout> --out corpus/reference/katex-wire   # the plurimath export (#94), then logifos-corpus on its manifest and the wire_census example over it
 LOGIFOS_FUZZ_ITERATIONS=60000 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos-facade --test fuzz_gate    # a sustained fuzz run (CI keeps 512 mutations per seed family)
 cargo bench --locked -j 1 -p logifos-facade --bench pipeline   # the criterion target; CI keeps a baseline per commit
@@ -34,20 +33,19 @@ CI checks: `gh api repos/logifos/logifos-rs/commits/<sha>/check-runs`. "Spell Ch
 
 - `logifos-model`: the typed Formula tree, presentation hints (`PresentationStyle`), and the wire model (`wire.rs`: encode/decode against `FORMULA_CONTRACT`; nothing is dropped silently, unsupported shapes refuse typed).
 - `logifos-json`: bounded JSON decoding (depth and size bounds in one place).
-- `logifos-syntax-mathml`: parser, transformer into Formula, writer back. A new syntax is a new `logifos-syntax-*` crate plus its transformer; layout and rendering never change (OCP).
 - `logifos-layout`: Formula to a box tree (rows, scripts, fractions, radicals, tables, stacks, menclose, mpadded), with Fontisan metrics and the OpenType MATH table.
 - `logifos-svg`: byte-stable SVG emission (fixed ordering, no timestamps).
-- `logifos-facade`: the single entry for every runtime: a JSON request boundary with ops `negotiate`, `parse`, `transform`, `render` (`src/wire.rs`, `src/ffi.rs`), versioned through `contracts/*.schema.json` and `contracts/pins.json`. The boundary never panics; it refuses with typed errors (code, path, stage).
+- `logifos-facade`: the single entry for every runtime: a JSON request boundary with ops `negotiate`, `parse`, `transform`, `render` (`src/wire.rs`, `src/ffi.rs`), versioned through `contracts/*.schema.json` and `contracts/pins.json`. `parse` and the alternative-text writers delegate to `plurimath-facade` (the conversion is plurimath's; rs#211). The boundary never panics; it refuses with typed errors (code, path, stage).
 - `logifos-ffi`: the C ABI over the facade; `src/ruby.rs` is the magnus module (`Logifos::Native`) behind the `ruby` feature, consumed by logifos-ruby's MRI extension, and `src/python.rs` is the pyo3 module behind the `python` feature (`python-extension` adds `pyo3/extension-module`), consumed by logifos-python's native crate.
 - `logifos-wasm`: the WASM entry.
-- `logifos-corpus`: grading over the reference corpora (`corpus/reference/sources.json`, `report.json`) and the conformance snapshot `tests/conformance-report.json`. A case's `input_kind` selects its entry into the pipeline: `mathml` runs the syntax stages, `bootstrap-request` sends a facade envelope verbatim, `formula_wire` carries a pre-converted Formula wire model with its contract and enters at layout, `conversion_refused` records the converter's refusal at a `conversion` stage (`scripts/export-formula-wire.py` derives both from a fetched corpus through plurimath's native facade; the `wire_census` example counts the wire's gaps over the export), `latex` refuses until the LaTeX syntax crate lands.
+- `logifos-corpus`: grading over the reference corpora (`corpus/reference/sources.json`, `report.json`) and the conformance snapshot `tests/conformance-report.json`. A case's `input_kind` selects its entry into the pipeline: `mathml` and `latex` convert through plurimath's facade and enter at the wire, `bootstrap-request` sends a facade envelope verbatim, `formula_wire` carries a pre-converted Formula wire model with its contract and enters at layout, `conversion_refused` records the converter's refusal at a `conversion` stage (`scripts/export-formula-wire.py` derives both from a fetched corpus through plurimath's native facade; the `wire_census` example counts the wire's gaps over the export).
 
 `deny.toml` audits with `all-features = true`, so the `ruby` feature's magnus and rb-sys build chain (clang-sys, libloading, bindgen) is in the license and advisory graph even though it is build-only.
 
 ## Conventions
 
 - Every runtime enters through `logifos-facade`'s JSON boundary; every request carries its options, and every refusal is typed with a code, a JSON path and a stage.
-- Formula transformations are deliberate: parse, transform, write and reparse is the identical tree, and the writer emits the canonical spelling (for example, a defaulted italic single-character `mi` writes bare).
+- The conversion boundary is plurimath's: a source converts through `plurimath-facade` into the Formula wire; the corpus's writer and round-trip stages check the spelling through plurimath's writer.
 - A rendering change supersedes the pinned outcomes: update the committed snapshots deliberately in the engine PR, and leave `logifos-testsuite`'s desired-render regeneration to the owner.
 - Record user-visible changes under Unreleased in `CHANGELOG.md` (CONTRIBUTING asks for it).
 - License MIT; authors Ribose Inc. PR bodies go through `--body-file`; never commit to or push main, never merge, never push tags.

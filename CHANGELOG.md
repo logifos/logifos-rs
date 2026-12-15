@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+The engine stops handling math syntax (rs#211): the two syntax crates
+(`logifos-syntax-mathml` and `logifos-syntax-latex`, their parsers,
+transformers and writers) are deleted, and the conversion is plurimath's.
+The facade's `parse` op delegates to `plurimath-facade`'s mathml parser
+and the alternative-text writers to plurimath's writer (mathml/latex);
+the corpus pipeline's mathml and latex stages convert through the same
+boundary. The workspace pins `serde`/`serde_json` down to the versions
+`plurimath-facade` exact-pins (1.0.219 / 1.0.140), breaking the
+dependency resolution web on our side. The corpus's parser-dependent
+outcomes (categories, snapshots, the scoreboard) are re-derived against
+plurimath's parser.
+
 The design's center-on-axis placement no longer refuses rows whose
 centring shift exceeds their descent (rs#210, caught by the audit
 round's real-font end-to-end render): with `structures.bracket.
