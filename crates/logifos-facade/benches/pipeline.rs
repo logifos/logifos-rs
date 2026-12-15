@@ -121,10 +121,11 @@ fn options() -> LayoutOptions {
 }
 
 /// The plurimath conversion boundary (rs#211): the notation source converts
-/// to this engine's Formula on plurimath's side.
-fn convert(source: &str) -> Formula {
-    let model = plurimath_facade::parse(source, "mathml").unwrap();
-    Formula::from_wire(model.as_object().unwrap()).unwrap()
+/// to this engine's Formula on plurimath's side. None when the conversion
+/// refuses the shape (the mstack Stackrel shape, plurimath-rs#70).
+fn convert(source: &str) -> Option<Formula> {
+    let model = plurimath_facade::parse(source, "mathml").ok()?;
+    Formula::from_wire(model.as_object()?).ok()
 }
 
 fn write_spelled(formula: &Formula) -> String {
@@ -138,7 +139,9 @@ fn syntax(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("convert", name), &source, |b, source| {
             b.iter(|| convert(black_box(source)))
         });
-        let formula = convert(&source);
+        let Some(formula) = convert(&source) else {
+            continue;
+        };
         group.bench_with_input(BenchmarkId::new("write", name), &formula, |b, formula| {
             b.iter(|| write_spelled(black_box(formula)))
         });
@@ -149,7 +152,9 @@ fn syntax(c: &mut Criterion) {
 fn wire(c: &mut Criterion) {
     let mut group = c.benchmark_group("wire");
     for (name, source) in shapes() {
-        let formula = convert(&source);
+        let Some(formula) = convert(&source) else {
+            continue;
+        };
         let model = formula.to_wire().unwrap();
         group.bench_with_input(BenchmarkId::new("encode", name), &formula, |b, formula| {
             b.iter(|| black_box(formula).to_wire().unwrap())
@@ -165,7 +170,9 @@ fn render(c: &mut Criterion) {
     let bytes = font();
     let mut group = c.benchmark_group("render");
     for (name, source) in shapes() {
-        let formula = convert(&source);
+        let Some(formula) = convert(&source) else {
+            continue;
+        };
         let mut fonts = provider(&bytes);
         group.bench_with_input(BenchmarkId::new("layout", name), &formula, |b, formula| {
             b.iter(|| layout(black_box(formula), &mut fonts, options()).unwrap())
