@@ -11,11 +11,12 @@ pub const MAX_DEPTH: usize = 64;
 /// Maximum decoded JSON values in one request, counting object keys. A
 /// flat array is depth 1 and its byte size says nothing about how many
 /// values it decodes into, so the count is bounded while decoding: the
-/// worst-case materialized allocation (500k boxed values plus the Vec's
-/// doubling overshoot, about 33 MB) stays inside the WASM artifact's
+/// worst-case materialized allocation (250k boxed values plus the Vec's
+/// doubling overshoot, ~28 MB at the 72-byte serde_json::Value the
+/// arbitrary_precision feature carries) stays inside the WASM artifact's
 /// 64 MiB linear memory with the request riding along, and the refusal
 /// is a typed limit instead of a trap that invalidates the instance.
-pub const MAX_VALUES: usize = 500_000;
+pub const MAX_VALUES: usize = 250_000;
 
 /// A bounded diagnostic without caller content.
 #[derive(Debug)]
