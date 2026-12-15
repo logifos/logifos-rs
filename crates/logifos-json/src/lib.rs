@@ -187,8 +187,27 @@ impl<'de, 'a> de::Visitor<'de> for StrictVisitor<'a> {
         Ok(Value::Array(values))
     }
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+        // serde_json's arbitrary_precision feature (unified in by a shared
+        // dependency) delivers a number that is not a plain in-range integer
+        // as a one-entry map keyed by its private number token. Keep the
+        // strict finite-number contract: parse the spelling, refuse
+        // non-finite and out-of-range values.
+        let first = map.next_key::<String>()?;
+        if first.as_deref() == Some("$serde_json::private::Number") {
+            let spelling: String = map.next_value()?;
+            return number_from_spelling(&spelling)
+                .ok_or_else(|| de::Error::custom("nonfinite JSON number"));
+        }
         let mut values = Map::new();
-        while let Some(key) = map.next_key::<String>()? {
+        let mut pending = first;
+        loop {
+            let key = match pending.take() {
+                Some(key) => key,
+                None => match map.next_key::<String>()? {
+                    Some(key) => key,
+                    None => break,
+                },
+            };
             self.0.charge().map_err(de::Error::custom)?;
             if values.contains_key(&key) {
                 return Err(de::Error::custom("duplicate object key"));
@@ -199,6 +218,27 @@ impl<'de, 'a> de::Visitor<'de> for StrictVisitor<'a> {
         }
         Ok(Value::Object(values))
     }
+}
+
+/// A number spelled as serde_json's arbitrary-precision token: the strict
+/// contract keeps in-range integers exact and finite f64 values; anything
+/// else (1e999, an integer beyond u64) refuses.
+fn number_from_spelling(spelling: &str) -> Option<Value> {
+    let plain_integer = !spelling.contains(['.', 'e', 'E']);
+    if plain_integer {
+        if let Ok(signed) = spelling.parse::<i64>() {
+            return Some(Value::Number(signed.into()));
+        }
+        if let Ok(unsigned) = spelling.parse::<u64>() {
+            return Some(Value::Number(unsigned.into()));
+        }
+        return None;
+    }
+    let value: f64 = spelling.parse().ok()?;
+    if !value.is_finite() {
+        return None;
+    }
+    Number::from_f64(value).map(Value::Number)
 }
 
 /// Decodes one JSON value through [`StrictVisitor`]: nested containers keep
@@ -242,6 +282,12 @@ mod tests {
                 "INVALID_UTF8"
             );
         }
+    }
+    #[test]
+    fn numbers_keep_their_values_under_arbitrary_precision() {
+        assert_eq!(decode(br#"{"x":0.5}"#).unwrap()["x"].as_f64(), Some(0.5));
+        assert_eq!(decode(b"[1,2]").unwrap()[1].as_u64(), Some(2));
+        assert_eq!(decode(b"[-3]").unwrap()[0].as_i64(), Some(-3));
     }
     #[test]
     fn limits_apply_before_recursive_decoding() {

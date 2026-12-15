@@ -50,7 +50,7 @@ fn contract_pinned(identity: &Value) -> bool {
 
 /// The alternative text: plurimath's writer spells the model in the chosen
 /// notation (rs#211 — the syntax writers are plurimath's too).
-fn write_alt_text(formula: &Formula, format: &str) -> Result<String, ()> {
+fn write_alt_text(formula: &Formula, format: &str) -> std::result::Result<String, ()> {
     let model = formula.to_wire().map_err(|_| ())?;
     plurimath_facade::writer::write(&model, format, &json!({})).map_err(|_| ())
 }
