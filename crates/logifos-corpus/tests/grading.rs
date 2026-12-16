@@ -237,7 +237,7 @@ fn large_sources_stop_at_their_stage_under_the_plurimath_converter() {
         1
     );
     assert_eq!(report["categories"]["refusal:parse:PARSE_ERROR"], 1);
-    assert_eq!(report["stage_counts"]["roundtrip:pass:complete"], 1);
+    assert_eq!(report["stage_counts"]["transform:pass:complete"], 1);
 }
 
 #[test]
