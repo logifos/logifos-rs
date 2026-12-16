@@ -79,10 +79,9 @@ fn corpora_replay_through_the_shared_pipeline() {
     .unwrap();
 
     let report = replay_reference(reference.path()).unwrap();
-    // The LaTeX rows now grade through the crate (gate 4): \vec{x} and
-    // x^2 run the full parse/transform/writer/roundtrip path and stop at
-    // the font gate like the MathML rows, so the totals stay five
-    // typed refusals.
+    // The LaTeX rows convert through plurimath and decode at the wire:
+    // \vec{x} and x^2 run the parse/transform path and stop at the font
+    // gate like the MathML rows, so the totals stay five typed refusals.
     assert_eq!(report["totals"], json!({"pass":0,"refusal":5,"failure":0}));
     let by_id = |id: &str| -> Value {
         report["sources"]
@@ -99,14 +98,14 @@ fn corpora_replay_through_the_shared_pipeline() {
     assert_eq!(
         jeuclid["categories"]["refusal:layout:font_not_configured"],
         json!(1),
-        "the full parse/transform/writer/roundtrip path runs before the font gate"
+        "the full parse/transform path runs before the font gate"
     );
     let katex = by_id("katex");
     assert_eq!(katex["total"], json!(2), "entries without tex are skipped");
     assert_eq!(
         katex["categories"]["refusal:layout:font_not_configured"],
         json!(2),
-        "the LaTeX rows run the full crate path before the font gate"
+        "the LaTeX rows run the parse/transform path before the font gate"
     );
     // Each LaTeX source is its own derived file, pinned by its own hash.
     let derived = |name: &str| {

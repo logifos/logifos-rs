@@ -16,8 +16,6 @@
     "facade:refusal:INVALID_REQUEST": 3,
     "parse:pass:complete": 3,
     "transform:pass:complete": 3,
-    "writer:pass:complete": 3,
-    "roundtrip:pass:complete": 3,
     "layout:refusal:font_not_configured": 3
   },
   "cases": [
@@ -85,16 +83,6 @@
           "category": "complete"
         },
         {
-          "stage": "writer",
-          "outcome": "pass",
-          "category": "complete"
-        },
-        {
-          "stage": "roundtrip",
-          "outcome": "pass",
-          "category": "complete"
-        },
-        {
           "stage": "layout",
           "outcome": "refusal",
           "category": "font_not_configured"
@@ -120,16 +108,6 @@
           "category": "complete"
         },
         {
-          "stage": "writer",
-          "outcome": "pass",
-          "category": "complete"
-        },
-        {
-          "stage": "roundtrip",
-          "outcome": "pass",
-          "category": "complete"
-        },
-        {
           "stage": "layout",
           "outcome": "refusal",
           "category": "font_not_configured"
@@ -151,16 +129,6 @@
         },
         {
           "stage": "transform",
-          "outcome": "pass",
-          "category": "complete"
-        },
-        {
-          "stage": "writer",
-          "outcome": "pass",
-          "category": "complete"
-        },
-        {
-          "stage": "roundtrip",
           "outcome": "pass",
           "category": "complete"
         },

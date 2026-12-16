@@ -110,39 +110,6 @@ fn execute(
         passed("facade", observations);
         return Ok(());
     }
-    if kind == "latex" {
-        // The LaTeX conversion is plurimath's (rs#211): parse through its
-        // facade, the writer stage, and the round-trip law over its model.
-        let text =
-            std::str::from_utf8(source).map_err(|_| refusal("parse", "invalid_utf8".to_owned()))?;
-        let model =
-            convert_plurimath(text, "latex").map_err(|failure| refused("parse", failure))?;
-        passed("parse", observations);
-        let formula = formula_of(&model).map_err(|failure| refused("transform", failure))?;
-        passed("transform", observations);
-        let output =
-            write_plurimath(&formula, "latex").map_err(|category| refusal("writer", category))?;
-        passed("writer", observations);
-        let reparsed = convert_plurimath(&output, "latex").map_err(|_| {
-            Observation::new("roundtrip", Outcome::Failure, "invalid_writer_output")
-        })?;
-        let restored = formula_of(&reparsed).map_err(|_| {
-            Observation::new(
-                "roundtrip",
-                Outcome::Failure,
-                "untransformable_writer_output",
-            )
-        })?;
-        if restored != formula {
-            return Err(Observation::new(
-                "roundtrip",
-                Outcome::Failure,
-                "formula_mismatch",
-            ));
-        }
-        passed("roundtrip", observations);
-        return render(formula, fonts, observations, captured);
-    }
     if kind == "conversion_refused" {
         // The converter refused this source (#94): the document carries its
         // typed error, and the refusal is recorded as that side's.
@@ -166,39 +133,22 @@ fn execute(
         passed("wire", observations);
         return render(formula, fonts, observations, captured);
     }
-    if kind != "mathml" {
+    if kind != "latex" && kind != "mathml" {
         return Err(Observation::new(
             "input",
             Outcome::Failure,
             "unsupported_input_kind",
         ));
     }
+    // The conversion is plurimath's (rs#211): the notation source parses
+    // through its facade into the Formula model this engine consumes. Its
+    // writer and round-trip law stay on plurimath's side, not this pipeline.
     let text =
         std::str::from_utf8(source).map_err(|_| refusal("parse", "invalid_utf8".to_owned()))?;
-    let model = convert_plurimath(text, "mathml").map_err(|failure| refused("parse", failure))?;
+    let model = convert_plurimath(text, kind).map_err(|failure| refused("parse", failure))?;
     passed("parse", observations);
     let formula = formula_of(&model).map_err(|failure| refused("transform", failure))?;
     passed("transform", observations);
-    let output =
-        write_plurimath(&formula, "mathml").map_err(|category| refusal("writer", category))?;
-    passed("writer", observations);
-    let reparsed = convert_plurimath(&output, "mathml")
-        .map_err(|_| Observation::new("roundtrip", Outcome::Failure, "invalid_writer_output"))?;
-    let restored = formula_of(&reparsed).map_err(|_| {
-        Observation::new(
-            "roundtrip",
-            Outcome::Failure,
-            "untransformable_writer_output",
-        )
-    })?;
-    if restored != formula {
-        return Err(Observation::new(
-            "roundtrip",
-            Outcome::Failure,
-            "formula_mismatch",
-        ));
-    }
-    passed("roundtrip", observations);
     render(formula, fonts, observations, captured)
 }
 
@@ -251,13 +201,6 @@ fn formula_of(model: &Value) -> Result<Formula, (String, Option<String>)> {
         };
         (category.to_owned(), wire_gap(model, &error))
     })
-}
-
-/// plurimath's writer spells the model in the notation; its failure is the
-/// writer stage's category.
-fn write_plurimath(formula: &Formula, notation: &str) -> Result<String, String> {
-    let model = formula.to_wire().map_err(|_| "encode_failed".to_owned())?;
-    plurimath_facade::writer::write(&model, notation, &json!({}))
 }
 
 /// The `formula_wire` document: the Formula wire model under `formula` and

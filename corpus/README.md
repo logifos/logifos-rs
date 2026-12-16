@@ -5,11 +5,11 @@
   `sources.json` and fetched by `scripts/fetch-reference-corpus.sh`
   into gitignored per-corpus directories. `cargo run -p logifos-corpus
   -- --reference` flattens every suite into manifest cases, replays
-  them through the same parse → transform → write → roundtrip → layout
-  → emit pipeline as the conformance manifest, and prints the
-  per-case scoreboard; redirect to `reference/report.json` to refresh
-  the committed snapshot. Cases that complete the full roundtrip but
-  stop at the font gate show as `layout/font_not_configured`
+  them through the same parse → transform → layout → emit pipeline as the
+  conformance manifest (parse is plurimath's conversion; the corpus does
+  not grade its writer), and prints the per-case scoreboard; redirect to
+  `reference/report.json` to refresh the committed snapshot. Cases that
+  decode but stop at the font gate show as `layout/font_not_configured`
   refusals — their capability depth is visible in each source's
   `stage_counts`.
 

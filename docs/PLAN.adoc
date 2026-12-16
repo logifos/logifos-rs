@@ -158,3 +158,8 @@ the facade's explicit error. The full native export set will also live in
 * Naming and lineage: we ship `logifos`. No Lasem relation, no Lasem code,
   no Lasem API compatibility. Lasem is retired when logifos-ruby passes the
   same corpus Lasem served.
+* Syntax belongs to plurimath (rs#211, superseding P1's syntax crates):
+  logifos mirrors the Formula model, converts through `plurimath-facade`,
+  and owns layout and SVG; it ships no math-syntax parser or writer. The
+  corpus pipeline therefore grades parse → transform → layout → emit, not
+  plurimath's writer round-trip.

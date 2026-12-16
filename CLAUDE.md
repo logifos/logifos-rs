@@ -45,7 +45,7 @@ CI checks: `gh api repos/logifos/logifos-rs/commits/<sha>/check-runs`. "Spell Ch
 ## Conventions
 
 - Every runtime enters through `logifos-facade`'s JSON boundary; every request carries its options, and every refusal is typed with a code, a JSON path and a stage.
-- The conversion boundary is plurimath's: a source converts through `plurimath-facade` into the Formula wire; the corpus's writer and round-trip stages check the spelling through plurimath's writer.
+- The conversion boundary is plurimath's: a source converts through `plurimath-facade` into the Formula wire; the corpus pipeline grades the engine's own stages (parse → transform → layout → emit), not plurimath's writer.
 - A rendering change supersedes the pinned outcomes: update the committed snapshots deliberately in the engine PR, and leave `logifos-testsuite`'s desired-render regeneration to the owner.
 - Record user-visible changes under Unreleased in `CHANGELOG.md` (CONTRIBUTING asks for it).
 - License MIT; authors Ribose Inc. PR bodies go through `--body-file`; never commit to or push main, never merge, never push tags.
