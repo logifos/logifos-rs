@@ -17,6 +17,28 @@ plurimath's parser. The corpus pipeline keeps only the engine's stages
 to the deleted syntax crates, and plurimath's writer fidelity is not a
 logifos contract.
 
+The wire decode covers plurimath's converted model (rs#214): `logifos-model`
+now decodes the conversion vocabulary the deleted syntax crates used to
+shape around — `Math::Function::Fenced` (authored delimiters and
+separators), the accent classes (`Hat`, `Bar`, `Tilde`, `Ddot`, `Dot`,
+`Vec`, `Ubrace`, `Obrace`, `Ul`) over their accent operators, the
+`Underset`/`Overset` options (empty maps, `accentunder`/`accentover`),
+null parameter slots (`<none/>` as an empty row), `Frac` `linethickness`
+(zero selects `FractionNoBar`, which the wire now also encodes), `Linebreak`
+`linebreak` attributes and empty attribute maps, `Symbol` null values,
+`lspace`/`rspace` options and zero-pixel spacing, `Table` authored fences
+and labelled rows, `Multiscript`'s parallel lists and empty element,
+`Root`'s field order (the index in `parameter_one`, the radicand in
+`parameter_two`, as plurimath converts it), the unary function classes
+(`Arcsin` … `Limsup`), `Mod`, `Prod`/`Oint`/`Nary`, partial `Sum`/`Int`
+limits, `Menclose`'s default notation, `Semantics`'s null content, `Ms`
+null text, `Msgroup` and `Msline` outside a stack,
+`Intent`/`Math::Formula::Mrow`, and the mstack `Stackrel` row array. The
+reference scoreboard moves pass 12,027 → 16,402 with refusal 6,127 → 1,752
+and failure 0; `cargo run --release -p logifos-corpus --example
+reference_census` ranks the remaining gaps (the largest: MathML `mpadded`
+pseudo-unit lengths, per-row table rule lists, named CSS colours).
+
 The design's center-on-axis placement no longer refuses rows whose
 centring shift exceeds their descent (rs#210, caught by the audit
 round's real-font end-to-end render): with `structures.bracket.

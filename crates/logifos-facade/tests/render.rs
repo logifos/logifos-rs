@@ -293,9 +293,9 @@ fn render_keeps_a_bare_greek_identifier_as_converted() {
 
 /// Elementary stacks (MathML 3): plurimath converts mstack to a Stackrel
 /// wrapping a Formula of the rows and drops the stack geometry
-/// (plurimath-rs#70); the wire decode refuses that shape for now, typed.
+/// (plurimath-rs#70); the wire decode reads that shape as the Stack it is.
 #[test]
-fn render_refuses_the_plurimath_stack_shape_for_now() {
+fn render_lays_out_the_plurimath_mstack_stack_shape() {
     let request = json!({
         "abi_version": 1, "schema_version": 1,
         "op": "parse", "format": "mathml",
@@ -306,7 +306,9 @@ fn render_refuses_the_plurimath_stack_shape_for_now() {
     let model = reply["result"]["model"].clone();
     let digits = support::FontBuilder::new(&[('1', 1)], 250, true).finish();
     let rendered = request_json(&render_request(&model, Some(&digits)));
-    assert_eq!(rendered["error"]["code"], "INVALID_FORMULA", "{rendered}");
+    assert_eq!(rendered["ok"], true, "render failed: {rendered}");
+    let svg = rendered["result"]["svg"].as_str().expect("svg string");
+    assert!(svg.starts_with("<svg"), "svg root missing: {svg}");
 }
 
 /// Multiscripts (Core 3.4.5): an empty script slot crosses the boundary as

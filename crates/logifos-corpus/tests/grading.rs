@@ -86,11 +86,10 @@ fn typed_refusals_and_integrity_failures_are_counted_without_skips() {
     assert_eq!(report["counts"], json!({"pass":0,"refusal":5,"failure":1}));
     for (category, count) in [
         // plurimath's parse refuses the malformed and the DOCTYPE source;
-        // the empty menclose stops at the wire decode; the fontsize source
-        // parses and stops at the layout gate like the plain row.
+        // the empty menclose falls to its default box and stops at the
+        // layout gate; the fontsize source parses and stops there too.
         ("refusal:parse:PARSE_ERROR", 2),
-        ("refusal:transform:invalid_value", 1),
-        ("refusal:layout:font_not_configured", 2),
+        ("refusal:layout:font_not_configured", 3),
         ("failure:input:hash_mismatch", 1),
     ] {
         assert_eq!(report["categories"][category], count);
@@ -308,10 +307,9 @@ fn presentation_containers_complete_the_grading_pipeline() {
     let report = grade(&corpus.path(), Some(&mut fonts)).unwrap();
     // The mpadded width is an authored metric now (Core 3.3.6.2), so the
     // case that used to refuse at the attribute completes the pipeline.
-    // The semantics wrapper is plurimath's Math::Function::Semantics; the
-    // empty one refuses, the contented ones pass.
-    assert_eq!(report["counts"], json!({"pass":7,"refusal":2,"failure":0}));
-    assert_eq!(report["stage_counts"]["emit:pass:complete"], 7);
-    assert_eq!(report["categories"]["refusal:transform:invalid_value"], 1);
+    // The semantics wrapper is plurimath's Math::Function::Semantics; an
+    // empty one is an empty row (plurimath spells absent content null).
+    assert_eq!(report["counts"], json!({"pass":8,"refusal":1,"failure":0}));
+    assert_eq!(report["stage_counts"]["emit:pass:complete"], 8);
     assert_eq!(report["categories"]["refusal:layout:MISSING_GLYPH"], 1);
 }

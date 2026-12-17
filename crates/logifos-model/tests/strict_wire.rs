@@ -109,9 +109,14 @@ fn refuses_missing_or_wrongly_typed_envelope_fields() {
 #[test]
 fn refuses_missing_or_wrongly_typed_symbol_values() {
     assert_refused(json!({"class": "Math::Symbols::Symbol", "fields": {}}));
-    for value in [Value::Null, json!(false), json!(1), json!([]), json!({})] {
+    for value in [json!(false), json!(1), json!([]), json!({})] {
         assert_refused(symbol(value));
     }
+    // A null value is plurimath's empty token: a no-op row.
+    assert_eq!(
+        convert(symbol(Value::Null)).unwrap(),
+        Formula::Sequence(Vec::new())
+    );
 }
 
 #[test]
