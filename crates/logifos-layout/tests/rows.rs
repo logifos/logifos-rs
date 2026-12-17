@@ -1226,7 +1226,7 @@ fn solid_columnlines_draw_a_rule_at_each_column_boundary() {
             ],
         ],
         TableStyle {
-            column_lines: TableLines::Solid,
+            column_lines: vec![TableLines::Solid],
             ..TableStyle::default()
         },
     );

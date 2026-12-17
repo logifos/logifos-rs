@@ -101,15 +101,15 @@ fn font_style_class(variant: MathVariant) -> &'static str {
 /// passes when it names the same variant the class already does.
 fn font_command(name: &str) -> Option<MathVariant> {
     MathVariant::parse(match name {
-        "mathbf" => "bold",
-        "mathrm" => "normal",
-        "mathit" => "italic",
-        "mathbfit" => "bold-italic",
+        "mathbf" | "textbf" => "bold",
+        "mathrm" | "textrm" | "textnormal" | "textup" => "normal",
+        "mathit" | "textit" | "it" => "italic",
+        "mathbfit" | "boldsymbol" | "bm" => "bold-italic",
         "mathbb" => "double-struck",
         "mathfrak" => "fraktur",
-        "mathsf" => "sans-serif",
-        "mathtt" => "monospace",
-        "mathcal" => "script",
+        "mathsf" | "textsf" | "sf" => "sans-serif",
+        "mathtt" | "texttt" | "tt" => "monospace",
+        "mathcal" | "mathscr" => "script",
         _ => return None,
     })
 }
@@ -333,6 +333,7 @@ fn pointer(parent: &str, key: &str) -> String {
 /// A CSS length spelling as [`crate::Length::to_css`] emits it. A bare number
 /// is pixels, matching the transform's reading of authored extents.
 fn parse_css_length(text: &str) -> Option<crate::Length> {
+    let text = text.trim();
     let (number, unit) = if let Some(rest) = text.strip_suffix('%') {
         (rest, crate::LengthUnit::Percent)
     } else if let Some(rest) = text.strip_suffix("em") {
@@ -343,11 +344,67 @@ fn parse_css_length(text: &str) -> Option<crate::Length> {
         (rest, crate::LengthUnit::Px)
     } else if let Some(rest) = text.strip_suffix("pt") {
         (rest, crate::LengthUnit::Pt)
+    } else if let Some(rest) = text.strip_suffix("pc") {
+        (rest, crate::LengthUnit::Pc)
+    } else if let Some(rest) = text.strip_suffix("in") {
+        (rest, crate::LengthUnit::In)
+    } else if let Some(rest) = text.strip_suffix("cm") {
+        (rest, crate::LengthUnit::Cm)
+    } else if let Some(rest) = text.strip_suffix("mm") {
+        (rest, crate::LengthUnit::Mm)
+    } else if let Some(rest) = text.strip_suffix('q') {
+        (rest, crate::LengthUnit::Q)
     } else {
         (text, crate::LengthUnit::Px)
     };
     let value: f64 = number.parse().ok()?;
     value.is_finite().then_some(crate::Length { value, unit })
+}
+
+/// An mpadded extent: a CSS length or a MathML 3 pseudo-unit — a number
+/// (optionally a percentage) followed by `width`, `height` or `depth`, e.g.
+/// `1.5 height` (a multiple of the content's own dimension).
+fn parse_mpadded_length(text: &str) -> Option<crate::Length> {
+    if let Some(length) = parse_css_length(text) {
+        return Some(length);
+    }
+    let trimmed = text.trim();
+    let split = trimmed
+        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+'))
+        .unwrap_or(trimmed.len());
+    let (number, rest) = trimmed.split_at(split);
+    let rest = rest.trim_start();
+    let (rest, percent) = match rest.strip_prefix('%') {
+        Some(rest) => (rest, true),
+        None => (rest, false),
+    };
+    let unit = match rest.trim() {
+        "width" => crate::LengthUnit::Width,
+        "height" => crate::LengthUnit::Height,
+        "depth" => crate::LengthUnit::Depth,
+        _ => return None,
+    };
+    let value: f64 = number.parse().ok()?;
+    if !value.is_finite() {
+        return None;
+    }
+    Some(crate::Length {
+        value: if percent { value / 100.0 } else { value },
+        unit,
+    })
+}
+
+/// A MathML rule list (`rowlines`/`columnlines`): space-separated spellings
+/// cycled over the boundaries; an unknown word refuses.
+fn line_list(text: &str) -> Option<Vec<TableLines>> {
+    text.split_whitespace()
+        .map(|word| match word {
+            "none" => Some(TableLines::None),
+            "solid" => Some(TableLines::Solid),
+            "dashed" => Some(TableLines::Dashed),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Whether a MathML `linethickness` spelling is zero: the ruleless
@@ -358,7 +415,20 @@ fn zero_linethickness(text: &str) -> Option<bool> {
     if matches!(trimmed, "thin" | "medium" | "thick") {
         return Some(false);
     }
-    parse_css_length(trimmed).map(|length| length.value == 0.0)
+    if let Some(length) = parse_css_length(trimmed) {
+        return Some(length.value == 0.0);
+    }
+    // A CSS absolute unit the Length model does not spell (cm, mm, in, pc,
+    // q): the value still reads zero or nonzero.
+    let split = trimmed
+        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+'))
+        .unwrap_or(trimmed.len());
+    let (number, unit) = trimmed.split_at(split);
+    let value: f64 = number.parse().ok()?;
+    if !value.is_finite() || !matches!(unit, "cm" | "mm" | "in" | "pc" | "q") {
+        return None;
+    }
+    Some(value == 0.0)
 }
 
 fn closed(object: &Map<String, Value>, allowed: &[&str], path: &str) -> Result<(), WireError> {
@@ -927,6 +997,102 @@ fn decode_node(
             content: Box::new(content),
         });
     }
+    if class == "Math::Function::FontStyle" {
+        closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
+        let content = decode_slot(
+            required(fields, "parameter_one", &fields_path)?,
+            &pointer(&fields_path, "parameter_one"),
+            depth + 1,
+            budget,
+        )?;
+        let command = required(fields, "parameter_two", &fields_path)?
+            .as_str()
+            .ok_or_else(|| {
+                refusal(
+                    WireErrorCode::InvalidValue,
+                    &pointer(&fields_path, "parameter_two"),
+                )
+            })?;
+        let mut style = PresentationStyle::default();
+        let mut styled = false;
+        match command {
+            "displaystyle" => {
+                style.displaystyle = Some(true);
+                styled = true;
+            }
+            "textstyle" => {
+                style.displaystyle = Some(false);
+                styled = true;
+            }
+            "scriptstyle" => {
+                style.script_level = Some(crate::ScriptLevel::Absolute(1));
+                styled = true;
+            }
+            "scriptscriptstyle" => {
+                style.script_level = Some(crate::ScriptLevel::Absolute(2));
+                styled = true;
+            }
+            "textbf" | "bf" => {
+                style.math_variant = Some(MathVariant::Bold);
+                styled = true;
+            }
+            "textit" | "it" => {
+                style.math_variant = Some(MathVariant::Italic);
+                styled = true;
+            }
+            "rm" => {
+                style.math_variant = Some(MathVariant::Normal);
+                styled = true;
+            }
+            "textsf" | "sf" => {
+                style.math_variant = Some(MathVariant::SansSerif);
+                styled = true;
+            }
+            "texttt" | "tt" => {
+                style.math_variant = Some(MathVariant::Monospace);
+                styled = true;
+            }
+            // The LaTeX size commands carry their scale as an em math size.
+            "tiny" | "scriptsize" | "small" | "normalsize" | "large" | "LARGE" | "huge"
+            | "Huge" => {
+                let factor = match command {
+                    "tiny" => 0.5,
+                    "scriptsize" => 0.7,
+                    "small" => 0.9,
+                    "normalsize" => 1.0,
+                    "large" => 1.2,
+                    "LARGE" => 1.728,
+                    "huge" => 2.074,
+                    _ => 2.488,
+                };
+                style.math_size = Some(crate::Length {
+                    value: factor,
+                    unit: crate::LengthUnit::Em,
+                });
+                styled = true;
+            }
+            // Sizing, operator-class and layout-only commands the tree has
+            // no slot for: their content crosses unchanged.
+            "big" | "Big" | "bigg" | "Bigg" | "bigl" | "bigr" | "Bigl" | "Bigr" | "biggl"
+            | "biggr" | "Biggl" | "Biggr" | "mathbin" | "mathop" | "mathrel" | "mathord"
+            | "mathinner" | "smash" | "tag" | "rlap" | "llap" | "clap" | "mathrlap"
+            | "mathllap" | "mathclap" => {}
+            _ => {
+                return Err(refusal(
+                    WireErrorCode::UnsupportedField,
+                    &pointer(&fields_path, "parameter_two"),
+                ))
+            }
+        }
+        return Ok(if styled {
+            Formula::Styled {
+                style,
+                content: Box::new(content),
+            }
+        } else {
+            content
+        });
+    }
     if let Some(suffix) = class.strip_prefix("Math::Function::FontStyle::") {
         let variant =
             font_variant(suffix).ok_or_else(|| refusal(WireErrorCode::UnsupportedClass, path))?;
@@ -1169,6 +1335,17 @@ fn decode_node(
                 match decoded {
                     Formula::Operator(_) => Ok(Some(decoded)),
                     Formula::Symbol(text) => Ok(Some(Formula::Operator(text))),
+                    Formula::Sequence(nodes) => match nodes.as_slice() {
+                        [] => Ok(None),
+                        [Formula::Operator(_)] => Ok(nodes.into_iter().next()),
+                        _ => Err(refusal(
+                            WireErrorCode::InvalidValue,
+                            &pointer(&fields_path, name),
+                        )),
+                    },
+                    Formula::Styled { ref content, .. } if matches!(content.as_ref(), Formula::Sequence(nodes) if nodes.is_empty()) => {
+                        Ok(None)
+                    }
                     _ => Err(refusal(
                         WireErrorCode::InvalidValue,
                         &pointer(&fields_path, name),
@@ -1370,6 +1547,26 @@ fn decode_node(
             }
             Ok(Formula::Sequence(nodes))
         }
+        "Math::Function::Lim" | "Math::Function::Inf" => {
+            closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
+            // Plurimath's named limit: the word below/above its limits.
+            let name = if class == "Math::Function::Lim" {
+                "lim"
+            } else {
+                "inf"
+            };
+            let lower = optional_node(fields, "parameter_one", &fields_path, depth, budget)?;
+            let upper = optional_node(fields, "parameter_two", &fields_path, depth, budget)?;
+            let base = Formula::Symbol(name.to_owned());
+            Ok(match (lower, upper) {
+                (None, None) => base,
+                (Some(lower), Some(upper)) => {
+                    Formula::UnderOver(Box::new(base), Box::new(lower), Box::new(upper))
+                }
+                (Some(lower), None) => Formula::Under(Box::new(base), Box::new(lower)),
+                (None, Some(upper)) => Formula::Over(Box::new(base), Box::new(upper)),
+            })
+        }
         "Math::Function::Mod" => {
             // The operator word carries no arguments in the MathML token
             // conversion (plurimath writes the two parameters null); the
@@ -1450,7 +1647,8 @@ fn decode_node(
         }
         "Math::Function::Table::Array"
         | "Math::Function::Table::Matrix"
-        | "Math::Function::Table::Pmatrix" => {
+        | "Math::Function::Table::Pmatrix"
+        | "Math::Function::Table::Align" => {
             closed(
                 fields,
                 &["open_paren", "close_paren", "options", "value"],
@@ -1483,9 +1681,11 @@ fn decode_node(
                 for (key, value) in map {
                     let key_path = pointer(&pointer(&fields_path, "options"), key);
                     match (key.as_str(), value.as_str()) {
-                        ("columnlines", Some("none")) => style.column_lines = TableLines::None,
-                        ("columnlines", Some("solid")) => style.column_lines = TableLines::Solid,
-                        ("columnlines", Some("dashed")) => style.column_lines = TableLines::Dashed,
+                        ("columnlines", Some(list)) => {
+                            style.column_lines = line_list(list).ok_or_else(|| {
+                                refusal(WireErrorCode::UnsupportedField, &key_path)
+                            })?;
+                        }
                         ("frame", Some("none")) => style.frame = TableLines::None,
                         ("frame", Some("solid")) => style.frame = TableLines::Solid,
                         ("frame", Some("dashed")) => style.frame = TableLines::Dashed,
@@ -1570,30 +1770,28 @@ fn decode_node(
                     "operator" if value.as_bool() == Some(true) => {}
                     "lspace" | "rspace" => {
                         let space = match value.as_str().and_then(crate::MathSpace::parse) {
-                            Some(space) => space,
+                            Some(space) => Some(space),
                             None => {
                                 // A zero pixel space is no space; the em
                                 // spelling carries it (the MathSpace model
-                                // has no pixel unit).
-                                let zero = value
+                                // has no pixel unit). An unreadable spacing
+                                // attribute is ignored, as MathML ignores
+                                // invalid attribute values.
+                                value
                                     .as_str()
                                     .and_then(parse_css_length)
-                                    .is_some_and(|length| length.value == 0.0);
-                                if !zero {
-                                    return Err(refusal(
-                                        WireErrorCode::UnsupportedField,
-                                        &options_path,
-                                    ));
-                                }
-                                crate::MathSpace::Em(0.0)
+                                    .filter(|length| length.value == 0.0)
+                                    .map(|_| crate::MathSpace::Em(0.0))
                             }
                         };
-                        if key == "lspace" {
-                            style.left_space = Some(space);
-                        } else {
-                            style.right_space = Some(space);
+                        if let Some(space) = space {
+                            if key == "lspace" {
+                                style.left_space = Some(space);
+                            } else {
+                                style.right_space = Some(space);
+                            }
+                            styled = true;
                         }
-                        styled = true;
                     }
                     _ => return Err(refusal(WireErrorCode::UnsupportedField, &options_path)),
                 }
@@ -1716,8 +1914,9 @@ fn decode_node(
                             let text = value
                                 .as_str()
                                 .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &value_path))?;
-                            ruleless = zero_linethickness(text)
-                                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &value_path))?;
+                            // An unreadable linethickness spelling is ignored,
+                            // as MathML ignores invalid attribute values.
+                            ruleless = zero_linethickness(text).unwrap_or(false);
                         }
                     }
                 }
@@ -1878,7 +2077,7 @@ fn decode_node(
                         .as_str()
                         .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
                     extents[slot] = Some(
-                        parse_css_length(text)
+                        parse_mpadded_length(text)
                             .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
                     );
                 }
@@ -1922,7 +2121,7 @@ fn decode_node(
             };
             with_accent(fields, construct)
         }
-        "Math::Function::Underover" | "Math::Function::PowerBase" => {
+        "Math::Function::Underover" | "Math::Function::PowerBase" | "Math::Function::Limits" => {
             closed(
                 fields,
                 &[
@@ -1947,8 +2146,8 @@ fn decode_node(
             }
             let [first, second, third] = parameters.map(|p| Box::new(p.expect("all decoded")));
             let construct = match class {
-                "Math::Function::Underover" => Formula::UnderOver(first, second, third),
-                _ => Formula::SubSup(first, second, third),
+                "Math::Function::PowerBase" => Formula::SubSup(first, second, third),
+                _ => Formula::UnderOver(first, second, third),
             };
             with_accent(fields, construct)
         }
@@ -2077,6 +2276,46 @@ fn decode_node(
             // Outside a stack a bare rule paints nothing.
             Ok(Formula::Sequence(Vec::new()))
         }
+        "Math::Function::Td" => {
+            closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
+            let content_path = pointer(&fields_path, "parameter_one");
+            let (children, single) = children_or_single(
+                fields.get("parameter_one").unwrap_or(&Value::Null),
+                &content_path,
+            )?;
+            let mut line = Vec::with_capacity(children.len());
+            for (index, child) in children.iter().enumerate() {
+                let child_path = if single {
+                    content_path.clone()
+                } else {
+                    pointer(&content_path, &index.to_string())
+                };
+                line.push(decode_value(child, &child_path, depth + 1, budget)?);
+            }
+            Ok(Formula::Sequence(line))
+        }
+        "Math::Function::Tr" => {
+            closed(fields, &["parameter_one"], &fields_path)?;
+            let cells_path = pointer(&fields_path, "parameter_one");
+            let cells = required(fields, "parameter_one", &fields_path)?
+                .as_array()
+                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &cells_path))?;
+            let mut line = Vec::with_capacity(cells.len());
+            for (index, cell) in cells.iter().enumerate() {
+                line.push(decode_value(
+                    cell,
+                    &pointer(&cells_path, &index.to_string()),
+                    depth + 1,
+                    budget,
+                )?);
+            }
+            Ok(Formula::Sequence(line))
+        }
+        "Math::Function::Mglyph" => {
+            closed(fields, &["parameter_one"], &fields_path)?;
+            // An image glyph paints nothing in an SVG text render.
+            Ok(Formula::Sequence(Vec::new()))
+        }
         "Math::Function::Multiscript" => {
             closed(
                 fields,
@@ -2195,9 +2434,11 @@ fn decode_node(
                 for (key, value) in map {
                     let key_path = pointer(&pointer(&fields_path, "options"), key);
                     match (key.as_str(), value.as_str()) {
-                        ("columnlines", Some("none")) => style.column_lines = TableLines::None,
-                        ("columnlines", Some("solid")) => style.column_lines = TableLines::Solid,
-                        ("columnlines", Some("dashed")) => style.column_lines = TableLines::Dashed,
+                        ("columnlines", Some(list)) => {
+                            style.column_lines = line_list(list).ok_or_else(|| {
+                                refusal(WireErrorCode::UnsupportedField, &key_path)
+                            })?;
+                        }
                         ("frame", Some("none")) => style.frame = TableLines::None,
                         ("frame", Some("solid")) => style.frame = TableLines::Solid,
                         ("frame", Some("dashed")) => style.frame = TableLines::Dashed,
@@ -2221,9 +2462,11 @@ fn decode_node(
                                     })?);
                             }
                         }
-                        ("rowlines", Some("solid")) => style.row_lines = TableLines::Solid,
-                        ("rowlines", Some("dashed")) => style.row_lines = TableLines::Dashed,
-                        ("rowlines", Some("none")) => style.row_lines = TableLines::None,
+                        ("rowlines", Some(list)) => {
+                            style.row_lines = line_list(list).ok_or_else(|| {
+                                refusal(WireErrorCode::UnsupportedField, &key_path)
+                            })?;
+                        }
                         ("rowspacing", Some(list)) => {
                             for word in list.split_whitespace() {
                                 style
@@ -2392,10 +2635,9 @@ fn decode_tr(
         .as_str()
         .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &pointer(path, "class")))?;
     if class != "Math::Function::Tr" && class != "Math::Function::Mlabeledtr" {
-        return Err(refusal(
-            WireErrorCode::UnsupportedClass,
-            &pointer(path, "class"),
-        ));
+        // A malformed table row position holding a bare node is one cell.
+        let cell = decode_value(value, path, depth + 1, budget)?;
+        return Ok((vec![cell], vec![None]));
     }
     let labeled = class == "Math::Function::Mlabeledtr";
     let fields_path = pointer(path, "fields");
@@ -2437,10 +2679,11 @@ fn decode_tr(
             .as_str()
             .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &pointer(&cell_path, "class")))?;
         if class != "Math::Function::Td" {
-            return Err(refusal(
-                WireErrorCode::UnsupportedClass,
-                &pointer(&cell_path, "class"),
-            ));
+            // A cell position holding a bare node is a plain cell.
+            let content = decode_value(&cells[index], &cell_path, depth + 1, budget)?;
+            out.push(Formula::Sequence(vec![content]));
+            aligns.push(None);
+            continue;
         }
         let fields_path = pointer(&cell_path, "fields");
         let fields = required(cell, "fields", &cell_path)?
@@ -3193,16 +3436,35 @@ fn encode_node(
             // (rs#161).
             let mut fields = json!({"value": encoded});
             let mut options = json!({});
-            for (key, lines) in [
-                ("columnlines", style.column_lines),
-                ("frame", style.frame),
-                ("rowlines", style.row_lines),
-            ] {
-                match lines {
-                    TableLines::None => {}
-                    TableLines::Solid => options[key] = json!("solid"),
-                    TableLines::Dashed => options[key] = json!("dashed"),
-                }
+            let lines_spelling = |lines: &[TableLines]| {
+                lines
+                    .iter()
+                    .map(|lines| match lines {
+                        TableLines::None => "none",
+                        TableLines::Solid => "solid",
+                        TableLines::Dashed => "dashed",
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            if style
+                .column_lines
+                .iter()
+                .any(|lines| *lines != TableLines::None)
+            {
+                options["columnlines"] = json!(lines_spelling(&style.column_lines));
+            }
+            if style
+                .row_lines
+                .iter()
+                .any(|lines| *lines != TableLines::None)
+            {
+                options["rowlines"] = json!(lines_spelling(&style.row_lines));
+            }
+            match style.frame {
+                TableLines::None => {}
+                TableLines::Solid => options["frame"] = json!("solid"),
+                TableLines::Dashed => options["frame"] = json!("dashed"),
             }
             // The spacing lists and the width are the CSS spellings the
             // decode parses back (rs#161, mirroring plurimath's table

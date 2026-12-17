@@ -28,8 +28,24 @@ pub enum LengthUnit {
     Px,
     /// A CSS point, resolved at the 96dpi default (1pt = 96/72 px).
     Pt,
+    /// A CSS pica (1pc = 16 px at the 96dpi default).
+    Pc,
+    /// A CSS inch (1in = 96 px).
+    In,
+    /// A CSS centimetre (96 / 2.54 px).
+    Cm,
+    /// A CSS millimetre (96 / 25.4 px).
+    Mm,
+    /// A CSS quarter-millimetre (96 / 101.6 px).
+    Q,
     /// A percentage: valid on the attribute but never an mspace extent.
     Percent,
+    /// An mpadded pseudo-unit: a multiple of the content's own width.
+    Width,
+    /// An mpadded pseudo-unit: a multiple of the content's own height.
+    Height,
+    /// An mpadded pseudo-unit: a multiple of the content's own depth.
+    Depth,
 }
 
 /// An authored CSS length: value with its unit.
@@ -60,6 +76,11 @@ impl Length {
             "ex" => LengthUnit::Ex,
             "px" => LengthUnit::Px,
             "pt" => LengthUnit::Pt,
+            "pc" => LengthUnit::Pc,
+            "in" => LengthUnit::In,
+            "cm" => LengthUnit::Cm,
+            "mm" => LengthUnit::Mm,
+            "q" => LengthUnit::Q,
             "%" => LengthUnit::Percent,
             "" if number.ends_with('0') => LengthUnit::Px,
             _ => return None,
@@ -68,14 +89,21 @@ impl Length {
     }
 
     /// The CSS-pixel extent at a font size and ex height. Percentages
-    /// resolve to zero, per Core's mspace presentational-hint rules.
+    /// resolve to zero, per Core's mspace presentational-hint rules;
+    /// mpadded pseudo-units resolve against the content box in the layout
+    /// and are zero anywhere else.
     pub fn px(&self, font_size_px: f64, ex_px: f64) -> f64 {
         match self.unit {
             LengthUnit::Em => self.value * font_size_px,
             LengthUnit::Ex => self.value * ex_px,
             LengthUnit::Px => self.value,
             LengthUnit::Pt => self.value * 96.0 / 72.0,
-            LengthUnit::Percent => 0.0,
+            LengthUnit::Pc => self.value * 16.0,
+            LengthUnit::In => self.value * 96.0,
+            LengthUnit::Cm => self.value * 96.0 / 2.54,
+            LengthUnit::Mm => self.value * 96.0 / 25.4,
+            LengthUnit::Q => self.value * 96.0 / 101.6,
+            LengthUnit::Percent | LengthUnit::Width | LengthUnit::Height | LengthUnit::Depth => 0.0,
         }
     }
 
@@ -86,7 +114,15 @@ impl Length {
             LengthUnit::Ex => "ex",
             LengthUnit::Px => "px",
             LengthUnit::Pt => "pt",
+            LengthUnit::Pc => "pc",
+            LengthUnit::In => "in",
+            LengthUnit::Cm => "cm",
+            LengthUnit::Mm => "mm",
+            LengthUnit::Q => "q",
             LengthUnit::Percent => "%",
+            LengthUnit::Width => " width",
+            LengthUnit::Height => " height",
+            LengthUnit::Depth => " depth",
         };
         format!("{}{unit}", self.value)
     }
@@ -296,12 +332,14 @@ impl LabelSide {
 /// there rather than dropping.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TableStyle {
-    /// The vertical rules between columns.
-    pub column_lines: TableLines,
+    /// The vertical rules between columns, cycled per boundary; an empty
+    /// list draws none.
+    pub column_lines: Vec<TableLines>,
     /// The rules around the outer edge.
     pub frame: TableLines,
-    /// The horizontal rules between rows.
-    pub row_lines: TableLines,
+    /// The horizontal rules between rows, cycled per boundary; an empty
+    /// list draws none.
+    pub row_lines: Vec<TableLines>,
     /// Per-column horizontal alignment; a short list repeats its last value.
     pub column_align: Vec<ColumnAlign>,
     /// Per-row vertical alignment; a short list repeats its last value.
@@ -654,7 +692,7 @@ mod tests {
             Formula::Table(
                 vec![vec![]],
                 TableStyle {
-                    row_lines: TableLines::Solid,
+                    row_lines: vec![TableLines::Solid],
                     ..TableStyle::default()
                 },
             )
@@ -664,11 +702,18 @@ mod tests {
             "fields": {"value": [rows], "options": {"rowlines": "dotted"}},
         });
         assert!(Formula::from_wire(dotted.as_object().unwrap()).is_err());
+        // A malformed row position holding a bare node is one cell.
         let bare_cell = json!({
             "class": "Math::Function::Table",
             "fields": {"value": [{"class": "Math::Symbols::Symbol", "fields": {"value": "x"}}]},
         });
-        assert!(Formula::from_wire(bare_cell.as_object().unwrap()).is_err());
+        assert_eq!(
+            Formula::from_wire(bare_cell.as_object().unwrap()).unwrap(),
+            Formula::Table(
+                vec![vec![Formula::Symbol("x".into())]],
+                TableStyle::default()
+            )
+        );
     }
 
     #[test]
@@ -688,7 +733,7 @@ mod tests {
         let expected = Formula::Table(
             vec![vec![Formula::Sequence(vec![Formula::Symbol("x".into())])]],
             TableStyle {
-                column_lines: TableLines::Solid,
+                column_lines: vec![TableLines::Solid],
                 ..TableStyle::default()
             },
         );
@@ -730,7 +775,7 @@ mod tests {
         let dashed = Formula::Table(
             Vec::new(),
             TableStyle {
-                column_lines: TableLines::Dashed,
+                column_lines: vec![TableLines::Dashed],
                 frame: TableLines::Dashed,
                 ..TableStyle::default()
             },
@@ -904,7 +949,8 @@ mod tests {
             Formula::from_wire(thin.as_object().unwrap()).unwrap(),
             plain
         );
-        // Unknown option keys and unreadable spellings refuse.
+        // Unknown option keys refuse; an unreadable linethickness spelling
+        // is ignored (the default rule), as MathML ignores invalid values.
         let foreign = json!({
             "class": "Math::Function::Frac",
             "fields": {
@@ -922,7 +968,10 @@ mod tests {
                 "options": {"linethickness": "verythick"},
             },
         });
-        assert!(Formula::from_wire(unreadable.as_object().unwrap()).is_err());
+        assert_eq!(
+            Formula::from_wire(unreadable.as_object().unwrap()).unwrap(),
+            plain
+        );
         let spelled = json!({
             "class": "Math::Function::Frac",
             "fields": {
@@ -1059,6 +1108,67 @@ mod tests {
                 Formula::Symbol("a".into()),
                 Formula::Symbol("b".into()),
             ])
+        );
+    }
+
+    #[test]
+    fn mpadded_pseudo_units_and_table_rule_lists_cross_the_wire() {
+        let symbol = json!({"class": "Math::Symbols::Symbol", "fields": {"value": "x"}});
+        let padded = json!({
+            "class": "Math::Function::Mpadded",
+            "fields": {
+                "parameter_one": symbol,
+                "options": {"height": "150% height", "width": "3 width", "depth": "0.5 depth"},
+            },
+        });
+        let formula = Formula::from_wire(padded.as_object().unwrap()).unwrap();
+        match &formula {
+            Formula::PaddedBox {
+                height,
+                width,
+                depth,
+                ..
+            } => {
+                assert_eq!(
+                    height.map(|length| (length.value, length.unit)),
+                    Some((1.5, LengthUnit::Height))
+                );
+                assert_eq!(
+                    width.map(|length| (length.value, length.unit)),
+                    Some((3.0, LengthUnit::Width))
+                );
+                assert_eq!(
+                    depth.map(|length| (length.value, length.unit)),
+                    Some((0.5, LengthUnit::Depth))
+                );
+            }
+            other => panic!("expected PaddedBox, got {other:?}"),
+        }
+        let wire = formula.to_wire().unwrap();
+        assert_eq!(wire["fields"]["options"]["height"], json!("1.5 height"));
+        assert_eq!(
+            Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+            formula
+        );
+        let table = json!({
+            "class": "Math::Function::Table",
+            "fields": {
+                "value": [{"class": "Math::Function::Tr", "fields": {"parameter_one": []}}],
+                "options": {"rowlines": "solid none", "columnlines": "dashed"},
+            },
+        });
+        let formula = Formula::from_wire(table.as_object().unwrap()).unwrap();
+        let Formula::Table(_, style) = &formula else {
+            panic!("expected Table");
+        };
+        assert_eq!(style.row_lines, vec![TableLines::Solid, TableLines::None]);
+        assert_eq!(style.column_lines, vec![TableLines::Dashed]);
+        let wire = formula.to_wire().unwrap();
+        assert_eq!(wire["fields"]["options"]["rowlines"], json!("solid none"));
+        assert_eq!(wire["fields"]["options"]["columnlines"], json!("dashed"));
+        assert_eq!(
+            Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+            formula
         );
     }
 }

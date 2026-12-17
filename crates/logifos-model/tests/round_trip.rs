@@ -1610,7 +1610,7 @@ fn the_sizing_and_table_styling_hints_round_trip() {
     let table = Formula::Table(
         vec![vec![Formula::Sequence(vec![Formula::Symbol("x".into())])]],
         logifos_model::TableStyle {
-            row_lines: logifos_model::TableLines::Solid,
+            row_lines: vec![logifos_model::TableLines::Solid],
             row_spacing: vec![logifos_model::Length {
                 value: 8.0,
                 unit: logifos_model::LengthUnit::Pt,

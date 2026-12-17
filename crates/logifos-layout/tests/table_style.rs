@@ -193,7 +193,7 @@ fn solid_rowlines_draw_a_rule_at_each_row_boundary() {
         &table(
             rows,
             TableStyle {
-                row_lines: TableLines::Solid,
+                row_lines: vec![TableLines::Solid],
                 ..TableStyle::default()
             },
         ),
@@ -253,8 +253,8 @@ fn dashed_table_rules_draw_dashed_strokes_where_solid_rules_stand() {
         &table(
             rows.clone(),
             TableStyle {
-                row_lines: TableLines::Solid,
-                column_lines: TableLines::Solid,
+                row_lines: vec![TableLines::Solid],
+                column_lines: vec![TableLines::Solid],
                 ..TableStyle::default()
             },
         ),
@@ -266,8 +266,8 @@ fn dashed_table_rules_draw_dashed_strokes_where_solid_rules_stand() {
         &table(
             rows,
             TableStyle {
-                row_lines: TableLines::Dashed,
-                column_lines: TableLines::Dashed,
+                row_lines: vec![TableLines::Dashed],
+                column_lines: vec![TableLines::Dashed],
                 ..TableStyle::default()
             },
         ),
