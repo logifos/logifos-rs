@@ -233,13 +233,21 @@ fn malformed_round_trips_refuse_instead_of_coercing_or_defaulting() {
             "/fields/value",
         );
     }
-    for value in [Value::Null, json!(false), json!(1), json!([]), json!({})] {
+    for value in [json!(false), json!(1), json!([]), json!({})] {
         refused(
             &json!({"class": "Math::Symbols::Symbol", "fields": {"value": value}}),
             WireErrorCode::InvalidValue,
             "/fields/value",
         );
     }
+    // A null Symbol value is plurimath's empty token: a no-op row.
+    assert_eq!(
+        Formula::try_from(
+            &json!({"class": "Math::Symbols::Symbol", "fields": {"value": Value::Null}})
+        )
+        .unwrap(),
+        Formula::Sequence(Vec::new())
+    );
 }
 
 #[test]
@@ -375,10 +383,19 @@ fn plurimaths_conversion_vocabulary_decodes_to_the_native_shapes() {
             json!({"class": "Math::Symbols::Int", "fields": {"value": null}}),
         ]),
     );
-    refused(
-        &big("Math::Function::Sum", symbol("i"), Value::Null, Value::Null),
-        WireErrorCode::UnsupportedField,
-        "/fields",
+    // A lone limit keeps the under placement (the sign over its bound).
+    let lone = Formula::from_wire(
+        big("Math::Function::Sum", symbol("i"), Value::Null, Value::Null)
+            .as_object()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        lone,
+        Formula::Sequence(vec![Formula::Under(
+            Box::new(Formula::Operator("\u{2211}".into())),
+            Box::new(Formula::Symbol("i".into())),
+        )])
     );
 
     decodes_to(
@@ -689,7 +706,7 @@ fn binary_round_trips_reject_missing_null_and_nonnode_operands() {
                 WireErrorCode::MissingField,
                 &format!("/fields/{key}"),
             );
-            for invalid in [Value::Null, json!(true), json!(1), json!("text"), json!([])] {
+            for invalid in [json!(true), json!(1), json!("text"), json!([])] {
                 wire["fields"][key] = invalid;
                 refused(
                     &wire,
@@ -697,6 +714,25 @@ fn binary_round_trips_reject_missing_null_and_nonnode_operands() {
                     &format!("/fields/{key}"),
                 );
             }
+            // A null operand is plurimath's absent/<none/> slot: the empty row.
+            wire["fields"][key] = Value::Null;
+            let empty_row = Formula::Sequence(Vec::new());
+            let left = if key == "parameter_one" {
+                empty_row.clone()
+            } else {
+                Formula::Symbol("left".into())
+            };
+            let right = if key == "parameter_two" {
+                empty_row
+            } else {
+                Formula::Symbol("right".into())
+            };
+            let expected = match class {
+                "Math::Function::Frac" => Formula::Fraction(Box::new(left), Box::new(right)),
+                "Math::Function::Power" => Formula::Superscript(Box::new(left), Box::new(right)),
+                _ => Formula::Subscript(Box::new(left), Box::new(right)),
+            };
+            assert_eq!(Formula::try_from(&wire).unwrap(), expected);
         }
     }
 }

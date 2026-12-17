@@ -514,7 +514,9 @@ mod tests {
     #[test]
     fn radical_wire_shapes_match_the_upstream_fixtures() {
         // The portable fixture shape: Sqrt carries only parameter_one; Root
-        // keeps the radicand in parameter_one and the index in parameter_two.
+        // carries the index in parameter_one and the radicand in
+        // parameter_two (plurimath's order; its writer emits parameter_two
+        // first inside mroot).
         let radicand = json!({"class": "Math::Symbols::Symbol", "fields": {"value": "x"}});
         let index = json!({"class": "Math::Symbols::Symbol", "fields": {"value": "3"}});
         let sqrt = json!({"class": "Math::Function::Sqrt", "fields": {"parameter_one": radicand}});
@@ -526,7 +528,7 @@ mod tests {
         assert_eq!(formula.to_wire().unwrap(), sqrt);
         let root = json!({
             "class": "Math::Function::Root",
-            "fields": {"parameter_one": radicand, "parameter_two": index},
+            "fields": {"parameter_one": index, "parameter_two": radicand},
         });
         let formula = Formula::from_wire(root.as_object().unwrap()).unwrap();
         assert_eq!(
@@ -622,13 +624,19 @@ mod tests {
     }
 
     #[test]
-    fn tables_refuse_fences_and_options_the_tree_cannot_carry() {
+    fn tables_refuse_options_the_tree_cannot_carry() {
         let rows = json!({"class": "Math::Function::Tr", "fields": {"parameter_one": []}});
         let fence = json!({
             "class": "Math::Function::Table",
             "fields": {"value": [rows], "open_paren": {"class": "Math::Symbols::Paren::Lsquare", "fields": {"value": null}}},
         });
-        assert!(Formula::from_wire(fence.as_object().unwrap()).is_err());
+        assert_eq!(
+            Formula::from_wire(fence.as_object().unwrap()).unwrap(),
+            Formula::Sequence(vec![
+                Formula::Operator("[".into()),
+                Formula::Table(vec![vec![]], TableStyle::default()),
+            ])
+        );
         let unknown = json!({
             "class": "Math::Function::Table",
             "fields": {"value": [rows], "options": {"columnlines": "dotted"}},
@@ -792,7 +800,8 @@ mod tests {
         assert!(plain.to_wire().unwrap()["fields"]
             .get("attributes")
             .is_none());
-        // Foreign attribute keys, empty maps and non-string spellings refuse.
+        // Foreign attribute keys and non-string spellings refuse; an empty
+        // map is plurimath's attribute-free record of the break.
         let foreign = json!({
             "class": "Math::Function::Linebreak",
             "fields": {"parameter_one": null, "attributes": {"align": "center"}},
@@ -802,7 +811,24 @@ mod tests {
             "class": "Math::Function::Linebreak",
             "fields": {"parameter_one": null, "attributes": {}},
         });
-        assert!(Formula::from_wire(empty.as_object().unwrap()).is_err());
+        assert_eq!(
+            Formula::from_wire(empty.as_object().unwrap()).unwrap(),
+            Formula::LineBreak {
+                content: None,
+                style: LineBreakStyle::Before
+            }
+        );
+        let mspace = json!({
+            "class": "Math::Function::Linebreak",
+            "fields": {"parameter_one": null, "attributes": {"linebreak": "newline"}},
+        });
+        assert_eq!(
+            Formula::from_wire(mspace.as_object().unwrap()).unwrap(),
+            Formula::LineBreak {
+                content: None,
+                style: LineBreakStyle::Before
+            }
+        );
         let spelled = json!({
             "class": "Math::Function::Linebreak",
             "fields": {"parameter_one": null, "attributes": {"linebreakstyle": 3}},
@@ -841,8 +867,32 @@ mod tests {
             Box::new(Formula::Symbol("x".into())),
         );
         assert!(plain.to_wire().unwrap()["fields"].get("options").is_none());
-        // Unknown option keys and non-boolean spellings refuse.
-        let foreign = json!({
+        // linethickness is the ruleless fraction's spelling: zero is the
+        // barless fraction (which encodes back the same way), any other
+        // length draws the rule.
+        let barless = json!({
+            "class": "Math::Function::Frac",
+            "fields": {
+                "parameter_one": child,
+                "parameter_two": child,
+                "options": {"linethickness": "0"},
+            },
+        });
+        let expected_barless = Formula::FractionNoBar(
+            Box::new(Formula::Symbol("x".into())),
+            Box::new(Formula::Symbol("x".into())),
+        );
+        assert_eq!(
+            Formula::from_wire(barless.as_object().unwrap()).unwrap(),
+            expected_barless
+        );
+        let wire = expected_barless.to_wire().unwrap();
+        assert_eq!(wire["fields"]["options"], json!({"linethickness": "0"}));
+        assert_eq!(
+            Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+            expected_barless
+        );
+        let thin = json!({
             "class": "Math::Function::Frac",
             "fields": {
                 "parameter_one": child,
@@ -850,7 +900,29 @@ mod tests {
                 "options": {"linethickness": "thick"},
             },
         });
+        assert_eq!(
+            Formula::from_wire(thin.as_object().unwrap()).unwrap(),
+            plain
+        );
+        // Unknown option keys and unreadable spellings refuse.
+        let foreign = json!({
+            "class": "Math::Function::Frac",
+            "fields": {
+                "parameter_one": child,
+                "parameter_two": child,
+                "options": {"weight": "bold"},
+            },
+        });
         assert!(Formula::from_wire(foreign.as_object().unwrap()).is_err());
+        let unreadable = json!({
+            "class": "Math::Function::Frac",
+            "fields": {
+                "parameter_one": child,
+                "parameter_two": child,
+                "options": {"linethickness": "verythick"},
+            },
+        });
+        assert!(Formula::from_wire(unreadable.as_object().unwrap()).is_err());
         let spelled = json!({
             "class": "Math::Function::Frac",
             "fields": {
@@ -860,5 +932,133 @@ mod tests {
             },
         });
         assert!(Formula::from_wire(spelled.as_object().unwrap()).is_err());
+    }
+
+    #[test]
+    fn plurimath_vocabulary_shapes_decode_to_the_native_tree() {
+        let symbol =
+            |text: &str| json!({"class": "Math::Symbols::Symbol", "fields": {"value": text}});
+        // Fenced: delimiter nodes, content array, empty options; separators
+        // cycle between children.
+        let fenced = json!({
+            "class": "Math::Function::Fenced",
+            "fields": {
+                "parameter_one": {"class": "Math::Symbols::Paren::Lround", "fields": {"value": null}},
+                "parameter_two": [symbol("a"), symbol("b"), symbol("c")],
+                "parameter_three": {"class": "Math::Symbols::Paren::Rround", "fields": {"value": null}},
+                "options": {"separators": ";+"},
+            },
+        });
+        assert_eq!(
+            Formula::from_wire(fenced.as_object().unwrap()).unwrap(),
+            Formula::Sequence(vec![
+                Formula::Operator("(".into()),
+                Formula::Symbol("a".into()),
+                Formula::Operator(";".into()),
+                Formula::Symbol("b".into()),
+                Formula::Operator("+".into()),
+                Formula::Symbol("c".into()),
+                Formula::Operator(")".into()),
+            ])
+        );
+        // Accent classes: the class fixes the accent operator; the
+        // attributes map is descriptive.
+        for (class, accent, under) in [
+            ("Math::Function::Hat", "^", false),
+            ("Math::Function::Bar", "\u{00af}", false),
+            ("Math::Function::Tilde", "~", false),
+            ("Math::Function::Obrace", "\u{23de}", false),
+            ("Math::Function::Ul", "\u{00af}", true),
+        ] {
+            let node = json!({
+                "class": class,
+                "fields": {"parameter_one": symbol("x"), "attributes": {"accent": true}},
+            });
+            let content = Box::new(Formula::Symbol("x".into()));
+            let accent = Box::new(Formula::Operator(accent.into()));
+            let expected = if under {
+                Formula::Under(content, accent)
+            } else {
+                Formula::Over(content, accent)
+            };
+            assert_eq!(
+                Formula::from_wire(node.as_object().unwrap()).unwrap(),
+                expected,
+                "{class}"
+            );
+        }
+        // A null slot is an empty row (plurimath's absent / <none/> child).
+        let power = json!({
+            "class": "Math::Function::Power",
+            "fields": {"parameter_one": symbol("x"), "parameter_two": null},
+        });
+        assert_eq!(
+            Formula::from_wire(power.as_object().unwrap()).unwrap(),
+            Formula::Superscript(
+                Box::new(Formula::Symbol("x".into())),
+                Box::new(Formula::Sequence(Vec::new())),
+            )
+        );
+        // mstack: the Stackrel carrying a row array behind a null second
+        // parameter is a Stack.
+        let stack = json!({
+            "class": "Math::Function::Stackrel",
+            "fields": {
+                "parameter_one": {
+                    "class": "Math::Formula",
+                    "fields": {"value": [
+                        symbol("12"),
+                        {"class": "Math::Function::Msline", "fields": {"parameter_one": null}},
+                        symbol("3"),
+                    ]},
+                },
+                "parameter_two": null,
+            },
+        });
+        assert_eq!(
+            Formula::from_wire(stack.as_object().unwrap()).unwrap(),
+            Formula::Stack(
+                StackAlign::DecimalPoint,
+                vec![
+                    StackRow::Cells {
+                        position: None,
+                        cells: vec![Formula::Symbol("12".into())],
+                    },
+                    StackRow::Line {
+                        position: None,
+                        length: None,
+                    },
+                    StackRow::Cells {
+                        position: None,
+                        cells: vec![Formula::Symbol("3".into())],
+                    },
+                ],
+            )
+        );
+        // Prod with both limits; a generic Nary sign.
+        let prod = json!({
+            "class": "Math::Function::Prod",
+            "fields": {"parameter_one": symbol("i"), "parameter_two": symbol("n"), "parameter_three": null},
+        });
+        assert_eq!(
+            Formula::from_wire(prod.as_object().unwrap()).unwrap(),
+            Formula::Sequence(vec![Formula::UnderOver(
+                Box::new(Formula::Operator("\u{220f}".into())),
+                Box::new(Formula::Symbol("i".into())),
+                Box::new(Formula::Symbol("n".into())),
+            )])
+        );
+        // Msgroup outside a stack is its row.
+        let group = json!({
+            "class": "Math::Function::Msgroup",
+            "fields": {"parameter_one": [symbol("a"), symbol("b")]},
+        });
+        assert_eq!(
+            Formula::from_wire(group.as_object().unwrap()).unwrap(),
+            Formula::Sequence(vec![
+                Formula::Symbol("a".into()),
+                Formula::Symbol("b".into()),
+            ])
+        );
     }
 }

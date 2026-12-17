@@ -134,28 +134,52 @@ fn font_variant(suffix: &str) -> Option<MathVariant> {
     })
 }
 
-/// Applies the under/over options hash: accent-only crosses as the accent
-/// hint over the construct; any other option key refuses.
+/// Applies the under/over options hash: an accent flag crosses as the accent
+/// hint over the construct; any other option key refuses. Plurimath emits an
+/// empty options map when the source carries no attribute, and spells the
+/// flag with the attribute's own name (`accent`, `accentunder`, `accentover`).
 fn with_accent(fields: &Map<String, Value>, construct: Formula) -> Result<Formula, WireError> {
     match fields.get("options") {
-        None => Ok(construct),
+        None | Some(Value::Null) => Ok(construct),
         Some(options) => {
             let object = options
                 .as_object()
                 .ok_or_else(|| refusal(WireErrorCode::InvalidValue, "/options"))?;
-            closed(object, &["accent"], "/options")?;
-            let accent = object
-                .get("accent")
-                .and_then(Value::as_bool)
-                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, "/options/accent"))?;
+            if object.is_empty() {
+                return Ok(construct);
+            }
+            closed(object, &["accent", "accentunder", "accentover"], "/options")?;
+            let mut accent = None;
+            for key in ["accent", "accentunder", "accentover"] {
+                if let Some(value) = object.get(key) {
+                    let flag = value.as_bool().ok_or_else(|| {
+                        refusal(WireErrorCode::InvalidValue, &format!("/options/{key}"))
+                    })?;
+                    accent = Some(flag);
+                }
+            }
             Ok(Formula::Styled {
                 style: PresentationStyle {
-                    accent: Some(accent),
+                    accent,
                     ..PresentationStyle::default()
                 },
                 content: Box::new(construct),
             })
         }
+    }
+}
+
+/// A parameter slot: plurimath spells an absent or `<none/>` child null,
+/// which is an empty row in the tree.
+fn decode_slot(
+    value: &Value,
+    path: &str,
+    depth: usize,
+    budget: &mut Budget,
+) -> Result<Formula, WireError> {
+    match value {
+        Value::Null => Ok(Formula::Sequence(Vec::new())),
+        _ => decode_value(value, path, depth, budget),
     }
 }
 
@@ -182,6 +206,70 @@ fn is_none_function(value: &Value) -> bool {
     value.get("class").and_then(Value::as_str) == Some("Math::Function::None")
 }
 
+/// Expands one side of plurimath's parallel script lists: a null or
+/// Math::Function::None slot is empty; a JSON array holds the entries; a
+/// Math::Formula value array is plurimath's wrap of several entries; any
+/// other node is one script.
+fn expand_script_list(
+    value: &Value,
+    path: &str,
+    depth: usize,
+    budget: &mut Budget,
+) -> Result<Vec<Option<Formula>>, WireError> {
+    fn entry(
+        value: &Value,
+        path: &str,
+        depth: usize,
+        budget: &mut Budget,
+        out: &mut Vec<Option<Formula>>,
+    ) -> Result<(), WireError> {
+        if value.is_null() || is_none_function(value) {
+            out.push(None);
+            return Ok(());
+        }
+        if let Value::Object(object) = value {
+            if object.get("class").and_then(Value::as_str) == Some("Math::Formula") {
+                if let Some(items) = object
+                    .get("fields")
+                    .and_then(Value::as_object)
+                    .and_then(|fields| fields.get("value"))
+                    .and_then(Value::as_array)
+                {
+                    let items_path = pointer(&pointer(path, "fields"), "value");
+                    for (index, item) in items.iter().enumerate() {
+                        let item_path = pointer(&items_path, &index.to_string());
+                        if item.is_null() || is_none_function(item) {
+                            out.push(None);
+                        } else {
+                            out.push(Some(decode_value(item, &item_path, depth + 1, budget)?));
+                        }
+                    }
+                    return Ok(());
+                }
+            }
+        }
+        out.push(Some(decode_value(value, path, depth + 1, budget)?));
+        Ok(())
+    }
+    let mut out = Vec::new();
+    match value {
+        Value::Null => {}
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                entry(
+                    item,
+                    &pointer(path, &index.to_string()),
+                    depth,
+                    budget,
+                    &mut out,
+                )?;
+            }
+        }
+        _ => entry(value, path, depth, budget, &mut out)?,
+    }
+    Ok(out)
+}
+
 fn script_pairs(
     subs: Value,
     sups: Value,
@@ -189,42 +277,13 @@ fn script_pairs(
     depth: usize,
     budget: &mut Budget,
 ) -> Result<Vec<crate::ScriptPair>, WireError> {
-    let mut expand = |value: &Value, side: &str| -> Result<Vec<Option<Formula>>, WireError> {
-        match value {
-            Value::Null => Ok(Vec::new()),
-            Value::Array(items) => {
-                let mut out = Vec::with_capacity(items.len());
-                for (index, item) in items.iter().enumerate() {
-                    // A null slot is the vocabulary's empty slot: the
-                    // MathML `<none/>` marker a paired script never had.
-                    // Plurimath spells the empty slot Math::Function::None.
-                    if item.is_null() || is_none_function(item) {
-                        out.push(None);
-                        continue;
-                    }
-                    out.push(Some(decode_value(
-                        item,
-                        &pointer(&pointer(path, side), &index.to_string()),
-                        depth + 1,
-                        budget,
-                    )?));
-                }
-                Ok(out)
-            }
-            node if is_none_function(node) => Ok(vec![None]),
-            node => Ok(vec![Some(decode_value(
-                node,
-                &pointer(path, side),
-                depth + 1,
-                budget,
-            )?)]),
-        }
-    };
-    let subs = expand(&subs, "parameter_two")?;
-    let sups = expand(&sups, "parameter_three")?;
-    if subs.len() != sups.len() {
-        return Err(refusal(WireErrorCode::UnsupportedField, path));
-    }
+    let mut subs = expand_script_list(&subs, &pointer(path, "parameter_two"), depth, budget)?;
+    let mut sups = expand_script_list(&sups, &pointer(path, "parameter_three"), depth, budget)?;
+    // Plurimath's parallel lists can differ in length when its conversion
+    // dropped an empty slot: the shorter side pads with empty slots.
+    let len = subs.len().max(sups.len());
+    subs.resize(len, None);
+    sups.resize(len, None);
     Ok(subs
         .into_iter()
         .zip(sups)
@@ -241,6 +300,29 @@ fn group_content(nodes: Vec<Formula>) -> Formula {
     match nodes.len() {
         1 => nodes.into_iter().next().expect("one child"),
         _ => Formula::Sequence(nodes),
+    }
+}
+
+/// A table row inside its authored delimiter fences.
+fn fence_row(fences: Vec<Formula>, table: Formula) -> Formula {
+    if fences.is_empty() {
+        return table;
+    }
+    let mut line = Vec::with_capacity(fences.len() + 1);
+    line.push(fences[0].clone());
+    line.push(table);
+    if fences.len() > 1 {
+        line.push(fences[1].clone());
+    }
+    Formula::Sequence(line)
+}
+
+/// A table fence delimiter decoded as an operator token.
+fn fence_delimiter(fence: Formula) -> Option<Formula> {
+    match fence {
+        Formula::Operator(text) => Some(Formula::Operator(text)),
+        Formula::Symbol(text) => Some(Formula::Operator(text)),
+        _ => None,
     }
 }
 
@@ -266,6 +348,17 @@ fn parse_css_length(text: &str) -> Option<crate::Length> {
     };
     let value: f64 = number.parse().ok()?;
     value.is_finite().then_some(crate::Length { value, unit })
+}
+
+/// Whether a MathML `linethickness` spelling is zero: the ruleless
+/// fraction. `thin`/`medium`/`thick` and any nonzero length draw the rule;
+/// an unreadable spelling refuses.
+fn zero_linethickness(text: &str) -> Option<bool> {
+    let trimmed = text.trim();
+    if matches!(trimmed, "thin" | "medium" | "thick") {
+        return Some(false);
+    }
+    parse_css_length(trimmed).map(|length| length.value == 0.0)
 }
 
 fn closed(object: &Map<String, Value>, allowed: &[&str], path: &str) -> Result<(), WireError> {
@@ -656,6 +749,7 @@ fn hand_operator_class(text: &str) -> Option<&'static str> {
         // Minus is both spellings in plurimath; it decodes to its own, U+2212.
         "-" | "\u{2212}" => Some("Math::Symbols::Minus"),
         "=" => Some("Math::Symbols::Equal"),
+        "&" => Some("Math::Symbols::Ampersand"),
         "*" => Some("Math::Symbols::Asterisk"),
         "×" => Some("Math::Symbols::Times"),
         "(" => Some("Math::Symbols::Paren::Lround"),
@@ -694,6 +788,7 @@ fn hand_operator_text(class: &str) -> Option<&'static str> {
         "Math::Symbols::Plus" => Some("+"),
         "Math::Symbols::Minus" => Some("\u{2212}"),
         "Math::Symbols::Equal" => Some("="),
+        "Math::Symbols::Ampersand" => Some("&"),
         "Math::Symbols::Asterisk" => Some("*"),
         "Math::Symbols::Times" => Some("×"),
         "Math::Symbols::Paren::Lround" => Some("("),
@@ -889,7 +984,7 @@ fn decode_node(
         return Ok(content);
     }
     match class {
-        "Math::Formula" => {
+        "Math::Formula" | "Math::Formula::Mrow" => {
             closed(
                 fields,
                 &[
@@ -897,10 +992,21 @@ fn decode_node(
                     "displaystyle",
                     "input_string",
                     "left_right_wrapper",
+                    "is_mrow",
                 ],
                 &fields_path,
             )?;
             accept_descriptive(fields, &fields_path)?;
+            match fields.get("is_mrow") {
+                None => {}
+                Some(value) if value.is_boolean() => {}
+                Some(_) => {
+                    return Err(refusal(
+                        WireErrorCode::InvalidValue,
+                        &pointer(&fields_path, "is_mrow"),
+                    ))
+                }
+            }
             let value_path = pointer(&fields_path, "value");
             let children = required(fields, "value", &fields_path)?
                 .as_array()
@@ -1017,11 +1123,116 @@ fn decode_node(
                 )),
             }
         }
-        "Math::Function::Vec" | "Math::Function::Dot" | "Math::Function::Ubrace" => {
+        "Math::Function::Fenced" => {
+            closed(
+                fields,
+                &[
+                    "parameter_one",
+                    "parameter_two",
+                    "parameter_three",
+                    "options",
+                ],
+                &fields_path,
+            )?;
+            let options_path = pointer(&fields_path, "options");
+            let mut separators: Option<String> = None;
+            match fields.get("options") {
+                None | Some(Value::Null) => {}
+                Some(Value::Object(map)) => {
+                    closed(map, &["separators"], &options_path)?;
+                    if let Some(value) = map.get("separators") {
+                        separators = Some(
+                            value
+                                .as_str()
+                                .ok_or_else(|| {
+                                    refusal(
+                                        WireErrorCode::InvalidValue,
+                                        &pointer(&options_path, "separators"),
+                                    )
+                                })?
+                                .to_owned(),
+                        );
+                    }
+                }
+                Some(_) => {
+                    return Err(refusal(WireErrorCode::InvalidValue, &options_path));
+                }
+            }
+            // Each delimiter is a node or null; the fence row carries the
+            // operator token the delimiter names.
+            let mut delimiter = |name: &str| -> Result<Option<Formula>, WireError> {
+                let value = match fields.get(name) {
+                    None | Some(Value::Null) => return Ok(None),
+                    Some(value) => value,
+                };
+                let decoded = decode_value(value, &pointer(&fields_path, name), depth + 1, budget)?;
+                match decoded {
+                    Formula::Operator(_) => Ok(Some(decoded)),
+                    Formula::Symbol(text) => Ok(Some(Formula::Operator(text))),
+                    _ => Err(refusal(
+                        WireErrorCode::InvalidValue,
+                        &pointer(&fields_path, name),
+                    )),
+                }
+            };
+            let open = delimiter("parameter_one")?;
+            let close = delimiter("parameter_three")?;
+            let content_path = pointer(&fields_path, "parameter_two");
+            let (children, single) = children_or_single(
+                fields.get("parameter_two").unwrap_or(&Value::Null),
+                &content_path,
+            )?;
+            let mut nodes = Vec::with_capacity(children.len() + 2);
+            if let Some(open) = open {
+                nodes.push(open);
+            }
+            for (index, child) in children.iter().enumerate() {
+                if index > 0 {
+                    if let Some(separators) = &separators {
+                        if !separators.is_empty() {
+                            let separator = separators
+                                .chars()
+                                .nth((index - 1) % separators.chars().count())
+                                .expect("a nonempty separator list has a character");
+                            if !matches!(separator, ' ' | '\t' | '\r' | '\n') {
+                                nodes.push(Formula::Operator(separator.to_string()));
+                            }
+                        }
+                    }
+                }
+                let child_path = if single {
+                    content_path.clone()
+                } else {
+                    pointer(&content_path, &index.to_string())
+                };
+                nodes.push(decode_value(child, &child_path, depth + 1, budget)?);
+            }
+            if let Some(close) = close {
+                nodes.push(close);
+            }
+            Ok(Formula::Sequence(nodes))
+        }
+        "Math::Function::None" => {
+            closed(fields, &["parameter_one"], &fields_path)?;
+            Ok(Formula::Sequence(Vec::new()))
+        }
+        "Math::Function::Hat"
+        | "Math::Function::Bar"
+        | "Math::Function::Tilde"
+        | "Math::Function::Ddot"
+        | "Math::Function::Dot"
+        | "Math::Function::Vec"
+        | "Math::Function::Ubrace"
+        | "Math::Function::Obrace"
+        | "Math::Function::Ul" => {
             closed(fields, &["parameter_one", "attributes"], &fields_path)?;
             match fields.get("attributes") {
                 None | Some(Value::Null) => {}
-                Some(Value::Object(map)) if map.is_empty() => {}
+                Some(Value::Object(map))
+                    if map.is_empty()
+                        || map.iter().all(|(key, value)| {
+                            matches!(key.as_str(), "accent" | "accentunder") && value.is_boolean()
+                        }) => {}
                 Some(_) => {
                     return Err(refusal(
                         WireErrorCode::UnsupportedField,
@@ -1029,63 +1240,191 @@ fn decode_node(
                     ))
                 }
             }
-            let content = decode_value(
+            let content = decode_slot(
                 required(fields, "parameter_one", &fields_path)?,
                 &pointer(&fields_path, "parameter_one"),
                 depth + 1,
                 budget,
             )?;
             // Plurimath renders these as mover/munder over the accent its
-            // name fixes: \vec is the arrow, \dot the dot, and \underbrace
-            // the brace under the content.
+            // name fixes: \vec is the arrow, \dot the dot, \hat the caret,
+            // \bar the macron, \overline the overbrace, \underline the under
+            // bar, \underbrace the under brace.
             let accent = match class {
                 "Math::Function::Vec" => "\u{2192}",
                 "Math::Function::Dot" => ".",
+                "Math::Function::Ddot" => "..",
+                "Math::Function::Tilde" => "~",
+                "Math::Function::Hat" => "^",
+                "Math::Function::Bar" | "Math::Function::Ul" => "\u{00af}",
+                "Math::Function::Obrace" => "\u{23de}",
                 _ => "\u{23df}",
             };
             let accent = Formula::Operator(accent.to_owned());
-            if class == "Math::Function::Ubrace" {
+            if matches!(class, "Math::Function::Ubrace" | "Math::Function::Ul") {
                 Ok(Formula::Under(Box::new(content), Box::new(accent)))
             } else {
                 Ok(Formula::Over(Box::new(content), Box::new(accent)))
             }
         }
-        "Math::Function::Sum" | "Math::Function::Int" => {
+        "Math::Function::Sum"
+        | "Math::Function::Int"
+        | "Math::Function::Prod"
+        | "Math::Function::Oint" => {
             closed(
                 fields,
                 &["parameter_one", "parameter_two", "parameter_three"],
                 &fields_path,
             )?;
-            // A big operator: the sign under-over its two limits, with the
-            // integrand following; limits come as a pair or not at all.
-            let sign = if class == "Math::Function::Sum" {
-                "\u{2211}"
-            } else {
-                "\u{222b}"
-            };
+            // A big operator: the sign under-over its limits, with the
+            // integrand following; either limit may be absent.
+            let sign = Formula::Operator(
+                match class {
+                    "Math::Function::Sum" => "\u{2211}",
+                    "Math::Function::Int" => "\u{222b}",
+                    "Math::Function::Prod" => "\u{220f}",
+                    _ => "\u{222e}",
+                }
+                .to_owned(),
+            );
             let lower = optional_node(fields, "parameter_one", &fields_path, depth, budget)?;
             let upper = optional_node(fields, "parameter_two", &fields_path, depth, budget)?;
             let body = optional_node(fields, "parameter_three", &fields_path, depth, budget)?;
             let mut nodes = Vec::new();
             match (lower, upper) {
-                (None, None) => nodes.push(Formula::Operator(sign.to_owned())),
+                (None, None) => nodes.push(sign),
                 (Some(lower), Some(upper)) => nodes.push(Formula::UnderOver(
-                    Box::new(Formula::Operator(sign.to_owned())),
+                    Box::new(sign),
                     Box::new(lower),
                     Box::new(upper),
                 )),
-                _ => return Err(refusal(WireErrorCode::UnsupportedField, &fields_path)),
+                (Some(lower), None) => nodes.push(Formula::Under(Box::new(sign), Box::new(lower))),
+                (None, Some(upper)) => nodes.push(Formula::Over(Box::new(sign), Box::new(upper))),
             }
             if let Some(body) = body {
                 nodes.push(body);
             }
             Ok(Formula::Sequence(nodes))
         }
-        "Math::Function::Sin"
+        "Math::Function::Nary" => {
+            closed(
+                fields,
+                &[
+                    "parameter_one",
+                    "parameter_two",
+                    "parameter_three",
+                    "parameter_four",
+                    "options",
+                ],
+                &fields_path,
+            )?;
+            // A generic n-ary operator: the sign node, then the lower,
+            // upper and body slots; `options.type` names whether the limits
+            // sit under/over the sign (`undOvr`) or as scripts (`subSup`).
+            let sign = decode_slot(
+                required(fields, "parameter_one", &fields_path)?,
+                &pointer(&fields_path, "parameter_one"),
+                depth + 1,
+                budget,
+            )?;
+            let lower = optional_node(fields, "parameter_two", &fields_path, depth, budget)?;
+            let upper = optional_node(fields, "parameter_three", &fields_path, depth, budget)?;
+            let body = optional_node(fields, "parameter_four", &fields_path, depth, budget)?;
+            let mut placement_under = true;
+            if let Some(options) = fields.get("options").filter(|value| !value.is_null()) {
+                let options_path = pointer(&fields_path, "options");
+                let map = options
+                    .as_object()
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &options_path))?;
+                closed(map, &["type"], &options_path)?;
+                if let Some(value) = map.get("type") {
+                    let value_path = pointer(&options_path, "type");
+                    placement_under = match value.as_str() {
+                        Some("undOvr") => true,
+                        Some("subSup") => false,
+                        _ => return Err(refusal(WireErrorCode::InvalidValue, &value_path)),
+                    };
+                }
+            }
+            let mut nodes = Vec::new();
+            match (lower, upper) {
+                (None, None) => nodes.push(sign),
+                (Some(lower), Some(upper)) => nodes.push(if placement_under {
+                    Formula::UnderOver(Box::new(sign), Box::new(lower), Box::new(upper))
+                } else {
+                    Formula::SubSup(Box::new(sign), Box::new(lower), Box::new(upper))
+                }),
+                (Some(lower), None) => nodes.push(if placement_under {
+                    Formula::Under(Box::new(sign), Box::new(lower))
+                } else {
+                    Formula::Subscript(Box::new(sign), Box::new(lower))
+                }),
+                (None, Some(upper)) => nodes.push(if placement_under {
+                    Formula::Over(Box::new(sign), Box::new(upper))
+                } else {
+                    Formula::Superscript(Box::new(sign), Box::new(upper))
+                }),
+            }
+            if let Some(body) = body {
+                nodes.push(body);
+            }
+            Ok(Formula::Sequence(nodes))
+        }
+        "Math::Function::Mod" => {
+            // The operator word carries no arguments in the MathML token
+            // conversion (plurimath writes the two parameters null); the
+            // engine's own wire spelling carries value null.
+            if fields.contains_key("value") {
+                closed(fields, &["value"], &fields_path)?;
+                if !required(fields, "value", &fields_path)?.is_null() {
+                    return Err(refusal(
+                        WireErrorCode::InvalidValue,
+                        &pointer(&fields_path, "value"),
+                    ));
+                }
+                return Ok(Formula::Operator("mod".to_owned()));
+            }
+            closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
+            let mut nodes = vec![Formula::Operator("mod".to_owned())];
+            for parameter in ["parameter_one", "parameter_two"] {
+                if let Some(node) = optional_node(fields, parameter, &fields_path, depth, budget)? {
+                    nodes.push(node);
+                }
+            }
+            Ok(Formula::Sequence(nodes))
+        }
+        "Math::Function::Arccos"
+        | "Math::Function::Arcsin"
+        | "Math::Function::Arctan"
         | "Math::Function::Cos"
+        | "Math::Function::Cosh"
+        | "Math::Function::Cot"
+        | "Math::Function::Coth"
+        | "Math::Function::Csc"
+        | "Math::Function::Csch"
+        | "Math::Function::Sec"
+        | "Math::Function::Sech"
+        | "Math::Function::Sin"
+        | "Math::Function::Sinh"
         | "Math::Function::Tan"
+        | "Math::Function::Tanh"
+        | "Math::Function::Ln"
         | "Math::Function::Log"
-        | "Math::Function::Ln" => {
+        | "Math::Function::Det"
+        | "Math::Function::Gcd"
+        | "Math::Function::Max"
+        | "Math::Function::Hom"
+        | "Math::Function::Exp"
+        | "Math::Function::Lcm"
+        | "Math::Function::Min"
+        | "Math::Function::Dim"
+        | "Math::Function::Glb"
+        | "Math::Function::Lub"
+        | "Math::Function::Lg"
+        | "Math::Function::Ker"
+        | "Math::Function::Deg"
+        | "Math::Function::Liminf"
+        | "Math::Function::Limsup" => {
             closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
             // The function name is the class; its arguments ride in the
             // parameters, and plurimath renders name and arguments as a row.
@@ -1122,9 +1461,9 @@ fn decode_node(
             let mut fences = Vec::new();
             for name in ["open_paren", "close_paren"] {
                 if let Some(fence) = optional_node(fields, name, &fields_path, depth, budget)? {
-                    match fence {
-                        Formula::Operator(text) => fences.push(Formula::Operator(text)),
-                        _ => {
+                    match fence_delimiter(fence) {
+                        Some(fence) => fences.push(fence),
+                        None => {
                             return Err(refusal(
                                 WireErrorCode::UnsupportedField,
                                 &pointer(&fields_path, name),
@@ -1183,30 +1522,27 @@ fn decode_node(
                 style.column_align = column_align;
             }
             let table = Formula::Table(table, style);
-            if fences.is_empty() {
-                Ok(table)
-            } else {
-                let mut line = Vec::with_capacity(fences.len() + 1);
-                line.push(fences[0].clone());
-                line.push(table);
-                if fences.len() > 1 {
-                    line.push(fences[1].clone());
-                }
-                Ok(Formula::Sequence(line))
-            }
+            Ok(fence_row(fences, table))
         }
         "Math::Symbols::Symbol" => {
             closed(fields, &["value", "options"], &fields_path)?;
-            let text = required(fields, "value", &fields_path)?
-                .as_str()
-                .ok_or_else(|| {
-                    refusal(WireErrorCode::InvalidValue, &pointer(&fields_path, "value"))
-                })?;
-            // Additional information refuses even when null; the one
-            // legitimate payload is the operator marker (rs#155c). A Symbol
-            // with no options at all stays plurimath's plain symbol.
+            let text = match required(fields, "value", &fields_path)? {
+                // An empty token paints nothing: an empty row.
+                Value::Null => return Ok(Formula::Sequence(Vec::new())),
+                Value::String(text) => text.clone(),
+                _ => {
+                    return Err(refusal(
+                        WireErrorCode::InvalidValue,
+                        &pointer(&fields_path, "value"),
+                    ))
+                }
+            };
+            // Additional information refuses even when null; a Symbol with
+            // no options at all stays plurimath's plain symbol. The options
+            // map carries the operator marker (rs#155c) and the authored
+            // lspace/rspace hints, which cross as presentation style.
             let options = match fields.get("options") {
-                None => return Ok(Formula::Symbol(text.to_owned())),
+                None => return Ok(Formula::Symbol(text)),
                 Some(Value::Null) => {
                     return Err(refusal(
                         WireErrorCode::UnsupportedField,
@@ -1215,18 +1551,67 @@ fn decode_node(
                 }
                 Some(options) => options,
             };
-            let is_operator_marker = options.as_object().is_some_and(|map| {
-                map.len() == 1 && map.get("operator").and_then(Value::as_bool) == Some(true)
-            });
-            if is_operator_marker {
+            let options_path = pointer(&fields_path, "options");
+            let map = options
+                .as_object()
+                .ok_or_else(|| refusal(WireErrorCode::UnsupportedField, &options_path))?;
+            if map.is_empty() {
+                return Err(refusal(WireErrorCode::UnsupportedField, &options_path));
+            }
+            let operator = match map.get("operator") {
+                None => false,
+                Some(Value::Bool(true)) => true,
+                Some(_) => return Err(refusal(WireErrorCode::UnsupportedField, &options_path)),
+            };
+            let mut style = PresentationStyle::default();
+            let mut styled = false;
+            for (key, value) in map {
+                match key.as_str() {
+                    "operator" if value.as_bool() == Some(true) => {}
+                    "lspace" | "rspace" => {
+                        let space = match value.as_str().and_then(crate::MathSpace::parse) {
+                            Some(space) => space,
+                            None => {
+                                // A zero pixel space is no space; the em
+                                // spelling carries it (the MathSpace model
+                                // has no pixel unit).
+                                let zero = value
+                                    .as_str()
+                                    .and_then(parse_css_length)
+                                    .is_some_and(|length| length.value == 0.0);
+                                if !zero {
+                                    return Err(refusal(
+                                        WireErrorCode::UnsupportedField,
+                                        &options_path,
+                                    ));
+                                }
+                                crate::MathSpace::Em(0.0)
+                            }
+                        };
+                        if key == "lspace" {
+                            style.left_space = Some(space);
+                        } else {
+                            style.right_space = Some(space);
+                        }
+                        styled = true;
+                    }
+                    _ => return Err(refusal(WireErrorCode::UnsupportedField, &options_path)),
+                }
+            }
+            let token = if operator {
                 // The engine's carrier for an operator the table lacks: the
                 // token keeps its operator spacing (rs#155c).
-                Ok(Formula::Operator(text.to_owned()))
+                Formula::Operator(text)
             } else {
-                Err(refusal(
-                    WireErrorCode::UnsupportedField,
-                    &pointer(&fields_path, "options"),
-                ))
+                Formula::Symbol(text)
+            };
+            if styled {
+                Ok(Formula::Styled {
+                    style,
+                    content: Box::new(token),
+                })
+            } else {
+                Ok(token)
             }
         }
         "Math::Function::Linebreak" => {
@@ -1251,32 +1636,39 @@ fn decode_node(
                         ))
                     }
                 };
-                if map.is_empty() {
-                    return Err(refusal(
-                        WireErrorCode::UnsupportedField,
-                        &pointer(&fields_path, "attributes"),
-                    ));
-                }
                 for (key, value) in map {
                     let key_path = pointer(&pointer(&fields_path, "attributes"), key);
-                    if key != "linebreakstyle" {
-                        return Err(refusal(WireErrorCode::UnsupportedField, &key_path));
-                    }
-                    style = match value.as_str() {
-                        Some("before") => LineBreakStyle::Before,
-                        Some("after") => LineBreakStyle::After,
-                        _ => {
-                            return Err(refusal(WireErrorCode::InvalidValue, &key_path));
+                    match key.as_str() {
+                        "linebreakstyle" => {
+                            style = match value.as_str() {
+                                Some("before") => LineBreakStyle::Before,
+                                Some("after") => LineBreakStyle::After,
+                                _ => {
+                                    return Err(refusal(WireErrorCode::InvalidValue, &key_path));
+                                }
+                            };
                         }
-                    };
+                        // Plurimath carries the MathML `linebreak` attribute
+                        // (`newline`, `auto`, ...) on a mspace as this
+                        // class's attributes; the token is a break.
+                        "linebreak" => {
+                            if !value.is_string() {
+                                return Err(refusal(WireErrorCode::InvalidValue, &key_path));
+                            }
+                        }
+                        _ => return Err(refusal(WireErrorCode::UnsupportedField, &key_path)),
+                    }
                 }
             }
             Ok(Formula::LineBreak { content, style })
         }
         "Math::Function::Frac" | "Math::Function::Power" | "Math::Function::Base" => {
-            // Frac's options map carries `bevelled` only, and only the two
-            // MathML boolean spellings.
+            // Frac's options map carries `bevelled` and `linethickness`:
+            // bevelled is the MathML boolean spelling, linethickness a
+            // length whose zero selects the ruleless fraction (any other
+            // value draws the fraction rule).
             let mut bevelled = false;
+            let mut ruleless = false;
             if class == "Math::Function::Frac" {
                 if let Some(options) = fields.get("options") {
                     // A non-map options field names information the tree
@@ -1290,35 +1682,44 @@ fn decode_node(
                             ))
                         }
                     };
-                    // plurimath emits the map only when it carries the
-                    // attribute; an empty map is refused noise.
                     if map.is_empty() {
                         return Err(refusal(
                             WireErrorCode::UnsupportedField,
                             &pointer(&fields_path, "options"),
                         ));
                     }
-                    let allowed: &[&str] = &["bevelled"];
-                    closed(map, allowed, &pointer(&fields_path, "options"))?;
-                    bevelled = match map.get("bevelled") {
-                        None => false,
-                        Some(Value::String(text)) => match text.as_str() {
-                            "true" => true,
-                            "false" => false,
-                            _ => {
-                                return Err(refusal(
-                                    WireErrorCode::InvalidValue,
-                                    &pointer(&pointer(&fields_path, "options"), "bevelled"),
-                                ))
-                            }
-                        },
-                        Some(_) => {
-                            return Err(refusal(
-                                WireErrorCode::InvalidValue,
-                                &pointer(&pointer(&fields_path, "options"), "bevelled"),
-                            ))
+                    {
+                        let options_path = pointer(&fields_path, "options");
+                        closed(map, &["bevelled", "linethickness"], &options_path)?;
+                        if let Some(value) = map.get("bevelled") {
+                            bevelled = match value {
+                                Value::String(text) => match text.as_str() {
+                                    "true" => true,
+                                    "false" => false,
+                                    _ => {
+                                        return Err(refusal(
+                                            WireErrorCode::InvalidValue,
+                                            &pointer(&options_path, "bevelled"),
+                                        ))
+                                    }
+                                },
+                                _ => {
+                                    return Err(refusal(
+                                        WireErrorCode::InvalidValue,
+                                        &pointer(&options_path, "bevelled"),
+                                    ))
+                                }
+                            };
                         }
-                    };
+                        if let Some(value) = map.get("linethickness") {
+                            let value_path = pointer(&options_path, "linethickness");
+                            let text = value
+                                .as_str()
+                                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &value_path))?;
+                            ruleless = zero_linethickness(text)
+                                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &value_path))?;
+                        }
+                    }
                 }
                 closed(
                     fields,
@@ -1328,13 +1729,13 @@ fn decode_node(
             } else {
                 closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
             }
-            let first = decode_value(
+            let first = decode_slot(
                 required(fields, "parameter_one", &fields_path)?,
                 &pointer(&fields_path, "parameter_one"),
                 depth + 1,
                 budget,
             )?;
-            let second = decode_value(
+            let second = decode_slot(
                 required(fields, "parameter_two", &fields_path)?,
                 &pointer(&fields_path, "parameter_two"),
                 depth + 1,
@@ -1343,6 +1744,7 @@ fn decode_node(
             let pair = (Box::new(first), Box::new(second));
             Ok(match class {
                 "Math::Function::Frac" if bevelled => Formula::Bevelled(pair.0, pair.1),
+                "Math::Function::Frac" if ruleless => Formula::FractionNoBar(pair.0, pair.1),
                 "Math::Function::Frac" => Formula::Fraction(pair.0, pair.1),
                 "Math::Function::Power" => Formula::Superscript(pair.0, pair.1),
                 _ => Formula::Subscript(pair.0, pair.1),
@@ -1350,7 +1752,7 @@ fn decode_node(
         }
         "Math::Function::Sqrt" => {
             closed(fields, &["parameter_one"], &fields_path)?;
-            let radicand = decode_value(
+            let radicand = decode_slot(
                 required(fields, "parameter_one", &fields_path)?,
                 &pointer(&fields_path, "parameter_one"),
                 depth + 1,
@@ -1360,13 +1762,16 @@ fn decode_node(
         }
         "Math::Function::Root" => {
             closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
-            let radicand = decode_value(
+            // Plurimath's Root carries the index in parameter_one and the
+            // radicand in parameter_two (its writer emits parameter_two
+            // first inside mroot).
+            let index = decode_slot(
                 required(fields, "parameter_one", &fields_path)?,
                 &pointer(&fields_path, "parameter_one"),
                 depth + 1,
                 budget,
             )?;
-            let index = decode_value(
+            let radicand = decode_slot(
                 required(fields, "parameter_two", &fields_path)?,
                 &pointer(&fields_path, "parameter_two"),
                 depth + 1,
@@ -1498,13 +1903,13 @@ fn decode_node(
                 &["parameter_one", "parameter_two", "options"],
                 &fields_path,
             )?;
-            let first = decode_value(
+            let first = decode_slot(
                 required(fields, "parameter_one", &fields_path)?,
                 &pointer(&fields_path, "parameter_one"),
                 depth + 1,
                 budget,
             )?;
-            let second = decode_value(
+            let second = decode_slot(
                 required(fields, "parameter_two", &fields_path)?,
                 &pointer(&fields_path, "parameter_two"),
                 depth + 1,
@@ -1533,7 +1938,7 @@ fn decode_node(
                 .into_iter()
                 .enumerate()
             {
-                parameters[index] = Some(decode_value(
+                parameters[index] = Some(decode_slot(
                     required(fields, name, &fields_path)?,
                     &pointer(&fields_path, name),
                     depth + 1,
@@ -1549,14 +1954,19 @@ fn decode_node(
         }
         "Math::Function::Menclose" => {
             closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
-            let notation = required(fields, "parameter_one", &fields_path)?
-                .as_str()
-                .ok_or_else(|| {
-                    refusal(
+            let blank = required(fields, "parameter_one", &fields_path);
+            let notation = match blank? {
+                // An absent notation is the element's default enclosure (a
+                // box; the old parser resolved it the same way).
+                Value::Null => "box",
+                Value::String(text) => text.as_str(),
+                _ => {
+                    return Err(refusal(
                         WireErrorCode::InvalidValue,
                         &pointer(&fields_path, "parameter_one"),
-                    )
-                })?;
+                    ))
+                }
+            };
             let content = decode_value(
                 required(fields, "parameter_two", &fields_path)?,
                 &pointer(&fields_path, "parameter_two"),
@@ -1595,26 +2005,77 @@ fn decode_node(
         "Math::Function::Semantics" => {
             closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
             let value_path = pointer(&fields_path, "parameter_one");
-            match required(fields, "parameter_one", &fields_path)? {
-                Value::Null => Err(refusal(WireErrorCode::InvalidValue, &value_path)),
-                content => decode_value(content, &value_path, depth + 1, budget),
-            }
+            decode_slot(
+                required(fields, "parameter_one", &fields_path)?,
+                &value_path,
+                depth + 1,
+                budget,
+            )
         }
         "Math::Function::Ms" => {
             closed(fields, &["parameter_one"], &fields_path)?;
-            let text = required(fields, "parameter_one", &fields_path)?
-                .as_str()
-                .ok_or_else(|| {
-                    refusal(
+            let text = match required(fields, "parameter_one", &fields_path)? {
+                Value::Null => "",
+                Value::String(text) => text.as_str(),
+                _ => {
+                    return Err(refusal(
                         WireErrorCode::InvalidValue,
                         &pointer(&fields_path, "parameter_one"),
-                    )
-                })?;
+                    ))
+                }
+            };
             Ok(Formula::StringLiteral {
                 text: text.to_owned(),
                 left_quote: None,
                 right_quote: None,
             })
+        }
+        "Math::Function::Intent" => {
+            closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
+            // The intent annotation (parameter_two) is descriptive metadata;
+            // the content rides parameter_one.
+            if let Some(intent) = fields.get("parameter_two") {
+                if !(intent.is_null() || intent.is_object()) {
+                    return Err(refusal(
+                        WireErrorCode::InvalidValue,
+                        &pointer(&fields_path, "parameter_two"),
+                    ));
+                }
+            }
+            decode_slot(
+                required(fields, "parameter_one", &fields_path)?,
+                &pointer(&fields_path, "parameter_one"),
+                depth + 1,
+                budget,
+            )
+        }
+        "Math::Function::Msgroup" => {
+            closed(fields, &["parameter_one"], &fields_path)?;
+            let children_path = pointer(&fields_path, "parameter_one");
+            let children = required(fields, "parameter_one", &fields_path)?
+                .as_array()
+                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &children_path))?;
+            let mut nodes = Vec::with_capacity(children.len());
+            for (index, child) in children.iter().enumerate() {
+                nodes.push(decode_value(
+                    child,
+                    &pointer(&children_path, &index.to_string()),
+                    depth + 1,
+                    budget,
+                )?);
+            }
+            Ok(Formula::Sequence(nodes))
+        }
+        "Math::Function::Msline" => {
+            closed(fields, &["parameter_one"], &fields_path)?;
+            if !required(fields, "parameter_one", &fields_path)?.is_null() {
+                return Err(refusal(
+                    WireErrorCode::UnsupportedField,
+                    &pointer(&fields_path, "parameter_one"),
+                ));
+            }
+            // Outside a stack a bare rule paints nothing.
+            Ok(Formula::Sequence(Vec::new()))
         }
         "Math::Function::Multiscript" => {
             closed(
@@ -1623,6 +2084,10 @@ fn decode_node(
                 &fields_path,
             )?;
             let base_node = required(fields, "parameter_one", &fields_path)?;
+            if base_node.is_null() {
+                // An empty multiscripts element paints nothing.
+                return Ok(Formula::Sequence(Vec::new()));
+            }
             let base_object = base_node.as_object().ok_or_else(|| {
                 refusal(
                     WireErrorCode::InvalidValue,
@@ -1701,16 +2166,19 @@ fn decode_node(
                 &["value", "open_paren", "close_paren", "options"],
                 &fields_path,
             )?;
-            // Fence fields carry no information when absent; present ones
-            // name information the tree cannot carry yet. The options map
-            // carries `columnlines` only, and only the two MathML
-            // spellings the tree models.
+            // Fence fields carry the authored delimiters when present.
+            let mut fences = Vec::new();
             for name in ["open_paren", "close_paren"] {
-                if fields.get(name).is_some_and(|value| !value.is_null()) {
-                    return Err(refusal(
-                        WireErrorCode::UnsupportedField,
-                        &pointer(&fields_path, name),
-                    ));
+                if let Some(fence) = optional_node(fields, name, &fields_path, depth, budget)? {
+                    match fence_delimiter(fence) {
+                        Some(fence) => fences.push(fence),
+                        None => {
+                            return Err(refusal(
+                                WireErrorCode::UnsupportedField,
+                                &pointer(&fields_path, name),
+                            ))
+                        }
+                    }
                 }
             }
             let mut style = TableStyle::default();
@@ -1800,7 +2268,7 @@ fn decode_node(
                 table.push(row_cells);
                 aligns.push(row_aligns);
             }
-            Ok(Formula::Table(table, style))
+            Ok(fence_row(fences, Formula::Table(table, style)))
         }
         "Math::Function::Stackrel" => {
             closed(
@@ -1823,6 +2291,11 @@ fn decode_node(
             if chain {
                 let (rows, align) = decode_stack_chain(fields, &fields_path, depth + 1, budget)?;
                 Ok(Formula::Stack(align, rows))
+            } else if fields.get("parameter_two").is_some_and(Value::is_null) {
+                // plurimath's mstack conversion: parameter_one carries the
+                // stack rows (a Formula value array or a lone row node) and
+                // parameter_two is null.
+                decode_mstack(fields, &fields_path, depth + 1, budget)
             } else {
                 if fields.get("options").is_some_and(|value| !value.is_null()) {
                     return Err(refusal(
@@ -1918,17 +2391,37 @@ fn decode_tr(
     let class = required(row, "class", path)?
         .as_str()
         .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &pointer(path, "class")))?;
-    if class != "Math::Function::Tr" {
+    if class != "Math::Function::Tr" && class != "Math::Function::Mlabeledtr" {
         return Err(refusal(
             WireErrorCode::UnsupportedClass,
             &pointer(path, "class"),
         ));
     }
+    let labeled = class == "Math::Function::Mlabeledtr";
     let fields_path = pointer(path, "fields");
     let fields = required(row, "fields", path)?
         .as_object()
         .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &fields_path))?;
-    closed(fields, &["parameter_one"], &fields_path)?;
+    if labeled {
+        closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
+        // A labelled row's parameter_two carries its id text when present.
+        match fields.get("parameter_two") {
+            None | Some(Value::Null) => {}
+            Some(Value::Object(object))
+                if matches!(
+                    object.get("class").and_then(Value::as_str),
+                    Some("Math::Function::Text" | "Math::Symbols::Symbol")
+                ) => {}
+            Some(_) => {
+                return Err(refusal(
+                    WireErrorCode::UnsupportedField,
+                    &pointer(&fields_path, "parameter_two"),
+                ))
+            }
+        }
+    } else {
+        closed(fields, &["parameter_one"], &fields_path)?;
+    }
     let cells_path = pointer(&fields_path, "parameter_one");
     let cells = required(fields, "parameter_one", &fields_path)?
         .as_array()
@@ -2010,6 +2503,101 @@ fn decode_tr(
         aligns.push(align);
     }
     Ok((out, aligns))
+}
+
+/// Plurimath's mstack conversion: `parameter_one` carries the stack rows
+/// (a Math::Formula value array, or a lone row node) and `parameter_two` is
+/// null; the options map, when present, carries the stack alignment and the
+/// row geometry.
+fn decode_mstack(
+    fields: &Map<String, Value>,
+    fields_path: &str,
+    depth: usize,
+    budget: &mut Budget,
+) -> Result<Formula, WireError> {
+    let options_path = pointer(fields_path, "options");
+    let options = match fields.get("options") {
+        None | Some(Value::Null) => None,
+        Some(options) => Some(
+            options
+                .as_object()
+                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &options_path))?,
+        ),
+    };
+    let align = match options.and_then(|map| map.get("stackalign")) {
+        None => StackAlign::DecimalPoint,
+        Some(value) => match value.as_str() {
+            Some("left") => StackAlign::Left,
+            Some("center") => StackAlign::Center,
+            Some("right") => StackAlign::Right,
+            Some("decimalpoint") => StackAlign::DecimalPoint,
+            _ => {
+                return Err(refusal(
+                    WireErrorCode::InvalidValue,
+                    &pointer(&options_path, "stackalign"),
+                ))
+            }
+        },
+    };
+    let rows_path = pointer(fields_path, "parameter_one");
+    let value = required(fields, "parameter_one", fields_path)?;
+    let entries: Vec<Value> = match value {
+        Value::Object(object)
+            if object.get("class").and_then(Value::as_str) == Some("Math::Formula")
+                && object
+                    .get("fields")
+                    .and_then(Value::as_object)
+                    .is_some_and(|fields| fields.get("value").is_some_and(Value::is_array)) =>
+        {
+            object["fields"]["value"]
+                .as_array()
+                .expect("checked above")
+                .iter()
+                .map(mstack_row)
+                .collect()
+        }
+        Value::Object(_) => vec![mstack_row(value)],
+        _ => return Err(refusal(WireErrorCode::InvalidValue, &rows_path)),
+    };
+    let geometry = RowGeometry {
+        map: options,
+        path: options_path,
+        chain: false,
+    };
+    let mut rows = Vec::with_capacity(entries.len());
+    for entry in &entries {
+        rows.push(decode_stack_row(
+            entry, &geometry, &rows_path, depth, budget,
+        )?);
+    }
+    Ok(Formula::Stack(align, rows))
+}
+
+/// One mstack row entry: its Msline/Msgroup/Scarries/Formula rows decode as
+/// written; a bare cell node is a one-cell Formula row. A group's children
+/// are normalized the same way.
+fn mstack_row(value: &Value) -> Value {
+    let class = value
+        .get("class")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    match class {
+        "Math::Formula" | "Math::Function::Msline" | "Math::Function::Scarries" => value.clone(),
+        "Math::Function::Msgroup" => {
+            let mut group = value.clone();
+            if let Some(children) = group
+                .get_mut("fields")
+                .and_then(|fields| fields.get_mut("parameter_one"))
+                .and_then(Value::as_array_mut)
+            {
+                for child in children.iter_mut() {
+                    *child = mstack_row(child);
+                }
+            }
+            group
+        }
+        _ => json!({"class": "Math::Formula", "fields": {"value": [value]}}),
+    }
 }
 
 fn encode_node(
@@ -2407,13 +2995,11 @@ fn encode_node(
         Formula::Fraction(first, second)
         | Formula::Superscript(first, second)
         | Formula::Subscript(first, second)
-        | Formula::Root(first, second)
         | Formula::Bevelled(first, second) => {
             let class = match node {
                 Formula::Fraction(..) | Formula::Bevelled(..) => "Math::Function::Frac",
                 Formula::Superscript(..) => "Math::Function::Power",
-                Formula::Subscript(..) => "Math::Function::Base",
-                _ => "Math::Function::Root",
+                _ => "Math::Function::Base",
             };
             let first = encode_node(
                 first,
@@ -2432,6 +3018,47 @@ fn encode_node(
                 fields["options"] = json!({"bevelled": "true"});
             }
             (class, fields)
+        }
+        Formula::FractionNoBar(first, second) => {
+            // The ruleless fraction spells plurimath's Frac with the zero
+            // linethickness option.
+            let first = encode_node(
+                first,
+                &pointer(&fields_path, "parameter_one"),
+                depth + 1,
+                budget,
+            )?;
+            let second = encode_node(
+                second,
+                &pointer(&fields_path, "parameter_two"),
+                depth + 1,
+                budget,
+            )?;
+            (
+                "Math::Function::Frac",
+                json!({"parameter_one": first, "parameter_two": second,
+                       "options": {"linethickness": "0"}}),
+            )
+        }
+        Formula::Root(radicand, index) => {
+            // Plurimath's Root carries the index in parameter_one and the
+            // radicand in parameter_two.
+            let index = encode_node(
+                index,
+                &pointer(&fields_path, "parameter_one"),
+                depth + 1,
+                budget,
+            )?;
+            let radicand = encode_node(
+                radicand,
+                &pointer(&fields_path, "parameter_two"),
+                depth + 1,
+                budget,
+            )?;
+            (
+                "Math::Function::Root",
+                json!({"parameter_one": index, "parameter_two": radicand}),
+            )
         }
         Formula::LineBreak { content, style } => {
             let content = match content {
@@ -2680,11 +3307,6 @@ fn encode_node(
                 fields["options"] = json!({"longdivstyle": "stackedleftlinetop"});
             }
             ("Math::Function::Longdiv", fields)
-        }
-        Formula::FractionNoBar(_, _) => {
-            // No plurimath class carries a ruleless fraction: the wire
-            // refuses it typed rather than painting a bar.
-            return Err(refusal(WireErrorCode::UnsupportedClass, path));
         }
         Formula::MathChoice { .. } => {
             // No plurimath class carries a style-conditional: the wire
@@ -3210,10 +3832,25 @@ fn decode_stack_row(
                 .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &fields_path))?;
             closed(
                 fields,
-                &geometry.field_names(&["value", "input_string", "left_right_wrapper"]),
+                &geometry.field_names(&[
+                    "value",
+                    "displaystyle",
+                    "input_string",
+                    "left_right_wrapper",
+                ]),
                 &fields_path,
             )?;
             accept_descriptive(fields, &fields_path)?;
+            match fields.get("displaystyle") {
+                None => {}
+                Some(value) if value.is_boolean() => {}
+                Some(_) => {
+                    return Err(refusal(
+                        WireErrorCode::InvalidValue,
+                        &pointer(&fields_path, "displaystyle"),
+                    ))
+                }
+            }
             let value_path = pointer(&fields_path, "value");
             let children = required(fields, "value", &fields_path)?
                 .as_array()
