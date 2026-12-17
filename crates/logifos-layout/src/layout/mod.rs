@@ -193,8 +193,15 @@ fn padded_box<'a>(
     let metrics = node.tree.metrics();
     let resolve = |length: &Option<Length>, content_extent: f64| match length {
         None => content_extent,
-        Some(length) if length.unit == LengthUnit::Percent => length.value / 100.0 * content_extent,
-        Some(length) => length.px(size, ex),
+        Some(length) => match length.unit {
+            LengthUnit::Percent => length.value / 100.0 * content_extent,
+            // MathML 3 mpadded pseudo-units: multiples of the content's own
+            // width, height or depth.
+            LengthUnit::Width => length.value * metrics.width(),
+            LengthUnit::Height => length.value * metrics.height(),
+            LengthUnit::Depth => length.value * metrics.depth(),
+            _ => length.px(size, ex),
+        },
     };
     let leading = resolve(extents.left_space, 0.0).max(0.0);
     let offset = resolve(extents.vertical_offset, 0.0);

@@ -273,9 +273,14 @@ pub(super) fn table<'a>(
     let thickness = fonts.math_constant_px(MathConstant::FractionRuleThickness, size)?;
 
     // Row rules: one thin rule at every interior row boundary, centered on
-    // the gap, spanning the table's full width; dashed when authored so.
-    if table_style.row_lines != TableLines::None {
-        let lines = table_style.row_lines;
+    // the gap, spanning the table's full width; the authored spelling list
+    // cycles over the boundaries, and a `none` boundary draws no rule.
+    if table_style
+        .row_lines
+        .iter()
+        .any(|lines| *lines != TableLines::None)
+    {
+        let lines = &table_style.row_lines;
         let metrics = tree.metrics();
         let mut children = vec![PositionedBox::place(Point::default(), tree)];
         for (index, bottom) in row_bottoms
@@ -283,6 +288,10 @@ pub(super) fn table<'a>(
             .enumerate()
             .take(row_count.saturating_sub(1))
         {
+            let lines = lines[index % lines.len()];
+            if lines == TableLines::None {
+                continue;
+            }
             let y = add(*bottom, row_gap(index) / 2.0)?;
             children.push(PositionedBox::place(
                 Point::new(0.0, y)?,
@@ -293,9 +302,14 @@ pub(super) fn table<'a>(
     }
 
     // Column rules: one thin rule per column boundary, centered on the
-    // boundary, spanning the table's full height; dashed when authored so.
-    if table_style.column_lines != TableLines::None {
-        let lines = table_style.column_lines;
+    // boundary, spanning the table's full height; the spelling list cycles
+    // over the boundaries.
+    if table_style
+        .column_lines
+        .iter()
+        .any(|lines| *lines != TableLines::None)
+    {
+        let lines = &table_style.column_lines;
         let metrics = tree.metrics();
         let mut children = Vec::with_capacity(columns);
         children.push(PositionedBox::place(Point::default(), tree));
@@ -305,13 +319,16 @@ pub(super) fn table<'a>(
             .enumerate()
             .take(columns.saturating_sub(1))
         {
+            let lines = lines[column % lines.len()];
             boundary = add(boundary, *column_width)?;
             let gap = column_gap(column);
-            let x = subtract(add(boundary, gap / 2.0)?, thickness / 2.0)?;
-            children.push(PositionedBox::place(
-                Point::new(x, 0.0)?,
-                rule(thickness, metrics.height(), metrics.depth(), lines)?,
-            ));
+            if lines != TableLines::None {
+                let x = subtract(add(boundary, gap / 2.0)?, thickness / 2.0)?;
+                children.push(PositionedBox::place(
+                    Point::new(x, 0.0)?,
+                    rule(thickness, metrics.height(), metrics.depth(), lines)?,
+                ));
+            }
             boundary = add(boundary, gap)?;
         }
         tree = BoxTree::composed(BoxKind::HBox, metrics, children)?;

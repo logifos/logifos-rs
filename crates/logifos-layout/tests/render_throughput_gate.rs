@@ -150,7 +150,7 @@ fn family_formula(family: usize, index: usize) -> Formula {
                     })
                     .collect(),
                 TableStyle {
-                    column_lines: TableLines::Solid,
+                    column_lines: vec![TableLines::Solid],
                     ..TableStyle::default()
                 },
             )

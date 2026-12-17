@@ -33,11 +33,21 @@ and labelled rows, `Multiscript`'s parallel lists and empty element,
 (`Arcsin` … `Limsup`), `Mod`, `Prod`/`Oint`/`Nary`, partial `Sum`/`Int`
 limits, `Menclose`'s default notation, `Semantics`'s null content, `Ms`
 null text, `Msgroup` and `Msline` outside a stack,
-`Intent`/`Math::Formula::Mrow`, and the mstack `Stackrel` row array. The
-reference scoreboard moves pass 12,027 → 16,402 with refusal 6,127 → 1,752
-and failure 0; `cargo run --release -p logifos-corpus --example
-reference_census` ranks the remaining gaps (the largest: MathML `mpadded`
-pseudo-unit lengths, per-row table rule lists, named CSS colours).
+`Intent`/`Math::Formula::Mrow`, and the mstack `Stackrel` row array.
+A second pass covers the CSS basic colour names (case-insensitive),
+absolute CSS units (`pc`/`in`/`cm`/`mm`/`q`), bare table row and cell
+nodes, standalone `Td`/`Tr`/`Mglyph`, operator-valued and empty fences,
+per-boundary table rule lists (`TableStyle.row_lines`/`column_lines`
+cycle the authored spellings), mpadded pseudo-unit lengths
+(`LengthUnit::Width`/`Height`/`Depth`, resolved against the content box),
+the LaTeX conversion vocabulary (generic `FontStyle` commands and sizes,
+`Lim`/`Inf`/`Limits`, `Table::Align`), absolute-unit `linethickness`
+spellings and ignored invalid `linethickness`/spacing attributes. The
+reference scoreboard moves pass 12,027 → 16,573 with refusal 6,127 →
+1,581 and failure 0; both censuses now report zero wire refusals: the
+reference corpora decode 8,544 of 8,544 converted models whole (403
+conversion refusals are plurimath's), and katex-wire 70 of 70 (58
+conversion refusals).
 
 The design's center-on-axis placement no longer refuses rows whose
 centring shift exceeds their descent (rs#210, caught by the audit

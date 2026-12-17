@@ -167,7 +167,8 @@ impl MathVariant {
     }
 }
 
-/// A deliberately bounded color vocabulary; other CSS colors still refuse.
+/// A color: the CSS basic color keywords and `#rgb`/`#rrggbb` hex; other
+/// CSS color names still refuse.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MathColor {
     Red,
@@ -186,30 +187,57 @@ impl MathColor {
         }
     }
 
+    /// The CSS basic color keywords in their `#rrggbb` value.
+    fn named(name: &str) -> Option<u32> {
+        Some(match name {
+            "black" => 0x000000,
+            "silver" => 0xc0c0c0,
+            "gray" | "grey" => 0x808080,
+            "white" => 0xffffff,
+            "maroon" => 0x800000,
+            "purple" => 0x800080,
+            "fuchsia" | "magenta" => 0xff00ff,
+            "green" => 0x008000,
+            "lime" => 0x00ff00,
+            "olive" => 0x808000,
+            "yellow" => 0xffff00,
+            "navy" => 0x000080,
+            "teal" => 0x008080,
+            "aqua" | "cyan" => 0x00ffff,
+            "orange" => 0xffa500,
+            _ => return None,
+        })
+    }
+
     pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "red" => Some(Self::Red),
-            "blue" => Some(Self::Blue),
-            hex => {
-                let digits = hex.strip_prefix('#')?;
-                // CSS's short hex expands each digit: #f00 is #ff0000.
-                let digits = match digits.len() {
-                    6 => digits.to_owned(),
-                    3 if digits.bytes().all(|b| b.is_ascii_hexdigit()) => digits
-                        .bytes()
-                        .flat_map(|b| [b, b])
-                        .map(|b| b as char)
-                        .collect(),
-                    _ => return None,
-                };
-                if digits.len() != 6 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    return None;
-                }
-                Some(Self::Hex(
-                    u32::from_str_radix(&digits.to_ascii_lowercase(), 16).ok()?,
-                ))
-            }
+        // MathML color values are case-insensitive.
+        let text = value.trim().to_ascii_lowercase();
+        if text == "red" {
+            return Some(Self::Red);
         }
+        if text == "blue" {
+            return Some(Self::Blue);
+        }
+        if let Some(hex) = Self::named(&text) {
+            return Some(Self::Hex(hex));
+        }
+        let digits = text.strip_prefix('#')?;
+        // CSS's short hex expands each digit: #f00 is #ff0000.
+        let digits = match digits.len() {
+            6 => digits.to_owned(),
+            3 if digits.bytes().all(|b| b.is_ascii_hexdigit()) => digits
+                .bytes()
+                .flat_map(|b| [b, b])
+                .map(|b| b as char)
+                .collect(),
+            _ => return None,
+        };
+        if digits.len() != 6 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        Some(Self::Hex(
+            u32::from_str_radix(&digits.to_ascii_lowercase(), 16).ok()?,
+        ))
     }
 }
 

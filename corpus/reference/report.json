@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "totals": {
-    "pass": 16402,
-    "refusal": 1752,
+    "pass": 16573,
+    "refusal": 1581,
     "failure": 0
   },
   "sources": [
@@ -127,27 +127,25 @@
       },
       "total": 128,
       "counts": {
-        "pass": 33,
-        "refusal": 95,
+        "pass": 53,
+        "refusal": 75,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 33,
-        "refusal:wire:unsupported_class": 30,
+        "pass:emit:complete": 53,
         "refusal:conversion:INCOMPLETE_TEXT_TRANSLATION": 16,
         "refusal:conversion:PARSE_ERROR": 42,
-        "refusal:wire:invalid_value": 5,
-        "refusal:layout:MISSING_GLYPH": 2
+        "refusal:layout:MISSING_GLYPH": 3,
+        "refusal:layout:INVALID_REQUEST": 14
       },
       "stage_counts": {
-        "wire:pass:complete": 35,
-        "layout:pass:complete": 33,
-        "emit:pass:complete": 33,
-        "wire:refusal:unsupported_class": 30,
+        "wire:pass:complete": 70,
+        "layout:pass:complete": 53,
+        "emit:pass:complete": 53,
         "conversion:refusal:INCOMPLETE_TEXT_TRANSLATION": 16,
         "conversion:refusal:PARSE_ERROR": 42,
-        "wire:refusal:invalid_value": 5,
-        "layout:refusal:MISSING_GLYPH": 2
+        "layout:refusal:MISSING_GLYPH": 3,
+        "layout:refusal:INVALID_REQUEST": 14
       }
     },
     {
@@ -159,26 +157,24 @@
       },
       "total": 128,
       "counts": {
-        "pass": 34,
-        "refusal": 94,
+        "pass": 55,
+        "refusal": 73,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 34,
-        "refusal:wire:unsupported_class": 30,
+        "pass:emit:complete": 55,
         "refusal:conversion:INCOMPLETE_TEXT_TRANSLATION": 16,
         "refusal:conversion:PARSE_ERROR": 42,
-        "refusal:wire:invalid_value": 5,
+        "refusal:layout:INVALID_REQUEST": 14,
         "refusal:layout:MISSING_GLYPH": 1
       },
       "stage_counts": {
-        "wire:pass:complete": 35,
-        "layout:pass:complete": 34,
-        "emit:pass:complete": 34,
-        "wire:refusal:unsupported_class": 30,
+        "wire:pass:complete": 70,
+        "layout:pass:complete": 55,
+        "emit:pass:complete": 55,
         "conversion:refusal:INCOMPLETE_TEXT_TRANSLATION": 16,
         "conversion:refusal:PARSE_ERROR": 42,
-        "wire:refusal:invalid_value": 5,
+        "layout:refusal:INVALID_REQUEST": 14,
         "layout:refusal:MISSING_GLYPH": 1
       }
     },
@@ -191,35 +187,29 @@
       },
       "total": 422,
       "counts": {
-        "pass": 343,
-        "refusal": 79,
+        "pass": 354,
+        "refusal": 68,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 343,
-        "refusal:layout:INVALID_REQUEST": 12,
+        "pass:emit:complete": 354,
+        "refusal:layout:INVALID_REQUEST": 15,
         "refusal:layout:MISSING_GLYPH": 21,
-        "refusal:transform:unsupported_field": 3,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 6,
-        "refusal:transform:unsupported_class": 8,
         "refusal:layout:NOT_IMPLEMENTED": 13,
-        "refusal:transform:invalid_value": 5,
-        "refusal:layout:INVALID_GEOMETRY": 6,
+        "refusal:layout:INVALID_GEOMETRY": 8,
         "refusal:parse:PARSE_ERROR": 5
       },
       "stage_counts": {
         "parse:pass:complete": 411,
-        "transform:pass:complete": 395,
-        "layout:pass:complete": 343,
-        "emit:pass:complete": 343,
-        "layout:refusal:INVALID_REQUEST": 12,
+        "transform:pass:complete": 411,
+        "layout:pass:complete": 354,
+        "emit:pass:complete": 354,
+        "layout:refusal:INVALID_REQUEST": 15,
         "layout:refusal:MISSING_GLYPH": 21,
-        "transform:refusal:unsupported_field": 3,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 6,
-        "transform:refusal:unsupported_class": 8,
         "layout:refusal:NOT_IMPLEMENTED": 13,
-        "transform:refusal:invalid_value": 5,
-        "layout:refusal:INVALID_GEOMETRY": 6,
+        "layout:refusal:INVALID_GEOMETRY": 8,
         "parse:refusal:PARSE_ERROR": 5
       }
     },
@@ -232,34 +222,28 @@
       },
       "total": 422,
       "counts": {
-        "pass": 346,
-        "refusal": 76,
+        "pass": 357,
+        "refusal": 65,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 346,
-        "refusal:layout:INVALID_REQUEST": 14,
-        "refusal:transform:unsupported_field": 3,
+        "pass:emit:complete": 357,
+        "refusal:layout:INVALID_REQUEST": 17,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 6,
-        "refusal:transform:unsupported_class": 8,
         "refusal:layout:NOT_IMPLEMENTED": 13,
-        "refusal:transform:invalid_value": 5,
-        "refusal:layout:INVALID_GEOMETRY": 6,
+        "refusal:layout:INVALID_GEOMETRY": 8,
         "refusal:layout:MISSING_GLYPH": 16,
         "refusal:parse:PARSE_ERROR": 5
       },
       "stage_counts": {
         "parse:pass:complete": 411,
-        "transform:pass:complete": 395,
-        "layout:pass:complete": 346,
-        "emit:pass:complete": 346,
-        "layout:refusal:INVALID_REQUEST": 14,
-        "transform:refusal:unsupported_field": 3,
+        "transform:pass:complete": 411,
+        "layout:pass:complete": 357,
+        "emit:pass:complete": 357,
+        "layout:refusal:INVALID_REQUEST": 17,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 6,
-        "transform:refusal:unsupported_class": 8,
         "layout:refusal:NOT_IMPLEMENTED": 13,
-        "transform:refusal:invalid_value": 5,
-        "layout:refusal:INVALID_GEOMETRY": 6,
+        "layout:refusal:INVALID_GEOMETRY": 8,
         "layout:refusal:MISSING_GLYPH": 16,
         "parse:refusal:PARSE_ERROR": 5
       }
@@ -273,38 +257,32 @@
       },
       "total": 2254,
       "counts": {
-        "pass": 1983,
-        "refusal": 271,
+        "pass": 2026,
+        "refusal": 228,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 1983,
+        "pass:emit:complete": 2026,
         "refusal:parse:PARSE_ERROR": 27,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 52,
-        "refusal:transform:unsupported_field": 9,
         "refusal:layout:INVALID_GEOMETRY": 12,
-        "refusal:layout:INVALID_REQUEST": 22,
+        "refusal:layout:INVALID_REQUEST": 23,
         "refusal:layout:NOT_IMPLEMENTED": 30,
         "refusal:layout:MISSING_GLYPH": 58,
-        "refusal:transform:unsupported_class": 9,
-        "refusal:transform:invalid_value": 26,
         "refusal:layout:RESOURCE_LIMIT": 24,
         "refusal:parse:invalid_utf8": 2
       },
       "stage_counts": {
         "parse:pass:complete": 2173,
-        "transform:pass:complete": 2129,
-        "layout:pass:complete": 1983,
-        "emit:pass:complete": 1983,
+        "transform:pass:complete": 2173,
+        "layout:pass:complete": 2026,
+        "emit:pass:complete": 2026,
         "parse:refusal:PARSE_ERROR": 27,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 52,
-        "transform:refusal:unsupported_field": 9,
         "layout:refusal:INVALID_GEOMETRY": 12,
-        "layout:refusal:INVALID_REQUEST": 22,
+        "layout:refusal:INVALID_REQUEST": 23,
         "layout:refusal:NOT_IMPLEMENTED": 30,
         "layout:refusal:MISSING_GLYPH": 58,
-        "transform:refusal:unsupported_class": 9,
-        "transform:refusal:invalid_value": 26,
         "layout:refusal:RESOURCE_LIMIT": 24,
         "parse:refusal:invalid_utf8": 2
       }
@@ -318,38 +296,32 @@
       },
       "total": 2254,
       "counts": {
-        "pass": 2035,
-        "refusal": 219,
+        "pass": 2078,
+        "refusal": 176,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 2035,
+        "pass:emit:complete": 2078,
         "refusal:parse:PARSE_ERROR": 27,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 52,
-        "refusal:transform:unsupported_field": 9,
         "refusal:layout:INVALID_GEOMETRY": 12,
-        "refusal:layout:INVALID_REQUEST": 22,
+        "refusal:layout:INVALID_REQUEST": 23,
         "refusal:layout:NOT_IMPLEMENTED": 30,
         "refusal:layout:MISSING_GLYPH": 6,
-        "refusal:transform:unsupported_class": 9,
-        "refusal:transform:invalid_value": 26,
         "refusal:layout:RESOURCE_LIMIT": 24,
         "refusal:parse:invalid_utf8": 2
       },
       "stage_counts": {
         "parse:pass:complete": 2173,
-        "transform:pass:complete": 2129,
-        "layout:pass:complete": 2035,
-        "emit:pass:complete": 2035,
+        "transform:pass:complete": 2173,
+        "layout:pass:complete": 2078,
+        "emit:pass:complete": 2078,
         "parse:refusal:PARSE_ERROR": 27,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 52,
-        "transform:refusal:unsupported_field": 9,
         "layout:refusal:INVALID_GEOMETRY": 12,
-        "layout:refusal:INVALID_REQUEST": 22,
+        "layout:refusal:INVALID_REQUEST": 23,
         "layout:refusal:NOT_IMPLEMENTED": 30,
         "layout:refusal:MISSING_GLYPH": 6,
-        "transform:refusal:unsupported_class": 9,
-        "transform:refusal:invalid_value": 26,
         "layout:refusal:RESOURCE_LIMIT": 24,
         "parse:refusal:invalid_utf8": 2
       }
@@ -425,36 +397,30 @@
       },
       "total": 4029,
       "counts": {
-        "pass": 3806,
-        "refusal": 223,
+        "pass": 3817,
+        "refusal": 212,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 3806,
-        "refusal:transform:unsupported_class": 3,
+        "pass:emit:complete": 3817,
         "refusal:layout:INVALID_REQUEST": 41,
         "refusal:layout:INVALID_GEOMETRY": 11,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 75,
         "refusal:parse:PARSE_ERROR": 38,
-        "refusal:transform:invalid_value": 6,
         "refusal:layout:MISSING_GLYPH": 19,
-        "refusal:layout:NOT_IMPLEMENTED": 28,
-        "refusal:transform:unsupported_field": 2
+        "refusal:layout:NOT_IMPLEMENTED": 28
       },
       "stage_counts": {
         "parse:pass:complete": 3916,
-        "transform:pass:complete": 3905,
-        "layout:pass:complete": 3806,
-        "emit:pass:complete": 3806,
-        "transform:refusal:unsupported_class": 3,
+        "transform:pass:complete": 3916,
+        "layout:pass:complete": 3817,
+        "emit:pass:complete": 3817,
         "layout:refusal:INVALID_REQUEST": 41,
         "layout:refusal:INVALID_GEOMETRY": 11,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 75,
         "parse:refusal:PARSE_ERROR": 38,
-        "transform:refusal:invalid_value": 6,
         "layout:refusal:MISSING_GLYPH": 19,
-        "layout:refusal:NOT_IMPLEMENTED": 28,
-        "transform:refusal:unsupported_field": 2
+        "layout:refusal:NOT_IMPLEMENTED": 28
       }
     },
     {
@@ -466,34 +432,28 @@
       },
       "total": 4029,
       "counts": {
-        "pass": 3825,
-        "refusal": 204,
+        "pass": 3836,
+        "refusal": 193,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 3825,
-        "refusal:transform:unsupported_class": 3,
+        "pass:emit:complete": 3836,
         "refusal:layout:INVALID_REQUEST": 41,
         "refusal:layout:INVALID_GEOMETRY": 11,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 75,
         "refusal:parse:PARSE_ERROR": 38,
-        "refusal:transform:invalid_value": 6,
-        "refusal:layout:NOT_IMPLEMENTED": 28,
-        "refusal:transform:unsupported_field": 2
+        "refusal:layout:NOT_IMPLEMENTED": 28
       },
       "stage_counts": {
         "parse:pass:complete": 3916,
-        "transform:pass:complete": 3905,
-        "layout:pass:complete": 3825,
-        "emit:pass:complete": 3825,
-        "transform:refusal:unsupported_class": 3,
+        "transform:pass:complete": 3916,
+        "layout:pass:complete": 3836,
+        "emit:pass:complete": 3836,
         "layout:refusal:INVALID_REQUEST": 41,
         "layout:refusal:INVALID_GEOMETRY": 11,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 75,
         "parse:refusal:PARSE_ERROR": 38,
-        "transform:refusal:invalid_value": 6,
-        "layout:refusal:NOT_IMPLEMENTED": 28,
-        "transform:refusal:unsupported_field": 2
+        "layout:refusal:NOT_IMPLEMENTED": 28
       }
     }
   ]
