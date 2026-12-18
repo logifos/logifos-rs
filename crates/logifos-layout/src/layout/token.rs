@@ -6,6 +6,21 @@ use crate::{BoxTree, Metrics, Point};
 /// The invisible operators (Core 3.2.4): zero advance, zero spacing, no ink.
 const INVISIBLE_OPERATORS: [&str; 4] = ["\u{2061}", "\u{2062}", "\u{2063}", "\u{2064}"];
 
+/// Format controls that shaping engines paint nothing for: the invisible
+/// operator markers, bidi controls and marks, the word joiner, zero-width
+/// joiners, the soft hyphen (white-space is nowrap) and the BOM. A token
+/// carrying one paints no glyph for it.
+fn is_invisible_format(character: char) -> bool {
+    matches!(
+        character,
+        '\u{00ad}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{feff}'
+    )
+}
+
 pub(super) fn token<'a>(
     text: &str,
     operator: Option<&'a str>,
@@ -31,7 +46,10 @@ pub(super) fn token<'a>(
     }
     let mut children = Vec::new();
     let mut italic = 0.0;
-    for character in text.chars() {
+    for character in logifos_model::collapse_token_text(text)
+        .chars()
+        .filter(|character| !is_invisible_format(*character))
+    {
         let character = match style.variant {
             Some(variant) if operator.is_none() => super::variant::map(character, variant),
             _ => character,

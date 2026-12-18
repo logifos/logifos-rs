@@ -368,17 +368,34 @@ fn fallback_font_has_its_own_scale_bounds_and_identity() {
 
 #[test]
 fn empty_and_contourless_tokens_keep_advance_without_fabricated_ink() {
-    for formula in [symbol(""), sequence(vec![]), sequence(vec![symbol("")])] {
+    for formula in [
+        symbol(""),
+        sequence(vec![]),
+        sequence(vec![symbol("")]),
+        symbol(" \t\n"),
+    ] {
         let result = render(&formula, 0);
         assert_eq!(result.tree.metrics(), Default::default());
         assert_eq!(result.tree.ink_bounds(), None);
         assert!(result.glyphs.is_empty());
     }
-    let result = render(&symbol(" "), 0);
-    close(result.tree.metrics().width(), 3.6);
-    close(result.tree.metrics().height(), 0.0);
-    close(result.tree.metrics().depth(), 0.0);
-    assert_eq!(result.tree.ink_bounds(), None);
+    // Core token whitespace processing: boundary whitespace drops, an inner
+    // run collapses to one space, and the contourless space glyph keeps its
+    // advance.
+    let result = render(&symbol("  x \t x  "), 0);
+    close(result.tree.metrics().width(), 22.05); // 9 + 3.6 space + 9 + 0.45
+    for (g, x) in result.glyphs.iter().zip([0.0, 9.0, 12.6]) {
+        close(g.origin.x(), x);
+    }
+    assert_eq!(
+        result
+            .glyphs
+            .iter()
+            .map(|g| g.character)
+            .collect::<Vec<_>>(),
+        ['x', ' ', 'x']
+    );
+    invariants(&result.tree);
 }
 
 #[test]
@@ -1555,7 +1572,7 @@ fn empty_operators_lay_out_as_nothing() {
 }
 
 #[test]
-fn math_color_reaches_glyphs_in_scope_and_refuses_uncolorable_rules() {
+fn math_color_reaches_glyphs_and_the_rules_it_covers() {
     use logifos_layout::layout::MathColor;
     use logifos_model::PresentationStyle;
     let red = PresentationStyle {
@@ -1577,15 +1594,37 @@ fn math_color_reaches_glyphs_in_scope_and_refuses_uncolorable_rules() {
             .unwrap()
             .tree
     );
-    // A rule cannot carry color, so it must not be painted uncolored.
-    let rule = styled(
+    // A rule under an inherited color paints in that color: the fraction bar
+    // and the radical's overbar are colored rules, not default-paint ones.
+    let fraction = styled(
+        Formula::Style(vec![Formula::Fraction(
+            Box::new(symbol("x")),
+            Box::new(symbol("y")),
+        )]),
+        red,
+    );
+    let fractioned = layout(&fraction, &mut provider(&font()), options(0)).unwrap();
+    assert_eq!(
+        count_kinds(&fractioned.tree, &|kind| matches!(
+            kind,
+            BoxKind::ColoredRule(MathColor::Red)
+        )),
+        1
+    );
+    assert_eq!(count_rules(&fractioned.tree), 0);
+    let radical = styled(
         Formula::Style(vec![Formula::Sqrt(Box::new(symbol("x")))]),
         red,
     );
+    let radicalized = layout(&radical, &mut provider(&stretch_font(700)), options(0)).unwrap();
     assert_eq!(
-        layout(&rule, &mut provider(&font()), options(0)).unwrap_err(),
-        LayoutError::NotLaidOutYet
+        count_kinds(&radicalized.tree, &|kind| matches!(
+            kind,
+            BoxKind::ColoredRule(MathColor::Red)
+        )),
+        1
     );
+    assert_eq!(count_rules(&radicalized.tree), 0);
 }
 
 #[test]
@@ -1846,16 +1885,112 @@ fn menclose_draws_box_rules_and_the_bottom_rule() {
         1
     );
 
-    // A list containing an unsupported spelling refuses typed so the gap
-    // surfaces.
-    let unsupported = Formula::Menclose {
+    // The cancellation strikes and the rounded box draw: a box with the
+    // rising strike adds the anti-diagonal stroke to the four rules.
+    let struck = Formula::Menclose {
         notation: "box updiagonalstrike".into(),
         content: Box::new(sequence(vec![symbol("x")])),
     };
+    let strucked = layout(&struck, &mut provider(&font()), options(0)).unwrap();
+    assert_eq!(count_rules(&strucked.tree), 4);
     assert_eq!(
-        layout(&unsupported, &mut provider(&font()), options(0)).unwrap_err(),
-        LayoutError::NotLaidOutYet
+        count_kinds(&strucked.tree, &|kind| matches!(
+            kind,
+            BoxKind::AntiDiagonal
+        )),
+        1
     );
+    let rounded = Formula::Menclose {
+        notation: "roundedbox".into(),
+        content: Box::new(sequence(vec![symbol("x")])),
+    };
+    let roundeded = layout(&rounded, &mut provider(&font()), options(0)).unwrap();
+    assert_eq!(count_rules(&roundeded.tree), 4);
+    assert_eq!(
+        count_kinds(&roundeded.tree, &|kind| matches!(kind, BoxKind::Arc(_))),
+        4
+    );
+
+    // Longdiv draws the top rule and the left half ellipse as two arcs;
+    // madruwb draws the bottom and right rules; updiagonalarrow draws the
+    // rising strike with its head.
+    let longdiv = Formula::Menclose {
+        notation: "longdiv".into(),
+        content: Box::new(sequence(vec![symbol("x")])),
+    };
+    let divided = layout(&longdiv, &mut provider(&font()), options(0)).unwrap();
+    assert_eq!(count_rules(&divided.tree), 1);
+    assert_eq!(
+        count_kinds(&divided.tree, &|kind| matches!(kind, BoxKind::Arc(_))),
+        2
+    );
+    let madruwb = Formula::Menclose {
+        notation: "madruwb".into(),
+        content: Box::new(sequence(vec![symbol("x")])),
+    };
+    let factorired = layout(&madruwb, &mut provider(&font()), options(0)).unwrap();
+    assert_eq!(count_rules(&factorired.tree), 2);
+    assert_eq!(
+        count_kinds(&factorired.tree, &|kind| matches!(kind, BoxKind::Arc(_))),
+        0
+    );
+    let arrow = Formula::Menclose {
+        notation: "updiagonalarrow".into(),
+        content: Box::new(sequence(vec![symbol("x")])),
+    };
+    let arrowed = layout(&arrow, &mut provider(&font()), options(0)).unwrap();
+    assert_eq!(
+        count_kinds(&arrowed.tree, &|kind| matches!(
+            kind,
+            BoxKind::AntiDiagonalArrow
+        )),
+        1
+    );
+
+    // The radical notation is the msqrt layout.
+    let radical = Formula::Menclose {
+        notation: "radical".into(),
+        content: Box::new(sequence(vec![symbol("x")])),
+    };
+    let radicalized = layout(&radical, &mut provider(&stretch_font(700)), options(0)).unwrap();
+    let square_root = layout(
+        &Formula::Sqrt(Box::new(sequence(vec![symbol("x")]))),
+        &mut provider(&stretch_font(700)),
+        options(0),
+    )
+    .unwrap();
+    assert_eq!(radicalized.tree, square_root.tree);
+
+    // An unknown spelling is ignored as MathML 3 allows: the content passes
+    // through as if the notation were empty.
+    let unknown = Formula::Menclose {
+        notation: "triangle".into(),
+        content: Box::new(sequence(vec![symbol("x")])),
+    };
+    let passed_through = layout(&unknown, &mut provider(&font()), options(0)).unwrap();
+    assert_eq!(
+        passed_through.tree, plain.tree,
+        "an unknown notation is ignored"
+    );
+}
+
+#[test]
+fn empty_root_and_invisible_format_tokens_render_without_refusal() {
+    // An empty mroot lays out its surd with an empty radicand; the index's
+    // negative baseline shift clamps at the top instead of refusing.
+    let empty_root = Formula::Root(Box::new(sequence(vec![])), Box::new(sequence(vec![])));
+    let result = layout(&empty_root, &mut provider(&stretch_font(700)), options(0)).unwrap();
+    assert!(result.tree.metrics().width() > 0.0);
+
+    // Invisible format controls paint nothing but keep their neighbours.
+    let text = render(&symbol("x\u{2062}\u{200e}y"), 0);
+    assert_eq!(
+        text.glyphs.iter().map(|g| g.character).collect::<Vec<_>>(),
+        ['x', 'y']
+    );
+    let only = render(&symbol("\u{2064}"), 0);
+    assert_eq!(only.tree.metrics(), Default::default());
+    assert!(only.glyphs.is_empty());
 }
 
 fn has_stroked(tree: &BoxTree) -> bool {

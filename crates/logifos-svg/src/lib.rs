@@ -28,7 +28,9 @@ use std::fmt;
 use outline::{GlyphOutline, OutlineError};
 
 use logifos_layout::layout::{MathColor, PlacedGlyph};
-use logifos_layout::{ArcCorner, Bounds, BoxKind, BoxTree, GeometryError, Metrics, Point};
+use logifos_layout::{
+    anti_diagonal_arrow_barbs, ArcCorner, Bounds, BoxKind, BoxTree, GeometryError, Metrics, Point,
+};
 
 /// Per-emission presentation. No CSS, URLs, or raw XML are accepted.
 #[derive(Debug, Clone, PartialEq)]
@@ -260,6 +262,16 @@ pub fn emit(
             ));
         }
         match node.kind() {
+            BoxKind::ColoredRule(color) => {
+                if node.ink_bounds().is_some() {
+                    svg.push_str(&format!(
+                        "<rect x=\"0\" y=\"0\" width=\"{}\" height=\"{}\" fill=\"{}\"/>",
+                        number(node.metrics().width()),
+                        number(node.metrics().total_height()),
+                        color.spelling(),
+                    ));
+                }
+            }
             BoxKind::Background(color) => {
                 if node.ink_bounds().is_some() {
                     svg.push_str(&format!(
@@ -321,6 +333,34 @@ pub fn emit(
                     "<path d=\"M 0 0 L {} {}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"/>",
                     number(width),
                     number(height),
+                    options.color.to_ascii_lowercase(),
+                    number(node.stroke_width()),
+                ));
+            }
+            BoxKind::AntiDiagonal => {
+                let width = node.metrics().width();
+                let height = node.metrics().total_height();
+                svg.push_str(&format!(
+                    "<path d=\"M 0 {} L {} 0\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"/>",
+                    number(height),
+                    number(width),
+                    options.color.to_ascii_lowercase(),
+                    number(node.stroke_width()),
+                ));
+            }
+            BoxKind::AntiDiagonalArrow => {
+                let width = node.metrics().width();
+                let height = node.metrics().total_height();
+                let (left, right) = anti_diagonal_arrow_barbs(width, height, node.stroke_width());
+                svg.push_str(&format!(
+                    "<path d=\"M 0 {} L {} 0 M {} {} L {} 0 L {} {}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"/>",
+                    number(height),
+                    number(width),
+                    number(left.0),
+                    number(left.1),
+                    number(width),
+                    number(right.0),
+                    number(right.1),
                     options.color.to_ascii_lowercase(),
                     number(node.stroke_width()),
                 ));

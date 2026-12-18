@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+The wire decodes plurimath's converted source text into what it displays
+(rs#214 follow-up): `Symbol`, `Number` and `Text` values carry
+`unicode[:name]` markers and numeric or named HTML character references,
+resolved through the inverse of plurimath's text template tables
+(`scripts/generate-text-tables.py` generates `logifos-model`'s text
+tables). MathML Core's token whitespace processing — variation selectors
+drop, whitespace runs collapse to one space, boundary whitespace drops —
+and the invisible format controls (the four invisible operators, bidi
+marks and controls, the word joiner, zero-width joiners, the soft hyphen,
+the BOM) paint nothing at display while the model keeps a token's source
+bytes; an operator token — a `Fenced` or `Left`/`Right` delimiter and a
+table fence included — folds its whitespace before the operator gate. The
+wire's style wrappers flatten into one `Styled` hint set (the outer hint
+wins), and `valid_for` accepts a variant, color, size or script level
+over any content. The layout completes the MathML-3 menclose notation set
+— `longdiv` (a top line and a left half ellipse), `madruwb` (the bottom
+and right sides), `radical` (the msqrt layout) and
+`updiagonalarrow`/`northeastarrow` (the rising strike with its head, a
+new `AntiDiagonalArrow` box) — clamps the rounded-corner radii to the
+enclosure, and ignores an unknown notation spelling as MathML 3 allows. A
+mathcolor now paints the fraction bar and the radical vinculum (a new
+`BoxKind::ColoredRule`) instead of refusing, mpadded extents clamp at
+zero, and an empty `mroot` lays out (the surd wrapper's baseline clamps
+inside its stack and a negative index shift clamps at the top). The
+reference scoreboard moves pass 16,573 → 16,546 with refusal 1,581 →
+1,608 and failure 0: `MISSING_GLYPH` rose 173 → 682 on the text now
+honestly displayed (grading-face gaps — Arabic, the Greek theta symbol,
+mathematical alphanumerics — that previously passed by painting literal
+`unicode[:…]`/`&#x…;` source text), while `INVALID_REQUEST` fell 230 → 0,
+`INVALID_GEOMETRY` 62 → 0, `NOT_IMPLEMENTED` 142 → 0 and `RESOURCE_LIMIT`
+48 → 0.
+
 The engine stops handling math syntax (rs#211): the two syntax crates
 (`logifos-syntax-mathml` and `logifos-syntax-latex`, their parsers,
 transformers and writers) are deleted, and the conversion is plurimath's.

@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "totals": {
-    "pass": 16573,
-    "refusal": 1581,
+    "pass": 16546,
+    "refusal": 1608,
     "failure": 0
   },
   "sources": [
@@ -127,25 +127,23 @@
       },
       "total": 128,
       "counts": {
-        "pass": 53,
-        "refusal": 75,
+        "pass": 66,
+        "refusal": 62,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 53,
+        "pass:emit:complete": 66,
         "refusal:conversion:INCOMPLETE_TEXT_TRANSLATION": 16,
         "refusal:conversion:PARSE_ERROR": 42,
-        "refusal:layout:MISSING_GLYPH": 3,
-        "refusal:layout:INVALID_REQUEST": 14
+        "refusal:layout:MISSING_GLYPH": 4
       },
       "stage_counts": {
         "wire:pass:complete": 70,
-        "layout:pass:complete": 53,
-        "emit:pass:complete": 53,
+        "layout:pass:complete": 66,
+        "emit:pass:complete": 66,
         "conversion:refusal:INCOMPLETE_TEXT_TRANSLATION": 16,
         "conversion:refusal:PARSE_ERROR": 42,
-        "layout:refusal:MISSING_GLYPH": 3,
-        "layout:refusal:INVALID_REQUEST": 14
+        "layout:refusal:MISSING_GLYPH": 4
       }
     },
     {
@@ -157,24 +155,22 @@
       },
       "total": 128,
       "counts": {
-        "pass": 55,
-        "refusal": 73,
+        "pass": 69,
+        "refusal": 59,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 55,
+        "pass:emit:complete": 69,
         "refusal:conversion:INCOMPLETE_TEXT_TRANSLATION": 16,
         "refusal:conversion:PARSE_ERROR": 42,
-        "refusal:layout:INVALID_REQUEST": 14,
         "refusal:layout:MISSING_GLYPH": 1
       },
       "stage_counts": {
         "wire:pass:complete": 70,
-        "layout:pass:complete": 55,
-        "emit:pass:complete": 55,
+        "layout:pass:complete": 69,
+        "emit:pass:complete": 69,
         "conversion:refusal:INCOMPLETE_TEXT_TRANSLATION": 16,
         "conversion:refusal:PARSE_ERROR": 42,
-        "layout:refusal:INVALID_REQUEST": 14,
         "layout:refusal:MISSING_GLYPH": 1
       }
     },
@@ -187,29 +183,23 @@
       },
       "total": 422,
       "counts": {
-        "pass": 354,
-        "refusal": 68,
+        "pass": 403,
+        "refusal": 19,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 354,
-        "refusal:layout:INVALID_REQUEST": 15,
-        "refusal:layout:MISSING_GLYPH": 21,
+        "pass:emit:complete": 403,
+        "refusal:layout:MISSING_GLYPH": 8,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 6,
-        "refusal:layout:NOT_IMPLEMENTED": 13,
-        "refusal:layout:INVALID_GEOMETRY": 8,
         "refusal:parse:PARSE_ERROR": 5
       },
       "stage_counts": {
         "parse:pass:complete": 411,
         "transform:pass:complete": 411,
-        "layout:pass:complete": 354,
-        "emit:pass:complete": 354,
-        "layout:refusal:INVALID_REQUEST": 15,
-        "layout:refusal:MISSING_GLYPH": 21,
+        "layout:pass:complete": 403,
+        "emit:pass:complete": 403,
+        "layout:refusal:MISSING_GLYPH": 8,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 6,
-        "layout:refusal:NOT_IMPLEMENTED": 13,
-        "layout:refusal:INVALID_GEOMETRY": 8,
         "parse:refusal:PARSE_ERROR": 5
       }
     },
@@ -222,29 +212,23 @@
       },
       "total": 422,
       "counts": {
-        "pass": 357,
-        "refusal": 65,
+        "pass": 407,
+        "refusal": 15,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 357,
-        "refusal:layout:INVALID_REQUEST": 17,
+        "pass:emit:complete": 407,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 6,
-        "refusal:layout:NOT_IMPLEMENTED": 13,
-        "refusal:layout:INVALID_GEOMETRY": 8,
-        "refusal:layout:MISSING_GLYPH": 16,
+        "refusal:layout:MISSING_GLYPH": 4,
         "refusal:parse:PARSE_ERROR": 5
       },
       "stage_counts": {
         "parse:pass:complete": 411,
         "transform:pass:complete": 411,
-        "layout:pass:complete": 357,
-        "emit:pass:complete": 357,
-        "layout:refusal:INVALID_REQUEST": 17,
+        "layout:pass:complete": 407,
+        "emit:pass:complete": 407,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 6,
-        "layout:refusal:NOT_IMPLEMENTED": 13,
-        "layout:refusal:INVALID_GEOMETRY": 8,
-        "layout:refusal:MISSING_GLYPH": 16,
+        "layout:refusal:MISSING_GLYPH": 4,
         "parse:refusal:PARSE_ERROR": 5
       }
     },
@@ -257,33 +241,25 @@
       },
       "total": 2254,
       "counts": {
-        "pass": 2026,
-        "refusal": 228,
+        "pass": 2087,
+        "refusal": 167,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 2026,
+        "pass:emit:complete": 2087,
         "refusal:parse:PARSE_ERROR": 27,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 52,
-        "refusal:layout:INVALID_GEOMETRY": 12,
-        "refusal:layout:INVALID_REQUEST": 23,
-        "refusal:layout:NOT_IMPLEMENTED": 30,
-        "refusal:layout:MISSING_GLYPH": 58,
-        "refusal:layout:RESOURCE_LIMIT": 24,
+        "refusal:layout:MISSING_GLYPH": 86,
         "refusal:parse:invalid_utf8": 2
       },
       "stage_counts": {
         "parse:pass:complete": 2173,
         "transform:pass:complete": 2173,
-        "layout:pass:complete": 2026,
-        "emit:pass:complete": 2026,
+        "layout:pass:complete": 2087,
+        "emit:pass:complete": 2087,
         "parse:refusal:PARSE_ERROR": 27,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 52,
-        "layout:refusal:INVALID_GEOMETRY": 12,
-        "layout:refusal:INVALID_REQUEST": 23,
-        "layout:refusal:NOT_IMPLEMENTED": 30,
-        "layout:refusal:MISSING_GLYPH": 58,
-        "layout:refusal:RESOURCE_LIMIT": 24,
+        "layout:refusal:MISSING_GLYPH": 86,
         "parse:refusal:invalid_utf8": 2
       }
     },
@@ -296,33 +272,25 @@
       },
       "total": 2254,
       "counts": {
-        "pass": 2078,
-        "refusal": 176,
+        "pass": 2165,
+        "refusal": 89,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 2078,
+        "pass:emit:complete": 2165,
         "refusal:parse:PARSE_ERROR": 27,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 52,
-        "refusal:layout:INVALID_GEOMETRY": 12,
-        "refusal:layout:INVALID_REQUEST": 23,
-        "refusal:layout:NOT_IMPLEMENTED": 30,
-        "refusal:layout:MISSING_GLYPH": 6,
-        "refusal:layout:RESOURCE_LIMIT": 24,
+        "refusal:layout:MISSING_GLYPH": 8,
         "refusal:parse:invalid_utf8": 2
       },
       "stage_counts": {
         "parse:pass:complete": 2173,
         "transform:pass:complete": 2173,
-        "layout:pass:complete": 2078,
-        "emit:pass:complete": 2078,
+        "layout:pass:complete": 2165,
+        "emit:pass:complete": 2165,
         "parse:refusal:PARSE_ERROR": 27,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 52,
-        "layout:refusal:INVALID_GEOMETRY": 12,
-        "layout:refusal:INVALID_REQUEST": 23,
-        "layout:refusal:NOT_IMPLEMENTED": 30,
-        "layout:refusal:MISSING_GLYPH": 6,
-        "layout:refusal:RESOURCE_LIMIT": 24,
+        "layout:refusal:MISSING_GLYPH": 8,
         "parse:refusal:invalid_utf8": 2
       }
     },
@@ -335,13 +303,12 @@
       },
       "total": 2112,
       "counts": {
-        "pass": 1970,
-        "refusal": 142,
+        "pass": 1991,
+        "refusal": 121,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 1970,
-        "refusal:layout:INVALID_REQUEST": 21,
+        "pass:emit:complete": 1991,
         "refusal:layout:MISSING_GLYPH": 23,
         "refusal:parse:PARSE_ERROR": 84,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 14
@@ -349,9 +316,8 @@
       "stage_counts": {
         "parse:pass:complete": 2014,
         "transform:pass:complete": 2014,
-        "layout:pass:complete": 1970,
-        "emit:pass:complete": 1970,
-        "layout:refusal:INVALID_REQUEST": 21,
+        "layout:pass:complete": 1991,
+        "emit:pass:complete": 1991,
         "layout:refusal:MISSING_GLYPH": 23,
         "parse:refusal:PARSE_ERROR": 84,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 14
@@ -366,24 +332,22 @@
       },
       "total": 2112,
       "counts": {
-        "pass": 1970,
-        "refusal": 142,
+        "pass": 1998,
+        "refusal": 114,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 1970,
-        "refusal:layout:INVALID_REQUEST": 21,
-        "refusal:layout:MISSING_GLYPH": 23,
+        "pass:emit:complete": 1998,
+        "refusal:layout:MISSING_GLYPH": 16,
         "refusal:parse:PARSE_ERROR": 84,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 14
       },
       "stage_counts": {
         "parse:pass:complete": 2014,
         "transform:pass:complete": 2014,
-        "layout:pass:complete": 1970,
-        "emit:pass:complete": 1970,
-        "layout:refusal:INVALID_REQUEST": 21,
-        "layout:refusal:MISSING_GLYPH": 23,
+        "layout:pass:complete": 1998,
+        "emit:pass:complete": 1998,
+        "layout:refusal:MISSING_GLYPH": 16,
         "parse:refusal:PARSE_ERROR": 84,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 14
       }
@@ -397,30 +361,24 @@
       },
       "total": 4029,
       "counts": {
-        "pass": 3817,
-        "refusal": 212,
+        "pass": 3621,
+        "refusal": 408,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 3817,
-        "refusal:layout:INVALID_REQUEST": 41,
-        "refusal:layout:INVALID_GEOMETRY": 11,
+        "pass:emit:complete": 3621,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 75,
         "refusal:parse:PARSE_ERROR": 38,
-        "refusal:layout:MISSING_GLYPH": 19,
-        "refusal:layout:NOT_IMPLEMENTED": 28
+        "refusal:layout:MISSING_GLYPH": 295
       },
       "stage_counts": {
         "parse:pass:complete": 3916,
         "transform:pass:complete": 3916,
-        "layout:pass:complete": 3817,
-        "emit:pass:complete": 3817,
-        "layout:refusal:INVALID_REQUEST": 41,
-        "layout:refusal:INVALID_GEOMETRY": 11,
+        "layout:pass:complete": 3621,
+        "emit:pass:complete": 3621,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 75,
         "parse:refusal:PARSE_ERROR": 38,
-        "layout:refusal:MISSING_GLYPH": 19,
-        "layout:refusal:NOT_IMPLEMENTED": 28
+        "layout:refusal:MISSING_GLYPH": 295
       }
     },
     {
@@ -432,28 +390,24 @@
       },
       "total": 4029,
       "counts": {
-        "pass": 3836,
-        "refusal": 193,
+        "pass": 3682,
+        "refusal": 347,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 3836,
-        "refusal:layout:INVALID_REQUEST": 41,
-        "refusal:layout:INVALID_GEOMETRY": 11,
+        "pass:emit:complete": 3682,
         "refusal:parse:INCOMPLETE_XML_TRANSLATION": 75,
         "refusal:parse:PARSE_ERROR": 38,
-        "refusal:layout:NOT_IMPLEMENTED": 28
+        "refusal:layout:MISSING_GLYPH": 234
       },
       "stage_counts": {
         "parse:pass:complete": 3916,
         "transform:pass:complete": 3916,
-        "layout:pass:complete": 3836,
-        "emit:pass:complete": 3836,
-        "layout:refusal:INVALID_REQUEST": 41,
-        "layout:refusal:INVALID_GEOMETRY": 11,
+        "layout:pass:complete": 3682,
+        "emit:pass:complete": 3682,
         "parse:refusal:INCOMPLETE_XML_TRANSLATION": 75,
         "parse:refusal:PARSE_ERROR": 38,
-        "layout:refusal:NOT_IMPLEMENTED": 28
+        "layout:refusal:MISSING_GLYPH": 234
       }
     }
   ]

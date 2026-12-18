@@ -144,11 +144,17 @@ fn surd_row<'a>(
     // the rule, and a negative kern hands the borrowed width straight back.
     let radicand_width = radicand.tree.metrics().width();
     let bar_baseline = subtract(ascent, extra)?;
-    let overbar = BoxTree::rule(radicand_width, rule, 0.0)?;
+    let overbar = match style.color {
+        Some(color) => BoxTree::colored_rule(Metrics::new(radicand_width, rule, 0.0)?, color)?,
+        None => BoxTree::rule(radicand_width, rule, 0.0)?,
+    };
     let pad = subtract(bar_baseline, rule)?.max(0.0);
+    // The stack's own sum lands one ulp under `bar_baseline` when the rule
+    // and the pad round that way; the baseline never exceeds the stack.
+    let wrapper_baseline = bar_baseline.min(add(overbar.metrics().height(), pad)?);
     let wrapper = BoxTree::vbox(
         vec![StackItem::Box(overbar), StackItem::Kern(Kern::new(pad)?)],
-        bar_baseline,
+        wrapper_baseline,
     )?;
     let tree = BoxTree::hbox(vec![
         StackItem::Box(leaf),

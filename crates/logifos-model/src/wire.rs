@@ -303,6 +303,25 @@ fn group_content(nodes: Vec<Formula>) -> Formula {
     }
 }
 
+/// Wraps `content` in a Styled node, flattening an inner Styled wrapper
+/// into one hint set (plurimath stacks its wrappers; nested Styled refuses
+/// at the layout).
+fn wrap_styled(style: PresentationStyle, content: Formula) -> Formula {
+    match content {
+        Formula::Styled {
+            style: inner,
+            content: inner_content,
+        } => Formula::Styled {
+            style: style.merge(inner),
+            content: inner_content,
+        },
+        content => Formula::Styled {
+            style,
+            content: Box::new(content),
+        },
+    }
+}
+
 /// A table row inside its authored delimiter fences.
 fn fence_row(fences: Vec<Formula>, table: Formula) -> Formula {
     if fences.is_empty() {
@@ -317,11 +336,13 @@ fn fence_row(fences: Vec<Formula>, table: Formula) -> Formula {
     Formula::Sequence(line)
 }
 
-/// A table fence delimiter decoded as an operator token.
+/// A table fence delimiter decoded as an operator token, with the Core
+/// token whitespace processing applied.
 fn fence_delimiter(fence: Formula) -> Option<Formula> {
     match fence {
-        Formula::Operator(text) => Some(Formula::Operator(text)),
-        Formula::Symbol(text) => Some(Formula::Operator(text)),
+        Formula::Operator(text) | Formula::Symbol(text) => {
+            Some(Formula::Operator(crate::collapse_token_text(&text)))
+        }
         _ => None,
     }
 }
@@ -989,13 +1010,13 @@ fn decode_node(
             depth + 1,
             budget,
         )?;
-        return Ok(Formula::Styled {
-            style: PresentationStyle {
+        return Ok(wrap_styled(
+            PresentationStyle {
                 math_color: Some(color),
                 ..PresentationStyle::default()
             },
-            content: Box::new(content),
-        });
+            content,
+        ));
     }
     if class == "Math::Function::FontStyle" {
         closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
@@ -1085,10 +1106,7 @@ fn decode_node(
             }
         }
         return Ok(if styled {
-            Formula::Styled {
-                style,
-                content: Box::new(content),
-            }
+            wrap_styled(style, content)
         } else {
             content
         });
@@ -1117,37 +1135,14 @@ fn decode_node(
             budget,
         )?;
         // Plurimath stacks its wrappers: the font style outside, the row's
-        // displaystyle inside. One Styled carries both; a nested Styled
-        // refuses at the layout.
-        let content = match content {
-            Formula::Styled {
-                style: inner_style,
-                content: inner_content,
-            } if inner_style.displaystyle.is_some()
-                && inner_style
-                    == PresentationStyle {
-                        displaystyle: inner_style.displaystyle,
-                        ..PresentationStyle::default()
-                    } =>
-            {
-                Formula::Styled {
-                    style: PresentationStyle {
-                        math_variant: Some(variant),
-                        displaystyle: inner_style.displaystyle,
-                        ..PresentationStyle::default()
-                    },
-                    content: inner_content,
-                }
-            }
-            content => Formula::Styled {
-                style: PresentationStyle {
-                    math_variant: Some(variant),
-                    ..PresentationStyle::default()
-                },
-                content: Box::new(content),
+        // displaystyle or color inside. One Styled carries all the hints.
+        return Ok(wrap_styled(
+            PresentationStyle {
+                math_variant: Some(variant),
+                ..PresentationStyle::default()
             },
-        };
-        return Ok(content);
+            content,
+        ));
     }
     match class {
         "Math::Formula" | "Math::Formula::Mrow" => {
@@ -1256,7 +1251,7 @@ fn decode_node(
                 .ok_or_else(|| {
                     refusal(WireErrorCode::InvalidValue, &pointer(&fields_path, "value"))
                 })?;
-            Ok(Formula::Symbol(text.to_owned()))
+            Ok(Formula::Symbol(crate::text_wire::resolve(text)))
         }
         "Math::Function::Text" => {
             closed(fields, &["parameter_one", "lang"], &fields_path)?;
@@ -1270,19 +1265,24 @@ fn decode_node(
                         &pointer(&fields_path, "parameter_one"),
                     )
                 })?;
-            Ok(Formula::Symbol(text.to_owned()))
+            Ok(Formula::Symbol(crate::text_wire::resolve(text)))
         }
         "Math::Function::Left" | "Math::Function::Right" => {
             closed(fields, &["parameter_one"], &fields_path)?;
             // The delimiter plurimath peels off \left and \right: an operator
-            // token, exactly what the native fence row carries. A null or
-            // empty delimiter renders as plurimath's empty <mo/>: a no-op.
+            // token, exactly what the native fence row carries. A null,
+            // empty or whitespace-only delimiter renders as plurimath's
+            // empty <mo/>: a no-op.
             match required(fields, "parameter_one", &fields_path)? {
                 Value::Null => Ok(Formula::Sequence(Vec::new())),
-                Value::String(fence) if !fence.is_empty() => {
-                    Ok(Formula::Operator(fence.to_owned()))
+                Value::String(fence) => {
+                    let fence = crate::text_wire::resolve_operator(fence);
+                    if fence.is_empty() {
+                        Ok(Formula::Sequence(Vec::new()))
+                    } else {
+                        Ok(Formula::Operator(fence))
+                    }
                 }
-                Value::String(_) => Ok(Formula::Sequence(Vec::new())),
                 _ => Err(refusal(
                     WireErrorCode::InvalidValue,
                     &pointer(&fields_path, "parameter_one"),
@@ -1325,31 +1325,51 @@ fn decode_node(
                 }
             }
             // Each delimiter is a node or null; the fence row carries the
-            // operator token the delimiter names.
+            // operator token the delimiter names. Core 3.2.4 strips an
+            // operator token's boundary whitespace before the operator gate,
+            // and a fence of nothing but whitespace omits the fence.
             let mut delimiter = |name: &str| -> Result<Option<Formula>, WireError> {
                 let value = match fields.get(name) {
                     None | Some(Value::Null) => return Ok(None),
                     Some(value) => value,
                 };
                 let decoded = decode_value(value, &pointer(&fields_path, name), depth + 1, budget)?;
-                match decoded {
-                    Formula::Operator(_) => Ok(Some(decoded)),
-                    Formula::Symbol(text) => Ok(Some(Formula::Operator(text))),
-                    Formula::Sequence(nodes) => match nodes.as_slice() {
-                        [] => Ok(None),
-                        [Formula::Operator(_)] => Ok(nodes.into_iter().next()),
-                        _ => Err(refusal(
+                let text = match decoded {
+                    Formula::Operator(text) | Formula::Symbol(text) => text,
+                    Formula::Sequence(mut nodes) => match nodes.len() {
+                        0 => return Ok(None),
+                        1 => match nodes.remove(0) {
+                            Formula::Operator(text) | Formula::Symbol(text) => text,
+                            _ => {
+                                return Err(refusal(
+                                    WireErrorCode::InvalidValue,
+                                    &pointer(&fields_path, name),
+                                ))
+                            }
+                        },
+                        _ => {
+                            return Err(refusal(
+                                WireErrorCode::InvalidValue,
+                                &pointer(&fields_path, name),
+                            ))
+                        }
+                    },
+                    Formula::Styled { ref content, .. } if matches!(content.as_ref(), Formula::Sequence(nodes) if nodes.is_empty()) =>
+                    {
+                        return Ok(None);
+                    }
+                    _ => {
+                        return Err(refusal(
                             WireErrorCode::InvalidValue,
                             &pointer(&fields_path, name),
-                        )),
-                    },
-                    Formula::Styled { ref content, .. } if matches!(content.as_ref(), Formula::Sequence(nodes) if nodes.is_empty()) => {
-                        Ok(None)
+                        ))
                     }
-                    _ => Err(refusal(
-                        WireErrorCode::InvalidValue,
-                        &pointer(&fields_path, name),
-                    )),
+                };
+                let folded = crate::collapse_token_text(&text);
+                if folded.is_empty() {
+                    Ok(None)
+                } else {
+                    Ok(Some(Formula::Operator(folded)))
                 }
             };
             let open = delimiter("parameter_one")?;
@@ -1729,7 +1749,7 @@ fn decode_node(
             let text = match required(fields, "value", &fields_path)? {
                 // An empty token paints nothing: an empty row.
                 Value::Null => return Ok(Formula::Sequence(Vec::new())),
-                Value::String(text) => text.clone(),
+                Value::String(text) => crate::text_wire::resolve(text),
                 _ => {
                     return Err(refusal(
                         WireErrorCode::InvalidValue,
@@ -1798,8 +1818,9 @@ fn decode_node(
             }
             let token = if operator {
                 // The engine's carrier for an operator the table lacks: the
-                // token keeps its operator spacing (rs#155c).
-                Formula::Operator(text)
+                // token keeps its operator spacing (rs#155c), with Core's
+                // token whitespace processing applied before the gate.
+                Formula::Operator(crate::collapse_token_text(&text))
             } else {
                 Formula::Symbol(text)
             };

@@ -928,6 +928,38 @@ fn stroked_arc_emits_the_centered_quarter_per_corner() {
 }
 
 #[test]
+fn colored_rule_emits_its_own_fill() {
+    let tree = BoxTree::colored_rule(
+        Metrics::new(6.0, 1.0, 0.0).unwrap(),
+        logifos_layout::layout::MathColor::Red,
+    )
+    .unwrap();
+    let document = emit_default(&tree);
+    assert!(document
+        .as_str()
+        .contains("<rect x=\"0\" y=\"0\" width=\"6\" height=\"1\" fill=\"red\"/>"));
+    parse(&document).assert_viewport([0.0, 0.0, 6.0, 1.0]);
+}
+
+#[test]
+fn stroked_anti_diagonal_arrow_emits_the_shaft_and_head() {
+    let tree = BoxTree::anti_diagonal_arrow(Metrics::new(20.0, 5.0, 3.0).unwrap(), 1.5).unwrap();
+    let document = emit_default(&tree);
+    let (left, right) = logifos_layout::anti_diagonal_arrow_barbs(20.0, 8.0, 1.5);
+    let path = format!(
+        "<path d=\"M 0 8 L 20 0 M {} {} L 20 0 L {} {}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"1.5\"/>",
+        left.0, left.1, right.0, right.1
+    );
+    assert!(document.as_str().contains(&path), "{}", document.as_str());
+    // The upper barb rises above the logical box, and the ink band the
+    // emitter reports covers it.
+    let ink = document.ink_bounds().unwrap();
+    assert!(ink.origin().y() < 0.0);
+    assert!(ink.height() > 8.0);
+    let _ = parse(&document);
+}
+
+#[test]
 fn nonpositive_stroke_width_refuses() {
     let metrics = Metrics::new(4.0, 4.0, 0.0).unwrap();
     assert_eq!(
@@ -936,6 +968,10 @@ fn nonpositive_stroke_width_refuses() {
     );
     assert_eq!(
         BoxTree::arc(logifos_layout::ArcCorner::TopLeft, metrics, -1.0).unwrap_err(),
+        GeometryError::ZeroStroke
+    );
+    assert_eq!(
+        BoxTree::anti_diagonal_arrow(metrics, 0.0).unwrap_err(),
         GeometryError::ZeroStroke
     );
 }

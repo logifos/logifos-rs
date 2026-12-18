@@ -15,6 +15,8 @@ pub mod font;
 pub mod geometry;
 pub mod layout;
 
-pub use boxes::{ArcCorner, BoxKind, BoxTree, Kern, PositionedBox, StackItem};
+pub use boxes::{
+    anti_diagonal_arrow_barbs, ArcCorner, BoxKind, BoxTree, Kern, PositionedBox, StackItem,
+};
 pub use design::{Design, DesignError};
 pub use geometry::{Bounds, GeometryError, Metrics, Point};
