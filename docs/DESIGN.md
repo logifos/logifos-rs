@@ -1,8 +1,8 @@
 # Logifos — design and architecture
 
-Status: **in progress**. Every section states the current implementation
-first, then the target. Nothing here is aspirational without a matching
-task.
+Status: **released**. The engine is a Rust workspace (`publish = false`);
+the Ruby, TypeScript and Python runtimes are published in lockstep. Every
+section states the implementation.
 
 ## 1. What logifos is
 
@@ -11,165 +11,110 @@ via WASM, Python). It renders the **Plurimath Formula model** — the central
 semantic tree of the plurimath ecosystem — to deterministic SVG. Clean-room:
 no Lasem relation and no Lasem code. JEuclid, Lasem, WebKit's MathML
 renderer, MathJAX and KaTeX are study references; their test suites are
-adopted as grading corpora (see §9).
+adopted as grading corpora (see §8).
 
 ## 2. The model layer — `logifos-model`
 
-**Current.** `Formula` is a typed Rust tree:
-
-```rust
-enum Formula {
-    Sequence(Vec<Formula>),                       // mrow / the root run
-    Symbol(String),                               // mi, mn text
-    Operator(String),                             // mo
-    Fraction(Box<Formula>, Box<Formula>),         // mfrac
-    Superscript(Box<Formula>, Box<Formula>),      // msup
-    Subscript(Box<Formula>, Box<Formula>),        // msub
-}
-```
+`Formula` is a typed Rust tree: `Sequence`, `Styled` (a presentation hint
+set), `Style`, `ErrorGroup`, `Padded`, `PaddedBox`, `Phantom`, `Fraction`,
+`FractionNoBar`, `Superscript`, `Subscript`, `SubSup`, `MultiScripts`,
+`Space`, `StringLiteral`, `Menclose`, `Under`, `Over`, `UnderOver`, `Sqrt`,
+`Root`, `Table`, `Bevelled`, `LineBreak`, `Operator`, `Symbol`, `Stack`,
+`LongDivision`, `MathChoice`. It also carries the presentation vocabulary
+(`PresentationStyle`): display, displaystyle, script level, math variant and
+color, spacing, sizing, alignment, accent, stretchy, symmetric,
+movablelimits, background.
 
 **The wire contract.** The boundary format is the plurimath common model:
-`{"class": "Math::Formula", "fields": {…}}`, validated against a pinned
-`FORMULA_CONTRACT` identity (`origin`, `revision`, `schema_path`, `sha256`
-of the upstream definition). Conversion is all-or-nothing, budget-bounded
-(`MAX_NODES = 100_000`, `MAX_DEPTH = 128`), and refuses typed with
-`WireError { code: WireErrorCode, path }` — no partial trees.
+`{"class": "Math::Formula", "fields": {…}}`, pinned by `FORMULA_CONTRACT`
+(`origin`, `revision`, `schema_path`, `sha256` of the upstream definition).
+Conversion is all-or-nothing, budget-bounded (`MAX_NODES = 100_000`,
+`MAX_DEPTH = 128`), and refuses typed with `WireError { code, path }` — no
+partial trees. The decode covers the converted vocabulary — fences, accent
+classes, tables and stacks, menclose, the LaTeX conversion shapes, the
+hint carrier (`Math::Formula::Styled`), the source-text encodings
+(`unicode[:name]` markers and HTML character references), the dictionary
+large-operator category, and the style wrappers flattened into one hint set
+(the inner wrapper wins). Over the fetched reference corpora every
+converted MathML model decodes whole (8,544 of 8,544).
 
-**Target.** The remaining plurimath classes (fractions with attributes,
-sub/sup pairs, tables, fences, function applications) land as typed
-variants with the same refusal discipline. Adding a class is a wire-map
-entry plus a layout arm — the two extensions every other stage is
-insulated from.
+## 3. The conversion boundary — `plurimath-facade`
 
-## 3. The syntax layer — `logifos-syntax-mathml`
-
-**Current.** A namespace-aware streaming parser (`parser.rs`: `math`,
-`mi`, `mn`, `mo`, `mfrac`, `msub`, `msup`, `mrow`; limits on depth, nodes
-and source bytes) builds a `MathmlDocument` syntax model (`model.rs`:
-`Element`/`Node`/`Attribute`/`QualifiedName`, namespace declarations
-tracked), and `transform.rs` lowers it conservatively into `Formula`.
-Elements outside the current vocabulary refuse typed
-(`TransformError::UnsupportedElement`), never silently drop.
-
-**Target.** Full MathML Core coverage (msqrt, mtable/mtr/mtd, mfenced,
-mspace, mtext, mstyle, merror) with the MathJax mml3-style implied-mrow
-semantics, then LaTeX and AsciiMath syntax crates behind the same
-transform contract.
-
-### Scripts and distinct tokens
-
-The conservative transform and writer also preserve these syntax-only kinds:
-
-| MathML | Formula | Preserved data |
-| --- | --- | --- |
-| `munder`, `mover`, `munderover` | `Under`, `Over`, `UnderOver` | Base and ordered limit operands |
-| `msubsup` | `SubSup` | Base, subscript, superscript |
-| `mmultiscripts` | `MultiScripts` | Base, ordered postscript pairs, optional prescript pairs |
-| `mspace` | `Space(width, height, depth)` | Authored extents as `Length` (em, ex, px; percentages stay authored but resolve to zero, invalid to absent — Core 3.2.5) |
-| `ms` without attributes | `StringLiteral` | Exact decoded text and the string token kind |
-
-A multiscript `ScriptPair` has separate optional subscript and superscript
-slots. An absent slot writes an explicit `none` placeholder; an empty row
-remains a present `Sequence`. `prescripts: None` omits `mprescripts`, while
-`Some([])` retains an explicitly empty boundary. Markers are accepted only
-inside multiscripts, have no presentation attributes and contain only XML
-whitespace. Missing bases, unpaired slots, repeated separators and nonempty
-markers refuse typed. These malformed multiscripts remain outside the
-supported subset rather than using Core's row fallback. `msubsup` follows
-Core's row semantics outside its three-child arity.
-
-Every accepted tree writes canonical MathML that parses and transforms into
-an equal Formula. Namespace checks, syntax-node and depth budgets also apply
-to markers. Dimensions, custom quotes and other presentation attributes
-remain typed refusals. The pinned wire subset has no mappings for these
-kinds: encoding returns `UnsupportedClass` at the owning path. Layout returns
-`NotLaidOutYet` before visiting their children; no script layout algorithm is
-implied by syntax coverage.
+**Syntax is plurimath's (rs#211).** The engine ships no math-syntax parser or
+writer: `logifos-facade`'s `parse` op delegates MathML to
+`plurimath-facade`'s parser, and the alternative-text writers delegate to
+plurimath's writer. The plurimath Formula model is the one conversion
+boundary; the corpus pipeline therefore grades the engine's own stages
+(wire decode → layout → emit), not plurimath's writer round-trip. A new
+notation is a plurimath change, and the engine's stages stay the same.
 
 ## 4. The layout engine — `logifos-layout`
 
-**Model.** Formula lowers to a **box tree**: `BoxKind::{Leaf, Rule, HBox,
-VBox}` with metrics (`width`, `height`, `depth`), ink bounds, kerns and
-stack items. Layout never mutates Formula, consults no global state, and
-draws nothing: it produces geometry plus placed glyphs for a painter.
+**Model.** Formula lowers to a **box tree**: `BoxKind::{Leaf, Rule,
+ColoredRule, DashedRule, Background, HBox, VBox, Ellipse, Arc, Diagonal,
+AntiDiagonal, AntiDiagonalArrow}` with metrics (`width`, `height`, `depth`),
+ink bounds, kerns and stack items. Layout never mutates Formula, consults no
+global state, and draws nothing: it produces geometry plus placed glyphs for
+a painter.
 
 **Fonts.** `FontProvider` takes hash-pinned font resources (id + sha256 +
-bytes; every resource verified before any glyph resolves) and a fallback
+bytes, every resource verified before any glyph resolves) and a fallback
 order. Metrics, the **OpenType MATH table** and **TrueType glyph outline
-points** are read through the in-crate sfnt reader, which is
-**Fontisan-backed** (`fontisan::sfnt`) — this is the multi-font seam:
-different fonts are different pinned resources, never a bundled constant.
-Outline points decode for every glyph at load (simple glyphs and depth-capped
-composites), so a malformed glyph is an `InvalidFont` before any layout runs,
-and a glyf face that claims ink bounds without contours refuses to load —
-the painter's invariant "no contours, no ink" is enforced upstream. CFF/CFF2
-faces carry no decoded points yet and are a typed gap (`OutlinesUnavailable`),
-not a silent blank.
+points** are read through the in-crate sfnt reader, which is Fontisan-backed
+(`fontisan::sfnt`). Outline points decode for every glyph at load, so a
+malformed glyph is an `InvalidFont` before any layout runs. CFF/CFF2 faces
+carry no decoded points yet and are a typed gap (`OutlinesUnavailable`), not
+a silent blank.
 
 **Style.** `LayoutOptions { font_size_px, script_level, display }` resolves
 through the MathML Core §4.5 script-level schedule and the OpenType MATH
-percentages into `ResolvedStyle`, which scripted children raise one level
-with compact displaystyle (§3.4.4) and a cramped math-shift flag.
+percentages into `ResolvedStyle`; the per-call `Design` replaces selected
+MATH constants in em, class widths in mu, structure defaults and the spacing
+profile (`spacing.profile: "iso-80000"` thins the binary and
+default/relational classes to 3/18 em, leaves a unary prefix attached, and
+lets authored lspace/rspace and explicit class widths win).
 
-**Current.** Sequences, tokens (mi/mn/mo glyph placement with italics
-correction), operator spacing (a validated operator set with MathML
-spacing classes B/C/D, scaled or class-replaced by the per-call design,
-whose `iso-80000` profile thins the binary and default/relational
-classes to 3/18 em and leaves a unary prefix attached), fractions and
-scripts lay out. Fractions follow
-MathML Core §4.2: axis-aligned rule at the MATH `FractionRuleThickness`,
-children centered, shifts grown to keep the minimum gaps, with the
-display variants selected by `LayoutOptions::display`. Scripts follow
-§3.4.1: the script child builds one level up and compact, the shift is
-the MATH-constant max over the ink clamps, the base's italic correction
-kerns before the script, `SpaceAfterScript` trails it, and the script
-re-baselines through a padded vbox wrapper. Radicals follow §3.3.3:
-the surd stretches vertically to rule + gap + radicand ink height
-(variant or extender-grown assembly with min-connector overlap), the
-overbar rides the radicand at a zero advance, and the mroot index
-raises by the bottom-raise percent two levels up. Both set math-shift
-compact; the index is also compact displaystyle. Tables follow §3.5's
-inline-table semantics: a column grid of baseline-aligned rows, mtd's
-0.4em/0.5ex padding (ex from OS/2 sxHeight with the CSS fallback),
-cells centered per column, and the whole table's center on the math
-axis; ragged rows leave trailing cells empty. mtable sets math-style
-compact. Upstream table options refuse (the tree carries no styling).
-
-**Delimiters.** The vertical fence delimiters — `(` `)` `[` `]` `{` `}`
-`|` `‖` `⌈` `⌉` `⌊` `⌋` `⟨` `⟩` — are accepted operators with zero
-spacing (Core's dictionary category F) that stretch along the block
-axis: each row re-lays its fences at the other children's ink extents
-(Core 3.3.1.1's two-phase pass) through the same variant/assembly
-stretch machinery as radicals. On the wire they keep their plurimath
-`Math::Symbols::Paren::*` classes.
-
-**Target.** Horizontal (inline-axis) operator stretching and stretchy
-attr handling; `expand_stretch` is already direction-general.
+**Current.** Sequences and tokens (glyph placement with italics correction;
+Core token whitespace processing, invisible format controls and Unicode
+space advances — U+2009/U+200A/U+00A0 advance as blanks without a glyph
+lookup; the Core 3.2.1 single-character identifier italic default applies
+where no explicit or inherited mathvariant is set), operator spacing over
+the Core dictionary (validated operator set, classes A–M), fractions
+(axis-aligned rule at `FractionRuleThickness`, bevelled, barless),
+scripts (Core §3.4.1 shifts, italic-correction kerning, `SpaceAfterScript`),
+radicals (stretchy surd variants/assemblies, mroot index raise), tables
+(the §3.5 column grid, authored row/column rules, alignments, spacing),
+stretchy delimiters (§3.3.1.1), elementary stacks and long division, the
+MathML-3 menclose notations (`box`, `left`, `right`, `top`, `bottom`,
+`circle`, `actuarial`, `phasorangle`, `longdiv`, `madruwb`, `radical`,
+the four strikes, `roundedbox`, `updiagonalarrow`/`northeastarrow`; an
+unknown notation is ignored), colored fraction bars and radical vinculums,
+mpadded boxes, phantom, mspace and mstyle hint carriers. Every refusal is
+typed (`LayoutError`): `UnsupportedOperator`, `NotLaidOutYet`,
+`InvalidOptions`, `InvalidMathConstants`, `ResourceLimit`, `Font`,
+`Geometry`. Over the reference corpora every layout outcome is either ok or
+a typed `MISSING_GLYPH` naming the character the grading face lacks.
 
 ## 5. The painter — `logifos-svg`
 
 **Current.** `emit(&BoxTree, &[PlacedGlyph], &SvgOptions { color, title })`
 walks the tree (depth-first, stable ids), paints rules as `<rect>`, then
 paints the glyph layer: one `<path>` per placed glyph, TrueType quadratics
-with implied on-curve midpoints (including across each contour's wrap),
-flipped into top-left coordinates around the glyph's baseline origin.
-Contourless glyphs paint nothing. The painter first converts the backend's
-pixel-scaled TrueType points into `outline::GlyphOutline`: ordered, closed
-`PathCommand::{MoveTo, LineTo, QuadTo, CubicTo, Close}` contours. The typed
-outline also accepts synthetic cubic segments without depending on a font
-encoding. `to_svg_path` places endpoints and controls at the baseline origin
-and flips y once; invalid contour order, non-finite input and placement
-overflow return typed errors with no partial output.
+with implied on-curve midpoints, flipped into top-left coordinates around
+the glyph's baseline origin. Contourless glyphs paint nothing. The painter
+first converts the backend's pixel-scaled TrueType points into
+`outline::GlyphOutline`: ordered, closed
+`PathCommand::{MoveTo, LineTo, QuadTo, CubicTo, Close}` contours.
 
 The output is byte-stable: shortest round-trip binary64 numbers without
 quantization, normalized negative zero, lowercase color, no timestamps,
 boxes first and a trailing `glyphs` group last. Path data uses absolute
-`M`/`L`/`Q`/`C`/`Z` commands, single spaces between numbers and after drawing
-commands, and no space after `Z`. Contour order and winding are preserved.
+`M`/`L`/`Q`/`C`/`Z` commands, single spaces between numbers and after
+drawing commands, and no space after `Z`. Contour order and winding are
+preserved.
 
-**Target.** CFF cubic paths when Fontisan adds charstring decoding,
-glyph paths positioned inside their owning box groups (paint-order
-fidelity for overlapping ink), ink-extent viewports, optional title.
+**Target.** CFF cubic paths when Fontisan adds charstring decoding;
+inline-axis stretching beyond the block-axis fence and radical machinery.
 
 ## 6. The facade — `logifos-facade`
 
@@ -178,16 +123,17 @@ One JSON boundary for every runtime, native and WASM:
 * Envelope: `abi_version`/`schema_version` negotiation; closed-field
   validation per op; unknown options refuse (`UNKNOWN_OPTION`); caller
   data is never echoed in refusals.
-* Ops: `negotiate` (capabilities + limits), `parse` (mathml source → wire
-  model + contract echo), `render` (wire Formula + pinned contract + font
-  resources → SVG bytes), `transform` (syntax↔Formula, pending the syntax
-  contract).
+* Ops: `negotiate` (capabilities + limits), `parse` (MathML source → wire
+  model + contract echo via plurimath's facade), `render` (wire Formula +
+  pinned contract + font resources → SVG bytes). `transform` is recognized
+  and refuses `NOT_IMPLEMENTED`.
 * Limits: request/response bytes, JSON depth, font count/bytes, source
   bytes — lowered per request, never exceeded silently.
 * Fonts: base64 resources with sha256 verification, canonical base64
-  checks, fallback-order validation.
-* Transports: an owned-buffers C ABI (`include/`) and the WASM entry,
-  byte-identical to `request_json`.
+  checks, fallback-order validation, and a content-addressed face cache.
+* Transports: an owned-buffers C ABI (`include/`), the WASM entry
+  (`logifos-wasm`), and host bindings (magnus, PyO3) — byte-identical to
+  `request_json`.
 
 ## 7. Reference-renderer study
 
@@ -201,20 +147,26 @@ One JSON boundary for every runtime, native and WASM:
 
 ## 8. Testing architecture
 
-* Per-crate unit tests (today: 77 green across the workspace).
-* The plurimath-testsuite mathml stage + the vendored W3C MathML suites as
-  the parse/round-trip corpora.
-* **Reference-implementation corpora (in adoption):** KaTeX's test corpus,
-  the MathJax test suite, JEuclid's tests, the WebKit MathML layout tests
-  and the lasem-ruby fixtures, vendored with pinned provenance into
-  `corpus/reference/` and replayed through parse→layout→emit, with a
-  per-case pass/fail scoreboard as the SOTA gate.
-* Golden-SVG structural diffs against MathJax/JEuclid renders of the same
-  inputs; raster comparison via claricle/svgpng as the second gate.
+* Per-crate unit and integration tests across the workspace (model wire
+  decode and round trip, layout geometry, SVG emission, the facade
+  boundary, the FFI and WASM transports).
+* The shared conformance testsuite (`logifos-testsuite`) pins every row's
+  input and its exact SVG and laid-out metrics per grading face (Cambria
+  Math and STIX Two Math); its verifier re-emits every case and compares
+  byte for byte.
+* The reference scoreboard (`cargo run --release -p logifos-corpus --
+  --reference`) replays the corpus cases case by case with typed refusals —
+  16,550 pass, 1,604 typed refusals, zero failures at the last regrade.
+* The two censuses (`reference_census`) rank the wire and layout gaps; both
+  stand at zero non-glyph refusals (the remaining layout refusals are
+  grading-face glyph coverage).
+* The corpus pipeline exercises the engine's stages through the plurimath
+  conversion boundary; the facade's `path_consistency` example compares the
+  native and wire render paths per corpus case.
 
 ## 9. Operations
 
-Release trains with lockstep versions across the workspace and the three
-runtime repos, fuzz targets on every parser and the font reader, benches
-with a perf-gate, `MIGRATION.md` for the wire contract evolution — the
-parsanol/leptris family discipline verbatim.
+Release trains with lockstep versions across the runtime repos (0.1.x
+patches), fuzz gates, benches with a criterion baseline, `MIGRATION.md` for
+the wire contract evolution, and the CHANGELOG that records every user-visible
+change — the parsanol/leptris family discipline verbatim.
