@@ -22,21 +22,21 @@ tree and converts at one boundary.
 
 [verse]
 --
-syntax models ──transform──▶ Formula ──layout──▶ box tree ──emit──▶ SVG ──▶ PNG
-   ▲                              │                  │
-   └────────────write─────────────┘       fonts via Fontisan
+source ──plurimath conversion──▶ Formula ──layout──▶ box tree ──emit──▶ SVG
+                                  │                  │
+                                  └── wire decode     fonts via Fontisan
 --
 
-* Formula is the model. Every syntax parses into its own syntax model and
-  transforms into Formula; every syntax writer transforms Formula back into
-  its syntax model and serializes. Adding a syntax never touches the layout
-  or rendering core (OCP).
+* Formula is the model. Plurimath parses and writes math syntaxes; logifos
+  decodes the converted Formula model at one wire boundary and lays it
+  out. Adding a notation is a plurimath change, and the engine's stages
+  stay the same (OCP).
 * The layout stage is Formula → box tree (hbox/vbox, kerns, rules, scripts,
-  fractions, radicals, stretchy delimiters, operator spacing, tables), the
-  MathJax-internal / KaTeX-box / WebKit-RenderMathML discipline.
-* Rendering is box tree → SVG. PNG is out of scope for the core: SVG bytes
-  go to claricle/svgpng (`Svgpng.render(svg_bytes, profile:, fonts:,
-  fallback_fonts:)`).
+  fractions, radicals, stretchy delimiters, operator spacing, tables,
+  stacks and enclosures), the MathJax-internal / KaTeX-box /
+  WebKit-RenderMathML discipline.
+* Rendering is box tree → SVG. PNG is out of scope for the core: a PNG
+  request refuses `UNSUPPORTED_OUTPUT`.
 * Fonts are never hard-wired: glyph outlines, metrics and the OpenType MATH
   table are read through Fontisan's Rust library, with multi-font and
   fallback support. Different math fonts are a first-class configuration,
@@ -44,8 +44,8 @@ syntax models ──transform──▶ Formula ──layout──▶ box tree �
 
 == Study references (architecture lessons only)
 
-* MathJax — MathML → internal transform completeness (implied rows,
-  mfenced inheritance), generic node factory, SVG output quality.
+* MathJax — MathML → internal transform semantics, generic node factory,
+  SVG output quality.
 * WebKit MathML — per-construct layout classes, OpenType MATH table usage
   (axis height, radical parameters, script shifts).
 * KaTeX — box-model discipline, TeXbook spacing/algorithm clarity.
@@ -65,15 +65,6 @@ syntax models ──transform──▶ Formula ──layout──▶ box tree �
 | logifos-json
 | Bounded JSON decoding for the facade (the plurimath-rs pattern).
 
-| logifos-syntax-mathml
-| MathML DOM + transformer to Formula + writer from Formula.
-
-| logifos-syntax-latex
-| LaTeX math AST + transformer + writer (follows mathml).
-
-| logifos-syntax-asciimath
-| AsciiMath syntax crate (last).
-
 | logifos-layout
 | Formula → box tree; Fontisan-backed metrics and MATH-table constants.
 
@@ -81,39 +72,47 @@ syntax models ──transform──▶ Formula ──layout──▶ box tree �
 | Deterministic SVG emitter (byte-stable ordering, no timestamps).
 
 | logifos-facade
-| JSON request facade (`op: "parse" | "transform" | "render"`); owns
-request behavior and errors. WASM entry is planned here.
+| JSON request facade (`op: "negotiate" | "parse" | "render"`); delegates
+conversion to plurimath-facade; owns request behavior and errors.
 
 | logifos-ffi
-| Unpublished C-ABI `cdylib` producer depending on the facade. Owns native
-exports, the C header, allocation/free contract, and native build recipes;
-contains no rendering behavior.
+| Unpublished C-ABI `cdylib` producer depending on the facade, plus the
+magnus (`ruby`) and PyO3 (`python`) host-binding modules. Owns native
+exports, allocation/free contract and native build recipes; contains no
+rendering behavior.
+
+| logifos-wasm
+| The WASM entry over the facade, built and receipt-pinned by the `WASM`
+workflow; consumed by logifos-ts.
+
+| logifos-corpus
+| Grading over the reference corpora and the conformance snapshots.
 |===
 
-The current scaffold exports only `logifos_request_json` and
-`logifos_string_free`. Rendering is not implemented: a render request returns
-the facade's explicit error. The full native export set will also live in
-`logifos-ffi`, rather than `logifos-facade`. See
-`crates/logifos-ffi/README.md` for ownership and the C smoke check.
+The engine workspace is unpublished (`publish = false`). The wire boundary
+is the documented portable contract (`docs/CONTRACT.md`, `contracts/`);
+the syntax layer belongs to `plurimath-facade` (rs#211).
 
 == Runtimes (per-language repos, parsanol pattern)
 
-* logifos-ruby — ships as the gem `logifos`. Font inputs ride Fontisan's
-  Ruby side; PNG rides svgpng.
-* logifos-ts — WASM runtime (wasm-bindgen through the facade); lands with
-  the plurimath#539 pure-TS surface.
-* logifos-python — third runtime, same wire schemas.
+* logifos-ruby — the gem `logifos`: the MRI extension (magnus) over
+  `logifos-ffi`, with a vendored portable C ABI cdylib tier.
+* logifos-ts — WASM transport over an externally built, receipt-pinned
+  artifact, with Node and browser entries.
+* logifos-python — the maturin-built PyO3 extension, with a ctypes tier for
+  an external `logifos_ffi` cdylib.
 
 == Conformance and operations (family discipline from day one)
 
-* Corpora: plurimath-testsuite's mathml stage, the vendored W3C MathML
-  suites, the standard's examples.
-* Golden-render baselines: SVG structural diffs (canon comparison) against
-  MathJax and JEuclid renders of the same corpus; raster comparison via
-  svgpng as the second gate.
-* Fuzz, benches, perf-gate, MIGRATION.md, lockstep release trains.
+* Corpora: plurimath-testsuite, KaTeX, MathJax, JEuclid, WebKit MathML and
+  lasem-ruby fixtures, fetched at pinned revisions into `corpus/reference/`.
+* The shared conformance testsuite pins exact SVG and laid-out metrics per
+  grading face (Cambria Math and STIX Two Math); the public scoreboard
+  replays every case with typed refusals.
+* Fuzz, benches, perf-gate, MIGRATION.md, CHANGELOG, lockstep release
+  trains (0.1.x).
 
-== Phases
+== Phases (delivered)
 
 [cols="1,2,2"]
 |===
@@ -124,42 +123,43 @@ the facade's explicit error. The full native export set will also live in
 | cargo test + CI green
 
 | P1
-| logifos-syntax-mathml: parse → Formula → write
-| mathml-stage corpus parity
+| Conversion through plurimath's facade (superseding the original syntax crates, rs#211)
+| wire census zero refusals
 
 | P2
 | logifos-layout: box tree + Fontisan metrics + MATH table
-| box-tree snapshots over the corpus
+| layout census zero non-glyph refusals
 
 | P3
-| logifos-svg + golden SOTA vs MathJax/JEuclid
-| structural diff pass; visual review set
+| logifos-svg: deterministic SVG
+| byte-stable goldens and the testsuite verifier
 
 | P4
-| logifos-ruby (gem `logifos`) + svgpng PNG
-| plurimath renders through it end to end
+| logifos-ruby (gem `logifos`)
+| released and audited
 
 | P5
-| logifos-ts (WASM) + logifos-python
-| WASM corpus replay (with plurimath#539)
+| logifos-ts (WASM) and logifos-python
+| released and audited
 
 | P6
-| SOTA scoreboard, perf-gate, release trains
-| family ops steady-state
+| Reference scoreboard, perf-gate, lockstep release trains
+| steady-state releases
 |===
 
 == Decisions (recorded)
 
 * Fonts: multi-font, first-class; metrics/glyphs through Fontisan (its Rust
-  library in the core, its Ruby side in the Ruby runtime). No bundled
-  font constant.
-* Runtimes: Ruby and TypeScript-WASM land together after P1–P3; Python
-  follows.
+  library in the core). No bundled font constant.
+* Runtimes: Ruby, TypeScript and Python release in lockstep, each shipping
+  the engine revision of the release train.
 * Naming and lineage: we ship `logifos`. No Lasem relation, no Lasem code,
-  no Lasem API compatibility. Lasem is retired when logifos-ruby passes the
-  same corpus Lasem served.
-* Syntax belongs to plurimath (rs#211, superseding P1's syntax crates):
-  logifos mirrors the Formula model, converts through `plurimath-facade`,
-  and owns layout and SVG; it ships no math-syntax parser or writer. The
-  corpus pipeline therefore grades parse → transform → layout → emit, not
-  plurimath's writer round-trip.
+  no Lasem API compatibility.
+* Syntax belongs to plurimath (rs#211): logifos mirrors the Formula model,
+  converts through `plurimath-facade`, and owns layout and SVG; it ships no
+  math-syntax parser or writer. The corpus pipeline therefore grades
+  wire decode → layout → emit, not plurimath's writer round-trip.
+* Identifier semantics: MathML Core 3.2.1's single-character identifier
+  italic default and explicit/inherited `mathvariant`; the ISO 80000
+  profile's thin-space tokens, thin binary spacing option and the U+2A0D
+  finite-part integral (rs#217–#221).
