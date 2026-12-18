@@ -6,8 +6,21 @@ use logifos_layout::layout::{layout, LayoutOptions};
 use logifos_model::{Formula, PresentationStyle, ScriptLevel};
 
 fn provider() -> FontProvider {
-    let bytes =
-        support::FontBuilder::new(&[('x', 1), ('y', 2), ('z', 3), ('w', 4)], 250, true).finish();
+    let bytes = support::FontBuilder::new(
+        &[
+            ('x', 1),
+            ('y', 2),
+            ('z', 3),
+            ('w', 4),
+            ('\u{1d465}', 1),
+            ('\u{1d466}', 2),
+            ('\u{1d467}', 3),
+            ('\u{1d464}', 4),
+        ],
+        250,
+        true,
+    )
+    .finish();
     let hash = support::digest(&bytes);
     FontProvider::new(
         &[FontResource {
@@ -46,11 +59,19 @@ fn rendered_character(formula: &Formula, options: LayoutOptions) -> char {
 
 #[test]
 fn the_style_selects_the_branch() {
-    assert_eq!(rendered_character(&choice(), options(0, false)), 'y');
-    assert_eq!(rendered_character(&choice(), options(0, true)), 'x');
-    assert_eq!(rendered_character(&choice(), options(1, true)), 'z');
-    assert_eq!(rendered_character(&choice(), options(2, false)), 'w');
-    assert_eq!(rendered_character(&choice(), options(3, true)), 'w');
+    // Each branch is a single-character identifier: the Core italic default
+    // renders the scripted character.
+    assert_eq!(
+        rendered_character(&choice(), options(0, false)),
+        '\u{1d466}'
+    );
+    assert_eq!(rendered_character(&choice(), options(0, true)), '\u{1d465}');
+    assert_eq!(rendered_character(&choice(), options(1, true)), '\u{1d467}');
+    assert_eq!(
+        rendered_character(&choice(), options(2, false)),
+        '\u{1d464}'
+    );
+    assert_eq!(rendered_character(&choice(), options(3, true)), '\u{1d464}');
 }
 
 /// An mstyle script level reaches the construct through the wrapper.
@@ -63,5 +84,5 @@ fn an_authored_script_level_selects_the_branch() {
         },
         content: Box::new(Formula::Sequence(vec![choice()])),
     };
-    assert_eq!(rendered_character(&wrapped, options(0, false)), 'z');
+    assert_eq!(rendered_character(&wrapped, options(0, false)), '\u{1d467}');
 }

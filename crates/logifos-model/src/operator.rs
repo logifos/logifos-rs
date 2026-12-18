@@ -378,6 +378,7 @@ mod tests {
             ("\u{22c5}", OperatorForm::Infix, Category::C),
             ("\u{2211}", OperatorForm::Prefix, Category::J),
             ("\u{222b}", OperatorForm::Prefix, Category::H),
+            ("\u{2a0d}", OperatorForm::Prefix, Category::H),
             ("\u{af}", OperatorForm::Postfix, Category::I),
             (",", OperatorForm::Infix, Category::M),
             ("(", OperatorForm::Prefix, Category::F),
@@ -387,6 +388,28 @@ mod tests {
         ];
         for (text, form, expected) in cases {
             assert_eq!(category(text, form), expected, "{text:?} {form:?}");
+        }
+    }
+
+    #[test]
+    fn the_finite_part_integral_is_classified_like_the_other_integrals() {
+        // ISO 80000-2 (CC-10/CC-12): U+2A0D FINITE PART INTEGRAL is the
+        // dictionary's prefix large-operator class H, 3 units on both sides,
+        // like the integral sign U+222B and the integral average U+2A0F.
+        for sign in ['\u{222b}', '\u{2a0f}', '\u{2a0d}'] {
+            let text = sign.to_string();
+            assert_eq!(
+                category(&text, OperatorForm::Prefix),
+                Category::H,
+                "prefix {text:?}"
+            );
+            assert!(category(&text, OperatorForm::Prefix).is_large());
+            assert!(!category(&text, OperatorForm::Prefix).is_movable_limits());
+            assert_eq!(
+                category(&text, OperatorForm::Prefix).spacing_units(),
+                (3.0, 3.0)
+            );
+            assert_eq!(resolve(&text, OperatorForm::Postfix), Category::H);
         }
     }
 

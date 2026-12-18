@@ -240,10 +240,18 @@ fn design(options: &Value) -> Result<DesignOptions> {
         let map = object(spacing, "/options/design/spacing")?;
         closed(
             map,
-            &["scale", "thin_mu", "medium_mu", "thick_mu"],
+            &["profile", "scale", "thin_mu", "medium_mu", "thick_mu"],
             "/options/design/spacing",
             "UNKNOWN_OPTION",
         )?;
+        if let Some(profile) = map.get("profile") {
+            let path = "/options/design/spacing/profile";
+            let profile = profile.as_str().ok_or_else(|| invalid(path))?;
+            result.design.set_spacing_profile(match profile {
+                "iso-80000" => logifos_layout::design::SpacingProfile::Iso80000,
+                _ => return Err(invalid(path)),
+            });
+        }
         if let Some(scale) = map.get("scale") {
             let path = "/options/design/spacing/scale";
             let scale = scale.as_f64().ok_or_else(|| invalid(path))?;

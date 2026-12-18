@@ -215,8 +215,10 @@ def validate_design(design):
                 fail('INVALID_REQUEST', '/options/design/' + field,
                      'the percentage must be an integer within 1..=100')
     spacing = design.get('spacing', {})
-    if not isinstance(spacing, dict) or set(spacing) - {'scale', 'thin_mu', 'medium_mu', 'thick_mu'}:
+    if not isinstance(spacing, dict) or set(spacing) - {'profile', 'scale', 'thin_mu', 'medium_mu', 'thick_mu'}:
         fail('UNKNOWN_OPTION', '/options/design/spacing', 'unknown spacing field')
+    if 'profile' in spacing and spacing['profile'] != 'iso-80000':
+        fail('INVALID_REQUEST', '/options/design/spacing/profile', 'unknown spacing profile')
     if 'scale' in spacing:
         design_number(spacing['scale'], '/options/design/spacing/scale', 0, 100, exclusive_low=True)
     for klass in ('thin_mu', 'medium_mu', 'thick_mu'):

@@ -252,43 +252,178 @@ fn render_applies_mpadded_metrics_through_the_wire() {
     assert!(width(&rendered(&percent)) > plain_width * 1.5);
 }
 
-/// Core 3.2.1's single-character italic default was the old parser's;
-/// plurimath's mathml conversion emits the bare symbol (plurimath-rs#70),
-/// so the identifier renders through its upright character.
+/// Renders `source` with a face carrying exactly `chars` (each mapped to
+/// glyph 1): the render succeeds only when every glyph the layout asks for
+/// is one of `chars`.
+fn render_with_chars(source: &str, chars: &[char]) -> Value {
+    let pairs: Vec<(char, u16)> = chars.iter().map(|&c| (c, 1)).collect();
+    let font = support::FontBuilder::new(&pairs, 250, true).finish();
+    let model = parse_mathml(source);
+    request_json(&render_request(&model, Some(&font)))
+}
+
+/// Core 3.2.1 (rs#217): a single-character `<mi>` takes the italic variant
+/// by default; a multi-character identifier stays upright, a single-character
+/// `<mtext>` is literal text, and a face without the plane-1 italic character
+/// refuses the bare identifier by name.
 #[test]
-fn render_lays_out_a_bare_identifier_as_converted() {
+fn render_italicizes_a_bare_single_character_identifier() {
     let model = parse_mathml("<math><mi>x</mi></math>");
-    let upright_only = support::FontBuilder::new(&[('x', 1)], 250, true).finish();
-    let rendered = request_json(&render_request(&model, Some(&upright_only)));
+    let italic = support::FontBuilder::new(&[('\u{1d465}', 1)], 250, true).finish();
+    let rendered = request_json(&render_request(&model, Some(&italic)));
     assert_eq!(rendered["ok"], true, "render failed: {rendered}");
     let svg = rendered["result"]["svg"].as_str().expect("svg string");
     assert_eq!(svg.matches("<path").count(), 1, "one glyph path: {svg}");
+    // A face carrying only the upright character refuses: the default is
+    // italic and no substitution happens.
+    let upright_only = support::FontBuilder::new(&[('x', 1)], 250, true).finish();
+    let refused = request_json(&render_request(&model, Some(&upright_only)));
+    assert_eq!(refused["error"]["code"], "MISSING_GLYPH", "{refused}");
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("U+1D465"),
+        "{refused}"
+    );
 
-    // A longer identifier keeps the upright characters too.
+    // A longer identifier keeps the upright characters.
     let name = parse_mathml("<math><mi>xy</mi></math>");
     let upright_pair = support::FontBuilder::new(&[('x', 1), ('y', 1)], 250, true).finish();
     let named = request_json(&render_request(&name, Some(&upright_pair)));
     assert_eq!(named["ok"], true, "render failed: {named}");
+
+    // A single-character mtext token is literal text and stays upright.
+    let text = render_with_chars("<math><mtext>x</mtext></math>", &['x']);
+    assert_eq!(
+        text["ok"], true,
+        "single-character mtext stays upright: {text}"
+    );
 }
 
-/// #124's bare-Greek plane-1 mapping was the old parser's; plurimath's
-/// conversion keeps the BMP character (plurimath-rs#70), and an explicit
-/// mathvariant=normal keeps the BMP character.
+/// Core 3.2.1 (rs#217): a bare single-character Greek `<mi>` resolves
+/// through the plane-1 italic character; an explicit mathvariant="normal"
+/// keeps the BMP character.
 #[test]
-fn render_keeps_a_bare_greek_identifier_as_converted() {
+fn render_italicizes_a_bare_greek_identifier_by_core_default() {
     let bare = parse_mathml("<math><mi>\u{3a9}</mi></math>");
-    let bmp = support::FontBuilder::new(&[('\u{3a9}', 1)], 250, true).finish();
-    let rendered = request_json(&render_request(&bare, Some(&bmp)));
+    let italic = support::FontBuilder::new(&[('\u{1d6fa}', 1)], 250, true).finish();
+    let rendered = request_json(&render_request(&bare, Some(&italic)));
     assert_eq!(rendered["ok"], true, "render failed: {rendered}");
     let svg = rendered["result"]["svg"].as_str().expect("svg string");
     assert_eq!(svg.matches("<path").count(), 1, "one glyph path: {svg}");
+    // The BMP face refuses the bare identifier: its italic form is missing.
+    let bmp = support::FontBuilder::new(&[('\u{3a9}', 1)], 250, true).finish();
+    let refused = request_json(&render_request(&bare, Some(&bmp)));
+    assert_eq!(refused["error"]["code"], "MISSING_GLYPH", "{refused}");
 
+    // An explicit normal keeps the BMP character.
     let upright = parse_mathml("<math><mi mathvariant=\"normal\">\u{3a9}</mi></math>");
     let normal = request_json(&render_request(&upright, Some(&bmp)));
     assert_eq!(
         normal["ok"], true,
         "an explicit normal keeps the BMP character: {normal}"
     );
+}
+
+/// The ISO 80000 profile's mathvariant attributes (rs#221): italic on
+/// single-letter variables across the script, fraction and cell contexts,
+/// normal on constants and quantifiers, inheritance through mstyle, and an
+/// explicit attribute winning over the inherited variant. Each render
+/// succeeds only with the glyph characters the variant selects.
+#[test]
+fn render_honours_the_iso_80000_mathvariant_attributes() {
+    let i_italic = '\u{1d456}'; // 𝑖
+    let j_italic = '\u{1d457}'; // 𝑗
+    let x_italic = '\u{1d465}'; // 𝑥
+    let cases: Vec<(String, Vec<char>)> = vec![
+        // Italic single-letter variables inside every scripting context.
+        (
+            "<math><msub><mi>ab</mi><mi mathvariant=\"italic\">i</mi></msub></math>".into(),
+            vec!['a', 'b', i_italic],
+        ),
+        (
+            "<math><msup><mi>ab</mi><mi mathvariant=\"italic\">i</mi></msup></math>".into(),
+            vec!['a', 'b', i_italic],
+        ),
+        (
+            "<math><msubsup><mi>ab</mi><mi mathvariant=\"italic\">i</mi><mi mathvariant=\"italic\">j</mi></msubsup></math>".into(),
+            vec!['a', 'b', i_italic, j_italic],
+        ),
+        (
+            "<math><munder><mi>ab</mi><mi mathvariant=\"italic\">i</mi></munder></math>".into(),
+            vec!['a', 'b', i_italic],
+        ),
+        (
+            "<math><mover><mi>ab</mi><mi mathvariant=\"italic\">i</mi></mover></math>".into(),
+            vec!['a', 'b', i_italic],
+        ),
+        (
+            "<math><munderover><mi>ab</mi><mi mathvariant=\"italic\">i</mi><mi mathvariant=\"italic\">j</mi></munderover></math>".into(),
+            vec!['a', 'b', i_italic, j_italic],
+        ),
+        (
+            "<math><mfrac><mi mathvariant=\"italic\">i</mi><mi mathvariant=\"italic\">j</mi></mfrac></math>".into(),
+            vec![i_italic, j_italic],
+        ),
+        (
+            "<math><mtable><mtr><mtd><mi mathvariant=\"italic\">i</mi></mtd><mtd><mi mathvariant=\"normal\">e</mi></mtd></mtr></mtable></math>".into(),
+            vec![i_italic, 'e'],
+        ),
+        // Inherited through mstyle; an explicit attribute on the mi wins.
+        (
+            "<math><mstyle mathvariant=\"italic\"><mi>x</mi></mstyle></math>".into(),
+            vec![x_italic],
+        ),
+        (
+            "<math><mstyle mathvariant=\"normal\"><mi>x</mi></mstyle></math>".into(),
+            vec!['x'],
+        ),
+        (
+            "<math><mstyle mathvariant=\"italic\"><mi mathvariant=\"normal\">x</mi></mstyle></math>".into(),
+            vec!['x'],
+        ),
+        (
+            "<math><mstyle mathvariant=\"normal\"><mi mathvariant=\"italic\">x</mi></mstyle></math>".into(),
+            vec![x_italic],
+        ),
+        // mathvariant="normal" keeps the BMP character: π, ∀, ∃, e, i.
+        (
+            "<math><mi mathvariant=\"normal\">\u{3c0}</mi></math>".into(),
+            vec!['\u{3c0}'],
+        ),
+        (
+            "<math><mi mathvariant=\"normal\">\u{2200}</mi></math>".into(),
+            vec!['\u{2200}'],
+        ),
+        (
+            "<math><mi mathvariant=\"normal\">\u{2203}</mi></math>".into(),
+            vec!['\u{2203}'],
+        ),
+        (
+            "<math><mi mathvariant=\"normal\">e</mi></math>".into(),
+            vec!['e'],
+        ),
+        (
+            "<math><mi mathvariant=\"normal\">i</mi></math>".into(),
+            vec!['i'],
+        ),
+        // mathvariant does not change an operator's own character.
+        (
+            "<math><mi>ab</mi><mo mathvariant=\"italic\">+</mo></math>".into(),
+            vec!['a', 'b', '+'],
+        ),
+    ];
+    for (source, chars) in cases {
+        let reply = render_with_chars(&source, &chars);
+        assert_eq!(reply["ok"], true, "{source}: {reply}");
+    }
+    // A single-letter subscript inside a script is italic by default.
+    let sub = render_with_chars(
+        "<math><msub><mi>ab</mi><mi>x</mi></msub></math>",
+        &['a', 'b', x_italic],
+    );
+    assert_eq!(sub["ok"], true, "default italic in a script: {sub}");
 }
 
 /// Elementary stacks (MathML 3): plurimath converts mstack to a Stackrel
@@ -352,7 +487,8 @@ fn render_lays_out_a_string_literal_through_the_wire() {
         model.to_string().contains("Math::Function::Ms"),
         "the literal must cross as the Ms class: {model}"
     );
-    let font = support::FontBuilder::new(&[('"', 1), ('x', 2)], 250, true).finish();
+    let font =
+        support::FontBuilder::new(&[('"', 1), ('x', 2), ('\u{1d465}', 2)], 250, true).finish();
     let rendered = request_json(&render_request(&model, Some(&font)));
     assert_eq!(rendered["ok"], true, "render failed: {rendered}");
     let svg = rendered["result"]["svg"].as_str().expect("svg string");
@@ -555,5 +691,54 @@ fn render_stretches_fences_to_the_row_extents_through_the_wire() {
             "</g></g></svg>",
         ),
         "glyph layer bytes: {svg}"
+    );
+}
+
+/// ISO 80000 profile tokens (rs#218): the function-argument thin space
+/// (U+2009) and digit grouping (U+2009 inside an mn) advance as blanks; the
+/// face carries no space glyph, so a glyph lookup would refuse MISSING_GLYPH.
+#[test]
+fn render_advances_thin_space_tokens_and_digit_grouping_without_a_glyph() {
+    let font = support::FontBuilder::new(
+        &[
+            ('s', 1),
+            ('i', 1),
+            ('n', 1),
+            ('x', 1),
+            ('1', 1),
+            ('2', 1),
+            ('3', 1),
+            ('4', 1),
+            ('\u{1d460}', 1),
+            ('\u{1d456}', 1),
+            ('\u{1d45b}', 1),
+            ('\u{1d465}', 1),
+        ],
+        250,
+        true,
+    )
+    .finish();
+    // The profile's zero-spacing thin-space <mo> between the function name
+    // and its argument.
+    let model = parse_mathml(
+        "<math><mi>sin</mi><mo lspace=\"0\" rspace=\"0\">&#x2009;</mo><mi>x</mi></math>",
+    );
+    let rendered = request_json(&render_request(&model, Some(&font)));
+    assert_eq!(rendered["ok"], true, "render failed: {rendered}");
+    let svg = rendered["result"]["svg"].as_str().expect("svg string");
+    assert_eq!(
+        svg.matches("<path").count(),
+        4,
+        "sin and x, no thin-space glyph: {svg}"
+    );
+    // Digit grouping keeps the thin space inside the number.
+    let digits = parse_mathml("<math><mn>1&#x2009;234</mn></math>");
+    let rendered = request_json(&render_request(&digits, Some(&font)));
+    assert_eq!(rendered["ok"], true, "grouped digits render: {rendered}");
+    let svg = rendered["result"]["svg"].as_str().expect("svg string");
+    assert_eq!(
+        svg.matches("<path").count(),
+        4,
+        "four digits, no thin-space glyph: {svg}"
     );
 }

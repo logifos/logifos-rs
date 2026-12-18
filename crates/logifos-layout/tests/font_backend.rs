@@ -134,9 +134,9 @@ fn variants_and_assembly_keep_direction_and_part_order() {
 
 #[test]
 fn fallback_preserves_primary_constants_and_first_use_identity() {
-    let a = FontBuilder::new(&[('x', 1)], 250, false).finish();
+    let a = FontBuilder::new(&[('x', 1), ('\u{1d465}', 1)], 250, false).finish();
     let ah = digest(&a);
-    let b = FontBuilder::new(&[('y', 1)], 400, true).finish();
+    let b = FontBuilder::new(&[('y', 1), ('\u{1d466}', 1)], 400, true).finish();
     let bh = digest(&b);
     let mut p = FontProvider::new(
         &[resource("b", &b, &bh, 0), resource("a", &a, &ah, 0)],
@@ -287,7 +287,7 @@ fn resource_identity_order_and_limits_refuse_typed() {
 fn validates_every_resource_even_when_unused() {
     let b = font();
     let hash = digest(&b);
-    let mut broken = FontBuilder::new(&[('y', 1)], 250, true);
+    let mut broken = FontBuilder::new(&[('y', 1), ('\u{1d466}', 1)], 250, true);
     broken.tables.remove(b"MATH");
     let bad = broken.finish();
     let bad_hash = digest(&bad);
@@ -448,14 +448,14 @@ fn malformed_directory_metrics_cmap_and_loca_refuse() {
         (*b"cmap", 12, 11),
         (*b"loca", 2, u16::MAX),
     ] {
-        let mut b = FontBuilder::new(&[('x', 1)], 250, true);
+        let mut b = FontBuilder::new(&[('x', 1), ('\u{1d465}', 1)], 250, true);
         put16(b.tables.get_mut(&tag).unwrap(), at, value);
         assert!(FontFace::load(&b.finish(), 0).is_err(), "{tag:?}");
     }
     for tag in [
         *b"head", *b"hhea", *b"hmtx", *b"cmap", *b"maxp", *b"MATH", *b"loca",
     ] {
-        let mut b = FontBuilder::new(&[('x', 1)], 250, true);
+        let mut b = FontBuilder::new(&[('x', 1), ('\u{1d465}', 1)], 250, true);
         b.tables.insert(tag, vec![]);
         assert!(FontFace::load(&b.finish(), 0).is_err(), "empty {tag:?}");
     }
@@ -475,7 +475,7 @@ fn malformed_directory_metrics_cmap_and_loca_refuse() {
 
 #[test]
 fn cmap_format4_delta_and_range_offset_are_checked() {
-    let mut b = FontBuilder::new(&[('x', 1)], 250, true);
+    let mut b = FontBuilder::new(&[('x', 1), ('\u{1d465}', 1)], 250, true);
     let mut cmap = words(&[0, 1, 3, 1]);
     cmap.extend(12u32.to_be_bytes());
     cmap.extend(words(&[
@@ -515,7 +515,7 @@ fn deterministic_mutations_never_panic() {
 fn each_fallback_font_uses_its_own_units_per_em() {
     let a = font();
     let ah = digest(&a);
-    let mut b = FontBuilder::new(&[('y', 1)], 400, true);
+    let mut b = FontBuilder::new(&[('y', 1), ('\u{1d466}', 1)], 400, true);
     put16(b.tables.get_mut(b"head").unwrap(), 18, 2000);
     let b = b.finish();
     let bh = digest(&b);
@@ -636,7 +636,11 @@ fn duplicate_sfnt_tags_and_invalid_cmap_groups_refuse() {
         (32, u32::MAX),
         (36, 6),
     ] {
-        let mut b = FontBuilder::new(&[('x', 1), ('y', 2)], 250, true);
+        let mut b = FontBuilder::new(
+            &[('x', 1), ('y', 2), ('\u{1d465}', 1), ('\u{1d466}', 2)],
+            250,
+            true,
+        );
         put32(b.tables.get_mut(b"cmap").unwrap(), field, value);
         assert!(
             FontFace::load(&b.finish(), 0).is_err(),

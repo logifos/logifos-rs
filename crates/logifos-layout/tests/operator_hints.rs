@@ -22,8 +22,18 @@ fn options() -> LayoutOptions {
 }
 
 fn provider() -> FontProvider {
-    let mut builder =
-        support::FontBuilder::new(&[('x', 1), ('y', 1), ('∑', 2), ('+', 1)], 250, true);
+    let mut builder = support::FontBuilder::new(
+        &[
+            ('x', 1),
+            ('y', 1),
+            ('∑', 2),
+            ('+', 1),
+            ('\u{1d465}', 1),
+            ('\u{1d466}', 1),
+        ],
+        250,
+        true,
+    );
     support::put16(builder.tables.get_mut(b"glyf").unwrap(), 8, 700);
     let bytes = builder.finish();
     let hash = support::digest(&bytes);

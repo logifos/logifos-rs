@@ -34,9 +34,12 @@ fn provider() -> FontProvider {
             ('y', 1),
             ('+', 1),
             ('-', 1),
+            ('=', 1),
             ('∑', 2),
             ('(', 2),
             (')', 2),
+            ('\u{1d465}', 1),
+            ('\u{1d466}', 1),
         ],
         250,
         true,
@@ -370,6 +373,60 @@ fn the_spacing_grid_replaces_the_class_widths() {
     close_enough(scaled - base, options().font_size_px * 40.0 / 18.0);
 }
 
+/// The ISO 80000 spacing profile thins the binary (4-unit) and the
+/// default/relational (5-unit) classes to 3/18 em; a unary prefix stays
+/// attached, an authored lspace/rspace wins, and an explicit class width
+/// overrides the preset.
+#[test]
+fn the_iso_80000_spacing_profile_makes_binary_and_relational_spaces_thin() {
+    use logifos_layout::design::SpacingClass;
+    use logifos_layout::design::SpacingProfile;
+    use logifos_model::{MathSpace, PresentationStyle};
+    let unit = options().font_size_px / 18.0;
+    let plus = Formula::Sequence(vec![symbol("x"), operator("+"), symbol("y")]);
+    let base = row_width(&plus, None);
+    let mut iso = Design::new();
+    iso.set_spacing_profile(SpacingProfile::Iso80000);
+    // '+' is the 4-unit (medium) class: 4 -> 3 on both sides.
+    close_enough(row_width(&plus, Some(iso.clone())), base - 2.0 * unit);
+    // '=' is the 5-unit default class: 5 -> 3 on both sides.
+    let relation = Formula::Sequence(vec![symbol("x"), operator("="), symbol("y")]);
+    let relation_base = row_width(&relation, None);
+    close_enough(
+        row_width(&relation, Some(iso.clone())),
+        relation_base - 4.0 * unit,
+    );
+    // A unary prefix sign stays attached to its operand.
+    let unary = Formula::Sequence(vec![operator("-"), symbol("x")]);
+    assert_eq!(
+        row_width(&unary, Some(iso.clone())),
+        row_width(&unary, None)
+    );
+    // An authored lspace/rspace wins over the profile's class width.
+    let authored = Formula::Sequence(vec![
+        symbol("x"),
+        Formula::Styled {
+            style: PresentationStyle {
+                left_space: Some(MathSpace::Em(0.5)),
+                right_space: Some(MathSpace::Em(0.25)),
+                ..PresentationStyle::default()
+            },
+            content: Box::new(operator("+")),
+        },
+        symbol("y"),
+    ]);
+    assert_eq!(
+        row_width(&authored, Some(iso.clone())),
+        row_width(&authored, None)
+    );
+    // An explicit class width overrides the preset's thin medium class.
+    let mut overridden = iso.clone();
+    overridden
+        .set_spacing_class(SpacingClass::Medium, 6.0)
+        .unwrap();
+    close_enough(row_width(&plus, Some(overridden)), base + 4.0 * unit);
+}
+
 /// The design's symmetric bracket extent stretches the fence equally around
 /// the baseline; center-on-axis moves the row's ink centre onto the axis.
 #[test]
@@ -429,7 +486,7 @@ fn center_on_axis_records_a_band_beyond_the_row_descent() {
     // Axis 600 upem against ink [-200, 700]: the ink centre (250) sits far
     // below the axis, so centring an 18px row raises it by 6.3px — more
     // than its 3.6px descent.
-    let mut builder = support::FontBuilder::new(&[('x', 1)], 600, true);
+    let mut builder = support::FontBuilder::new(&[('x', 1), ('\u{1d465}', 1)], 600, true);
     support::put16(builder.tables.get_mut(b"glyf").unwrap(), 8, 700);
     let bytes = builder.finish();
     let hash = support::digest(&bytes);

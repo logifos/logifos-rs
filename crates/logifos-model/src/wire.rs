@@ -824,6 +824,34 @@ fn operator_text(class: &str) -> Option<&'static str> {
     hand_operator_text(class).or_else(|| lookup_sorted(crate::operator_wire::OPERATOR_TEXTS, class))
 }
 
+/// Whether `text` names a Core dictionary large operator in some form: a
+/// large operator is an operator token even when plurimath's symbol table
+/// carries it as a generic Symbol (the finite-part integral U+2A0D has no
+/// plurimath class), taking the dictionary category and spacing the other
+/// integral signs have (Core B.1).
+fn is_large_operator_text(text: &str) -> bool {
+    use crate::operator::{category, OperatorForm};
+    [
+        OperatorForm::Infix,
+        OperatorForm::Prefix,
+        OperatorForm::Postfix,
+    ]
+    .into_iter()
+    .any(|form| category(text, form).is_large())
+}
+
+/// A generic symbol token: a large-operator spelling becomes an operator
+/// token with the Core whitespace processing applied, anything else stays
+/// the plain symbol with its source bytes.
+fn symbol_token(text: String) -> Formula {
+    let folded = crate::collapse_token_text(&text);
+    if is_large_operator_text(&folded) {
+        Formula::Operator(folded)
+    } else {
+        Formula::Symbol(text)
+    }
+}
+
 fn lookup_sorted(
     table: &'static [(&'static str, &'static str)],
     key: &str,
@@ -1265,7 +1293,21 @@ fn decode_node(
                         &pointer(&fields_path, "parameter_one"),
                     )
                 })?;
-            Ok(Formula::Symbol(crate::text_wire::resolve(text)))
+            // A single-character mtext token is literal text: the Core
+            // 3.2.1 single-character identifier italic default touches
+            // `<mi>` only, so the decode carries an explicit normal variant.
+            let text = crate::text_wire::resolve(text);
+            if crate::collapse_token_text(&text).chars().count() == 1 {
+                Ok(Formula::Styled {
+                    style: PresentationStyle {
+                        math_variant: Some(MathVariant::Normal),
+                        ..PresentationStyle::default()
+                    },
+                    content: Box::new(Formula::Symbol(text)),
+                })
+            } else {
+                Ok(Formula::Symbol(text))
+            }
         }
         "Math::Function::Left" | "Math::Function::Right" => {
             closed(fields, &["parameter_one"], &fields_path)?;
@@ -1762,7 +1804,7 @@ fn decode_node(
             // map carries the operator marker (rs#155c) and the authored
             // lspace/rspace hints, which cross as presentation style.
             let options = match fields.get("options") {
-                None => return Ok(Formula::Symbol(text)),
+                None => return Ok(symbol_token(text)),
                 Some(Value::Null) => {
                     return Err(refusal(
                         WireErrorCode::UnsupportedField,
@@ -1822,7 +1864,7 @@ fn decode_node(
                 // token whitespace processing applied before the gate.
                 Formula::Operator(crate::collapse_token_text(&text))
             } else {
-                Formula::Symbol(text)
+                symbol_token(text)
             };
             if styled {
                 Ok(Formula::Styled {

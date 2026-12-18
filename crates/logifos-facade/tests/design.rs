@@ -153,6 +153,42 @@ fn the_spacing_scale_applies_on_the_wire() {
     rendered_svg(SUM, json!({"version": 1, "spacing": {"scale": 100.0}}));
 }
 
+/// The ISO 80000 spacing profile thins the binary operator's spaces on the
+/// wire; a profile name outside the vocabulary refuses at its path.
+#[test]
+fn the_iso_80000_spacing_profile_applies_on_the_wire() {
+    let plain = rendered_svg(SUM, json!({"version": 1}));
+    let iso = rendered_svg(
+        SUM,
+        json!({"version": 1, "spacing": {"profile": "iso-80000"}}),
+    );
+    assert_ne!(plain, iso, "the profile must change the bytes");
+    assert!(
+        view_box(&iso)[2] < view_box(&plain)[2],
+        "thin binary spacing is narrower: {iso}"
+    );
+    assert_eq!(
+        error_of(&render(
+            SUM,
+            json!({"version": 1, "spacing": {"profile": "iso-90000"}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/spacing/profile".into()
+        )
+    );
+    assert_eq!(
+        error_of(&render(
+            SUM,
+            json!({"version": 1, "spacing": {"profile": 1}})
+        )),
+        (
+            "INVALID_REQUEST".into(),
+            "/options/design/spacing/profile".into()
+        )
+    );
+}
+
 /// Unknown names, bad values and unknown keys refuse with their paths.
 #[test]
 fn bad_names_and_values_refuse_with_paths() {

@@ -570,6 +570,12 @@ fn build_construct<'a>(
             rendered.push_str(left);
             rendered.push_str(text);
             rendered.push_str(right);
+            // A string literal is literal text, never the single-character
+            // identifier the Core italic default would italicize.
+            let style = ResolvedStyle {
+                variant: Some(style.variant.unwrap_or(logifos_model::MathVariant::Normal)),
+                ..style
+            };
             token::token(&rendered, None, fonts, style, budget)
         }
         Formula::Symbol(text) => token::token(text, None, fonts, style, budget),

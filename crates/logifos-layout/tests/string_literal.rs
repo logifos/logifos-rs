@@ -14,7 +14,12 @@ fn literal(text: &str, left_quote: Option<&str>, right_quote: Option<&str>) -> F
 }
 
 fn provider() -> FontProvider {
-    let bytes = support::FontBuilder::new(&[('"', 1), ('x', 2), ('\'', 3)], 250, true).finish();
+    let bytes = support::FontBuilder::new(
+        &[('"', 1), ('x', 2), ('\'', 3), ('\u{1d465}', 2)],
+        250,
+        true,
+    )
+    .finish();
     let hash = support::digest(&bytes);
     FontProvider::new(
         &[FontResource {

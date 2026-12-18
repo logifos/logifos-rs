@@ -2,6 +2,47 @@
 
 ## Unreleased
 
+The MathML Core 3.2.1 identifier defaults render (rs#217, rs#221): a
+single-character identifier token takes the italic variant — the plane-1
+Mathematical Alphanumeric character the variant map names — whenever no
+explicit or inherited mathvariant is set, so a bare `<mi>x</mi>` and a bare
+single Greek letter (which plurimath encodes as a symbol class) render
+italic, while multi-character identifiers (`sin`, `log`), a single-character
+`mtext`, `mn` digits and string literals stay upright. An explicit
+`mathvariant` on the token or inherited from an enclosing `mstyle` is
+honoured through scripts, fractions and table cells: `mathvariant="normal"`
+keeps the BMP character for π, ∀, ∃, e and i, and the variant map now
+reaches the operator-encoded symbol classes (Greek) as well as Symbols; an
+explicit attribute on the token wins over the inherited variant, which the
+flattened `Styled` hint merge now expresses (the inner wrapper's hint
+wins). A single-character `mtext` token decodes with an explicit normal
+variant through the model's shared Symbol kind. Fixtures cover italic and
+normal identifiers inside `msub`, `msup`, `msubsup`, `munder`, `mover`,
+`munderover`, `mfrac` and table cells, `mstyle` inheritance, operator text
+left alone, the bare single-character default and its Greek italic form.
+
+The ISO 80000 profile's token spacing renders (rs#218, rs#219): a Unicode
+space character in token text (U+2009 THIN SPACE, U+200A HAIR SPACE,
+U+00A0 NO-BREAK SPACE) advances the layout as a blank — 3, 1.5 and 4
+eighteenths of an em — instead of reaching the glyph gate, so the profile's
+function-argument `<mo lspace="0" rspace="0">&#x2009;</mo>` and a number's
+`<mn>1 234</mn>` digit grouping render on a face without the glyph. A new
+`spacing.profile: "iso-80000"` design option (ISO 80000-1 7.1.3/7.2.1)
+makes the operator dictionary's binary (medium, 4-unit) and
+default/relational (5-unit, e.g. `=`) classes thin, 3/18 em, leaving the
+unary prefix class attached, authored `lspace`/`rspace` in charge, and an
+explicit class width or the scale still overriding the preset. The
+contract checker stands at 91 cases; docs/CONFIG.adoc documents the
+profile.
+
+U+2A0D FINITE PART INTEGRAL takes the operator dictionary's prefix
+large-operator class H and its 3/18 em symmetric spacing like the other
+integral signs (rs#220): the wire decodes the generic symbol spelling of a
+dictionary large operator as an operator token, the operator tests pin the
+classification beside U+222B and U+2A0F, and the glyph audit checks the ISO
+80000-2 symbol set (U+2A0D, the integral signs and the double-struck
+number sets) against every grading face.
+
 The wire decodes plurimath's converted source text into what it displays
 (rs#214 follow-up): `Symbol`, `Number` and `Text` values carry
 `unicode[:name]` markers and numeric or named HTML character references,
