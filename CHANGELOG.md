@@ -20,6 +20,10 @@ variant through the model's shared Symbol kind. Fixtures cover italic and
 normal identifiers inside `msub`, `msup`, `msubsup`, `munder`, `mover`,
 `munderover`, `mfrac` and table cells, `mstyle` inheritance, operator text
 left alone, the bare single-character default and its Greek italic form.
+The reference scoreboard moves pass 16,546 → 16,550 with refusal 1,608 →
+1,604 and failure 0: four bare uppercase-Greek identifiers now resolve to
+the plane-1 italic glyph the grading faces carry. The glyph audit checks
+the ISO 80000-2 symbol set; the contract checker stands at 91 cases.
 
 The ISO 80000 profile's token spacing renders (rs#218, rs#219): a Unicode
 space character in token text (U+2009 THIN SPACE, U+200A HAIR SPACE,
