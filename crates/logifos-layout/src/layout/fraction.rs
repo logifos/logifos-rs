@@ -86,7 +86,11 @@ pub(super) fn fraction_with_bar<'a>(
         StackItem::Kern(Kern::new(numerator_gap_kern)?),
     ];
     if bar {
-        items.push(StackItem::Box(BoxTree::rule(width, metrics.rule, 0.0)?));
+        let rule = crate::Metrics::new(width, metrics.rule, 0.0)?;
+        items.push(StackItem::Box(match style.color {
+            Some(color) => BoxTree::colored_rule(rule, color)?,
+            None => BoxTree::rule(width, metrics.rule, 0.0)?,
+        }));
     }
     items.push(StackItem::Kern(Kern::new(denominator_gap_kern)?));
     items.push(StackItem::Box(denominator_top));

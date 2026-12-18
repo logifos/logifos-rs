@@ -47,6 +47,9 @@ pub enum BoxKind {
     Leaf,
     /// A filled rectangle covering the logical box.
     Rule,
+    /// A filled rectangle covering the logical box in its own paint: a
+    /// fraction bar or radical vinculum under an inherited mathcolor.
+    ColoredRule(logifos_model::MathColor),
     /// A dashed stroke along the logical box's long axis, as wide as the
     /// box is thick: a table's dashed rule.
     DashedRule,
@@ -65,6 +68,12 @@ pub enum BoxKind {
     /// A stroked diagonal strike across the logical box, from the top-left
     /// corner to the bottom-right corner.
     Diagonal,
+    /// A stroked diagonal strike across the logical box, from the
+    /// bottom-left corner to the top-right corner.
+    AntiDiagonal,
+    /// A stroked diagonal from the bottom-left corner to the top-right
+    /// corner whose top-right end carries an arrowhead.
+    AntiDiagonalArrow,
 }
 
 /// The corner an [`BoxKind::Arc`] is centered on.
@@ -74,6 +83,34 @@ pub enum ArcCorner {
     TopRight,
     BottomLeft,
     BottomRight,
+}
+
+/// The two barb ends of the anti-diagonal arrow's head, in the box's
+/// top-left coordinate space: the head opens from the top-right tip back
+/// along the shaft at thirty degrees to either side, four strokes long and
+/// at most half the shaft.
+pub fn anti_diagonal_arrow_barbs(
+    width: f64,
+    height: f64,
+    stroke_width: f64,
+) -> ((f64, f64), (f64, f64)) {
+    let diagonal = (width * width + height * height).sqrt();
+    let head = (stroke_width * 4.0).min(diagonal / 2.0);
+    let (cos, sin) = (0.866_025_403_784_438_6, 0.5);
+    let (back_x, back_y) = if diagonal > 0.0 {
+        (-width / diagonal, height / diagonal)
+    } else {
+        (0.0, 0.0)
+    };
+    let left = (
+        width + head * (back_x * cos - back_y * sin),
+        head * (back_x * sin + back_y * cos),
+    );
+    let right = (
+        width + head * (back_x * cos + back_y * sin),
+        head * (-back_x * sin + back_y * cos),
+    );
+    (left, right)
 }
 
 /// A child's top-left position relative to its parent's top-left origin.
@@ -167,6 +204,51 @@ impl BoxTree {
         })
     }
 
+    /// Constructs a stroked anti-diagonal strike across the logical box;
+    /// the stroke band is the node's ink.
+    pub fn anti_diagonal(metrics: Metrics, stroke_width: f64) -> Result<Self, GeometryError> {
+        let stroke_width = finite(stroke_width)?;
+        if stroke_width <= 0.0 {
+            return Err(GeometryError::ZeroStroke);
+        }
+        Ok(Self {
+            kind: BoxKind::AntiDiagonal,
+            ink_bounds: Some(Bounds::new(
+                0.0,
+                0.0,
+                metrics.width(),
+                metrics.total_height(),
+            )?),
+            stroke_width,
+            ..Self::leaf(metrics, None)
+        })
+    }
+
+    /// Constructs a stroked anti-diagonal arrow across the logical box,
+    /// pointing at the top-right corner; the shaft and the head's barbs are
+    /// the node's ink.
+    pub fn anti_diagonal_arrow(metrics: Metrics, stroke_width: f64) -> Result<Self, GeometryError> {
+        let stroke_width = finite(stroke_width)?;
+        if stroke_width <= 0.0 {
+            return Err(GeometryError::ZeroStroke);
+        }
+        let width = metrics.width();
+        let height = metrics.total_height();
+        let (left, right) = anti_diagonal_arrow_barbs(width, height, stroke_width);
+        let mut ink = Bounds::new(0.0, 0.0, width, height)?;
+        for (x, y) in [left, right] {
+            let x0 = x.min(0.0);
+            let y0 = y.min(0.0);
+            ink = ink.union(Bounds::new(x0, y0, x.max(0.0) - x0, y.max(0.0) - y0)?)?;
+        }
+        Ok(Self {
+            kind: BoxKind::AntiDiagonalArrow,
+            ink_bounds: Some(ink),
+            stroke_width,
+            ..Self::leaf(metrics, None)
+        })
+    }
+
     /// Constructs a stroked quarter ellipse centered at `corner`, spanning
     /// between the two edges adjacent to it; the stroke band is the node's
     /// ink.
@@ -236,6 +318,28 @@ impl BoxTree {
         };
         Ok(Self {
             kind: BoxKind::Rule,
+            ..Self::leaf(metrics, ink_bounds)
+        })
+    }
+
+    /// Constructs a filled rule in its own paint (an inherited mathcolor on
+    /// a fraction bar or radical vinculum); zero width or height has no ink.
+    pub fn colored_rule(
+        metrics: Metrics,
+        color: logifos_model::MathColor,
+    ) -> Result<Self, GeometryError> {
+        let ink_bounds = if metrics.width() == 0.0 || metrics.total_height() == 0.0 {
+            None
+        } else {
+            Some(Bounds::new(
+                0.0,
+                0.0,
+                metrics.width(),
+                metrics.total_height(),
+            )?)
+        };
+        Ok(Self {
+            kind: BoxKind::ColoredRule(color),
             ..Self::leaf(metrics, ink_bounds)
         })
     }

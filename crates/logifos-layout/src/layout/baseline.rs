@@ -29,8 +29,12 @@ pub(super) fn raised(tree: BoxTree, shift: f64) -> Result<(BoxTree, f64), crate:
         vec![StackItem::Box(tree)]
     };
     // height + shift and the stack total are the same value only up to the
-    // association order; the min keeps the baseline inside the extent.
-    let baseline = (height + shift).min(add(add(height, depth)?, pad)?);
+    // association order; the min keeps the baseline inside the extent. A
+    // negative shift (an empty root index below the baseline) clamps at the
+    // top when the box has no height to cover it.
+    let baseline = (height + shift)
+        .max(0.0)
+        .min(add(add(height, depth)?, pad)?);
     let wrapper = BoxTree::vbox(items, baseline)?;
     Ok((wrapper, 0.0))
 }

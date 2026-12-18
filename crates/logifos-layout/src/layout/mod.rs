@@ -212,17 +212,17 @@ fn padded_box<'a>(
     items.push(StackItem::Box(node.tree));
     let content_box = BoxTree::hbox(items)?;
     let content_height = content_box.metrics().height();
-    let box_height = resolve(extents.height, content_height);
+    // A negative authored extent would be a negative box size; clamp to zero
+    // (the content stays visible through the unioned viewport).
+    let box_width = resolve(extents.width, metrics.width() + leading).max(0.0);
+    let box_height = resolve(extents.height, content_height).max(0.0);
+    let box_depth = resolve(extents.depth, content_box.metrics().depth()).max(0.0);
     // The content keeps its baseline: an authored height moves it down by the
     // difference, and a vertical offset moves it up again.
     let shift_y = box_height - content_height - offset;
     node.tree = BoxTree::composed(
         crate::BoxKind::HBox,
-        crate::Metrics::new(
-            resolve(extents.width, metrics.width() + leading),
-            box_height,
-            resolve(extents.depth, content_box.metrics().depth()),
-        )?,
+        crate::Metrics::new(box_width, box_height, box_depth)?,
         vec![crate::PositionedBox::place(
             Point::new(0.0, shift_y)?,
             content_box,
@@ -585,12 +585,6 @@ fn build_construct<'a>(
             } else {
                 token::token(text, Some(text), fonts, style, budget)
             }
-        }
-        Formula::Fraction(..) | Formula::Bevelled(..) | Formula::Sqrt(_) | Formula::Root(..)
-            if style.color.is_some() =>
-        {
-            // Rules carry no color, so a colored rule would paint wrongly.
-            Err(LayoutError::NotLaidOutYet)
         }
         // A break outside a row carries no ink; only a row's children
         // split lines (the sequence arm routes them to rows::lined).

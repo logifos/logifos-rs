@@ -164,3 +164,33 @@ fn refuses_invalid_nested_nodes_without_partial_success() {
         ])));
     }
 }
+
+#[test]
+fn resolves_source_text_markers_and_folds_fence_whitespace() {
+    // Plurimath's converted model spells symbols as unicode[:name] markers
+    // and entity-encoded characters; the wire resolves them to the text they
+    // display.
+    assert_eq!(
+        convert(symbol(json!("unicode[:alpha]&#x3b2;&beta;"))).unwrap(),
+        Formula::Symbol("αββ".into())
+    );
+    // Core token whitespace processing folds an mfenced delimiter's boundary
+    // whitespace before the operator gate.
+    let fenced = json!({
+        "class": "Math::Function::Fenced",
+        "fields": {
+            "parameter_one": symbol(json!("&#x20;&#x9;&#x9;a&#x20;")),
+            "parameter_two": [symbol(json!("x"))],
+            "parameter_three": symbol(json!("&#x20;)&#xA;")),
+            "options": {}
+        }
+    });
+    assert_eq!(
+        convert(fenced).unwrap(),
+        Formula::Sequence(vec![
+            Formula::Operator("a".into()),
+            Formula::Symbol("x".into()),
+            Formula::Operator(")".into()),
+        ])
+    );
+}

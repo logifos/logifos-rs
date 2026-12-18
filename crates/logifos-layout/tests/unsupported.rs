@@ -2,12 +2,13 @@
 mod support;
 
 use logifos_layout::font::{FontProvider, FontResource};
-use logifos_layout::layout::{layout, LayoutError, LayoutOptions};
+use logifos_layout::layout::{layout, LayoutOptions};
+use logifos_layout::BoxTree;
 use logifos_model::{Formula, MathColor, PresentationStyle, TableStyle};
 
 #[test]
-fn colored_rule_constructs_refuse_layout_without_visiting_their_operands() {
-    let bytes = support::FontBuilder::new(&[('x', 1)], 250, false).finish();
+fn colored_rule_constructs_lay_out_with_their_inherited_paint() {
+    let bytes = support::FontBuilder::new(&[('x', 1), ('q', 1)], 250, false).finish();
     let digest = support::digest(&bytes);
     let mut fonts = FontProvider::new(
         &[FontResource {
@@ -19,15 +20,15 @@ fn colored_rule_constructs_refuse_layout_without_visiting_their_operands() {
         &["math"],
     )
     .unwrap();
-    // Rules carry no color, so a colored rule would paint wrongly; the
-    // refusal must not visit the operands (the glyphs stay unresolved).
+    // An inherited mathcolor paints the fraction bar in that color and
+    // reaches the operands' glyphs.
     let colored = Formula::Styled {
         style: PresentationStyle {
             math_color: Some(MathColor::Red),
             ..Default::default()
         },
         content: Box::new(Formula::Style(vec![Formula::Fraction(
-            Box::new(Formula::Symbol("private".into())),
+            Box::new(Formula::Symbol("x".into())),
             Box::new(Formula::Symbol("q".into())),
         )])),
     };
@@ -39,7 +40,7 @@ fn colored_rule_constructs_refuse_layout_without_visiting_their_operands() {
             TableStyle::default(),
         ),
     ] {
-        let error = layout(
+        let result = layout(
             &formula,
             &mut fonts,
             LayoutOptions {
@@ -48,9 +49,19 @@ fn colored_rule_constructs_refuse_layout_without_visiting_their_operands() {
                 display: false,
             },
         )
-        .unwrap_err();
-        assert_eq!(error, LayoutError::NotLaidOutYet);
-        assert_eq!(error.code(), "NOT_IMPLEMENTED");
-        assert!(!error.to_string().contains("private"));
+        .unwrap();
+        assert!(has_colored_rule(&result.tree, MathColor::Red));
+        assert!(result
+            .glyphs
+            .iter()
+            .all(|glyph| glyph.color == Some(MathColor::Red)));
     }
+}
+
+fn has_colored_rule(tree: &BoxTree, color: MathColor) -> bool {
+    tree.kind() == logifos_layout::BoxKind::ColoredRule(color)
+        || tree
+            .children()
+            .iter()
+            .any(|child| has_colored_rule(child.node(), color))
 }
