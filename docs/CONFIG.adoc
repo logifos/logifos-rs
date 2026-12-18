@@ -92,6 +92,7 @@ Integer `1..=100`: replace the face's `ScriptPercentScaleDown` and
 
 [cols="2,2,4"]
 |===
+| `profile` | `iso-80000` | A named spacing preset: the ISO 80000-1 7.1.3/7.2.1 formula spacing, where the binary (4-unit medium) and default/relational (5-unit) operator classes take the thin 3/18 em space. A unary prefix sign stays attached to its operand (the dictionary's zero prefix class), and an authored `lspace`/`rspace` still wins. An explicit class width below overrides the preset.
 | `scale` | (0, 100] | Multiplies the operator dictionary's inter-symbol spacing. An authored space in the formula is never scaled.
 | `thin_mu` | ±18 mu | Replaces the dictionary's 3-unit (thin) class width; the scale still multiplies the result.
 | `medium_mu` | ±18 mu | Replaces the 4-unit (medium) class width.
@@ -101,6 +102,13 @@ Integer `1..=100`: replace the face's `ScriptPercentScaleDown` and
 One mu is 1/18 em. A class the configuration does not name keeps the
 dictionary's width; fences keep their zero; an authored space receives
 neither the class width nor the scale.
+
+The `iso-80000` preset leaves the formula's own spacing in charge where it
+states one: an authored `lspace`/`rspace` on the operator is never scaled or
+class-replaced. The ISO 80000-2 profile's thin space between a function name
+and its argument is a literal U+2009 in the token text; the layout advances
+it as a blank of 3/18 em without consulting the face for a glyph, and the
+same advance serves a number's digit grouping.
 
 === `structures.big_operator`
 

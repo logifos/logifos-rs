@@ -6,7 +6,7 @@ use logifos_layout::layout::{layout, LayoutOptions};
 use logifos_model::Formula;
 
 fn provider() -> FontProvider {
-    let bytes = support::FontBuilder::new(&[('x', 1)], 250, true).finish();
+    let bytes = support::FontBuilder::new(&[('x', 1), ('\u{1d465}', 1)], 250, true).finish();
     let hash = support::digest(&bytes);
     FontProvider::new(
         &[FontResource {

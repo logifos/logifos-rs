@@ -432,6 +432,11 @@
         "spacing": {
           "type": "object",
           "properties": {
+            "profile": {
+              "enum": [
+                "iso-80000"
+              ]
+            },
             "scale": {
               "type": "number",
               "exclusiveMinimum": 0,

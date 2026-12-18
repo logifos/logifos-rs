@@ -75,6 +75,9 @@ fn font() -> Vec<u8> {
         (',', 4),
         ('/', 4),
         (' ', 5),
+        ('\u{1d465}', 1),
+        ('\u{1d466}', 2),
+        ('\u{1d467}', 3),
     ])
     .finish()
 }
@@ -99,7 +102,15 @@ fn render(formula: &Formula, level: u8) -> Layout {
 /// spanning −200..700 units. `x_top` overrides glyph 1's ink top.
 fn stretch_font(x_top: i16) -> Vec<u8> {
     let mut b = support::FontBuilder::new(
-        &[('x', 1), ('√', 2), ('(', 2), (')', 2), ('z', 3)],
+        &[
+            ('x', 1),
+            ('√', 2),
+            ('(', 2),
+            (')', 2),
+            ('z', 3),
+            ('\u{1d465}', 1),
+            ('\u{1d467}', 3),
+        ],
         250,
         true,
     );
@@ -320,7 +331,7 @@ fn script_sizes_use_primary_percentages_then_core_deep_scaling() {
 #[test]
 fn fallback_font_has_its_own_scale_bounds_and_identity() {
     let primary = font();
-    let mut secondary = builder(&[('α', 1)]);
+    let mut secondary = builder(&[('α', 1), ('\u{1d6fc}', 1)]);
     put16(secondary.tables.get_mut(b"head").unwrap(), 18, 2000);
     put16(secondary.tables.get_mut(b"MATH").unwrap(), 10, 50);
     let secondary = secondary.finish();
@@ -396,6 +407,41 @@ fn empty_and_contourless_tokens_keep_advance_without_fabricated_ink() {
         ['x', ' ', 'x']
     );
     invariants(&result.tree);
+}
+
+#[test]
+fn unicode_space_characters_advance_without_a_glyph() {
+    // The test face maps no space character (only ASCII space): the Unicode
+    // spaces the ISO 80000 profile writes into token text advance as blanks
+    // in eighteenths of an em instead of reaching the glyph gate.
+    let plain = render(&symbol("xy"), 0);
+    // One unit is 1/18 em: 1px at the 18px test size.
+    for (text, units) in [
+        ("x\u{2009}y", 3.0),
+        ("x\u{200A}y", 1.5),
+        ("x\u{00A0}y", 4.0),
+    ] {
+        let spaced = render(&symbol(text), 0);
+        assert_eq!(
+            spaced
+                .glyphs
+                .iter()
+                .map(|g| g.character)
+                .collect::<Vec<_>>(),
+            ['x', 'y'],
+            "{text:?} must paint only its letters"
+        );
+        close(
+            spaced.tree.metrics().width() - plain.tree.metrics().width(),
+            units,
+        );
+        close(spaced.glyphs[1].origin.x(), 9.0 + units);
+    }
+    // A token of nothing but a thin space has its advance and no ink.
+    let only = render(&symbol("\u{2009}"), 0);
+    close(only.tree.metrics().width(), 3.0);
+    assert!(only.glyphs.is_empty());
+    assert_eq!(only.tree.ink_bounds(), None);
 }
 
 #[test]
@@ -528,7 +574,7 @@ fn nested_scripts_use_the_cramped_superscript_constant() {
 
     // A low base and a high-floating script leave the plain shift constant
     // in charge, so cramped versus relaxed is the only change in the max().
-    let mut b = builder(&[('x', 1), ('z', 3)]);
+    let mut b = builder(&[('x', 1), ('z', 3), ('\u{1d465}', 1), ('\u{1d467}', 3)]);
     put16(b.tables.get_mut(b"glyf").unwrap(), 8, 200); // 'x' ink top: 200 units
     let bytes = b.finish();
     let mut fonts = provider(&bytes);
@@ -925,7 +971,7 @@ fn unsupported_operators_and_missing_glyphs_refuse_typed() {
     assert!(matches!(error,LayoutError::Font(ref e) if e.kind == FontErrorKind::MissingGlyph));
     assert_eq!(error.code(), "MISSING_GLYPH");
     // A cmap entry resolving to .notdef does not qualify as coverage.
-    let bytes = builder(&[('q', 0)]).finish();
+    let bytes = builder(&[('q', 0), ('\u{1d45e}', 0)]).finish();
     assert_eq!(
         provider(&bytes).resolve('q', 18.0).unwrap_err().kind,
         FontErrorKind::MissingGlyph
@@ -958,7 +1004,7 @@ fn invalid_sizes_and_script_constants_refuse_typed() {
         );
     }
     for (first, second, level) in [(0, 60, 1), (101, 60, 1), (80, 0, 2), (80, 90, 2)] {
-        let mut b = builder(&[('x', 1)]);
+        let mut b = builder(&[('x', 1), ('\u{1d465}', 1)]);
         let math = b.tables.get_mut(b"MATH").unwrap();
         put16(math, 10, first);
         put16(math, 12, second);
@@ -984,20 +1030,20 @@ fn invalid_sizes_and_script_constants_refuse_typed() {
 
 #[test]
 fn missing_math_and_malformed_glyph_metrics_never_become_guesses() {
-    let mut b = builder(&[('x', 1)]);
+    let mut b = builder(&[('x', 1), ('\u{1d465}', 1)]);
     b.tables.remove(b"MATH");
     let bytes = b.finish();
     assert_eq!(
         FontFace::load(&bytes, 0).unwrap_err().kind,
         FontErrorKind::MissingTable
     );
-    let mut b = builder(&[('x', 1)]);
+    let mut b = builder(&[('x', 1), ('\u{1d465}', 1)]);
     put16(b.tables.get_mut(b"glyf").unwrap(), 2, 1000); // xMin > xMax
     assert_eq!(
         FontFace::load(&b.finish(), 0).unwrap_err().kind,
         FontErrorKind::MalformedTable
     );
-    let mut b = builder(&[('x', 1)]);
+    let mut b = builder(&[('x', 1), ('\u{1d465}', 1)]);
     put32(b.tables.get_mut(b"loca").unwrap(), 8, 4); // nonempty, truncated header
     assert_eq!(
         FontFace::load(&b.finish(), 0).unwrap_err().kind,
@@ -1055,7 +1101,7 @@ fn empty_subtrees_do_not_consume_a_trailing_italic_correction() {
 }
 
 fn cff_font() -> Vec<u8> {
-    let mut b = builder(&[('x', 1)]);
+    let mut b = builder(&[('x', 1), ('\u{1d465}', 1)]);
     b.tables.remove(b"glyf");
     b.tables.remove(b"loca");
     // CFF2 header (headerSize 5, topDictLength 2); Top DICT names CharStrings
@@ -1115,7 +1161,7 @@ fn missing_cff_bounds_refuse_without_skipping_the_first_covering_font() {
 
 #[test]
 fn signed_italic_correction_is_retained_and_applied_once() {
-    let mut b = builder(&[('x', 1), ('y', 2)]);
+    let mut b = builder(&[('x', 1), ('y', 2), ('\u{1d465}', 1), ('\u{1d466}', 2)]);
     let math = b.tables.get_mut(b"MATH").unwrap();
     let info = support::get16(math, 6);
     let italics = info + support::get16(math, info);
@@ -1535,7 +1581,8 @@ fn explicit_center_is_preserved_without_changing_default_table_geometry() {
 #[test]
 fn display_large_operator_takes_the_tall_variant_centred_on_the_axis() {
     let bytes = {
-        let mut b = support::FontBuilder::new(&[('x', 1), ('∑', 2), ('+', 1)], 250, true);
+        let mut b =
+            support::FontBuilder::new(&[('x', 1), ('∑', 2), ('+', 1), ('\u{1d465}', 1)], 250, true);
         put16(b.tables.get_mut(b"glyf").unwrap(), 8, 700);
         b.finish()
     };
@@ -1741,7 +1788,17 @@ fn under_over_and_underover_stack_centred_in_source_order() {
 fn movable_limits_follow_display_style() {
     let sum = || Formula::Under(boxed(operator("∑")), boxed(symbol("y")));
     let bytes = {
-        let mut b = support::FontBuilder::new(&[('x', 1), ('y', 1), ('∑', 2)], 250, true);
+        let mut b = support::FontBuilder::new(
+            &[
+                ('x', 1),
+                ('y', 1),
+                ('∑', 2),
+                ('\u{1d465}', 1),
+                ('\u{1d466}', 1),
+            ],
+            250,
+            true,
+        );
         put16(b.tables.get_mut(b"glyf").unwrap(), 8, 700);
         b.finish()
     };
@@ -2200,6 +2257,15 @@ fn an_mo_spelling_with_spaces_lays_out_as_its_symbol_text() {
         ('x', 1),
         ('+', 4),
         (' ', 1),
+        ('\u{1d44e}', 1),
+        ('\u{1d452}', 1),
+        ('\u{210e}', 1),
+        ('\u{1d456}', 1),
+        ('\u{1d45f}', 1),
+        ('\u{1d460}', 1),
+        ('\u{1d461}', 1),
+        ('\u{1d463}', 1),
+        ('\u{1d465}', 1),
     ])
     .finish();
     let mut fonts = provider(&bytes);

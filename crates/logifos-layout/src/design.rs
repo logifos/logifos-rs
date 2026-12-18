@@ -106,6 +106,15 @@ pub enum SpacingClass {
     Thick,
 }
 
+/// A named spacing preset: ISO 80000-1 7.1.3/7.2.1, where binary and
+/// relational operators take thin (3/18 em) spaces and a unary sign stays
+/// attached to its operand. An explicit class width or scale still overrides
+/// the preset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpacingProfile {
+    Iso80000,
+}
+
 /// The operator-dictionary spacing settings one call carries.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Spacing {
@@ -120,6 +129,7 @@ pub struct Spacing {
 pub struct Design {
     constants: BTreeMap<MathConstant, f64>,
     spacing_scale: f64,
+    spacing_profile: Option<SpacingProfile>,
     script_percent_scale_down: Option<i16>,
     script_script_percent_scale_down: Option<i16>,
     big_operator_inline_limits: Option<bool>,
@@ -151,6 +161,7 @@ impl Default for Design {
         Self {
             constants: BTreeMap::new(),
             spacing_scale: 1.0,
+            spacing_profile: None,
             script_percent_scale_down: None,
             script_script_percent_scale_down: None,
             big_operator_inline_limits: None,
@@ -373,13 +384,29 @@ impl Design {
         Ok(())
     }
 
+    /// Names a spacing preset: `iso-80000` gives the binary (4-unit) and
+    /// default/relational (5-unit) classes the thin 3/18 em space. A class
+    /// width this design names itself keeps its own value.
+    pub fn set_spacing_profile(&mut self, profile: SpacingProfile) {
+        self.spacing_profile = Some(profile);
+    }
+
+    /// The named spacing preset, if the design names one.
+    pub fn spacing_profile(&self) -> Option<SpacingProfile> {
+        self.spacing_profile
+    }
+
     /// The operator-dictionary spacing settings in effect for this call.
     pub fn spacing(&self) -> Spacing {
+        // The ISO 80000 profile makes the binary (4-unit) and the
+        // default/relational (5-unit) classes thin, 3/18 em; an explicit
+        // class width wins over the preset.
+        let iso_thin = (self.spacing_profile == Some(SpacingProfile::Iso80000)).then_some(3.0);
         Spacing {
             scale: self.spacing_scale,
-            thin_mu: self.thin_mu,
-            medium_mu: self.medium_mu,
-            thick_mu: self.thick_mu,
+            thin_mu: self.thin_mu.or(iso_thin),
+            medium_mu: self.medium_mu.or(iso_thin),
+            thick_mu: self.thick_mu.or(iso_thin),
         }
     }
 

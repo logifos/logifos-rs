@@ -113,7 +113,10 @@ with compact displaystyle (§3.4.4) and a cramped math-shift flag.
 
 **Current.** Sequences, tokens (mi/mn/mo glyph placement with italics
 correction), operator spacing (a validated operator set with MathML
-spacing classes B/C/D), fractions and scripts lay out. Fractions follow
+spacing classes B/C/D, scaled or class-replaced by the per-call design,
+whose `iso-80000` profile thins the binary and default/relational
+classes to 3/18 em and leaves a unary prefix attached), fractions and
+scripts lay out. Fractions follow
 MathML Core §4.2: axis-aligned rule at the MATH `FractionRuleThickness`,
 children centered, shifts grown to keep the minimum gaps, with the
 display variants selected by `LayoutOptions::display`. Scripts follow

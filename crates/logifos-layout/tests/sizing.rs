@@ -18,7 +18,12 @@ fn options() -> LayoutOptions {
 }
 
 fn provider() -> FontProvider {
-    let bytes = support::FontBuilder::new(&[('x', 1), ('y', 1)], 250, true).finish();
+    let bytes = support::FontBuilder::new(
+        &[('x', 1), ('y', 1), ('\u{1d465}', 1), ('\u{1d466}', 1)],
+        250,
+        true,
+    )
+    .finish();
     let hash = support::digest(&bytes);
     FontProvider::new(
         &[FontResource {

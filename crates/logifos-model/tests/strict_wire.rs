@@ -166,6 +166,44 @@ fn refuses_invalid_nested_nodes_without_partial_success() {
 }
 
 #[test]
+fn a_large_operator_spelling_decodes_as_an_operator() {
+    // U+2A0D FINITE PART INTEGRAL: plurimath carries it as a generic Symbol
+    // (no Symbols class), and the dictionary's large-operator category makes
+    // it an operator token like the other integral signs.
+    assert_eq!(
+        convert(symbol(json!("&#x2a0d;"))).unwrap(),
+        Formula::Operator("\u{2a0d}".into())
+    );
+    // A plain symbol keeps its identity.
+    assert_eq!(
+        convert(symbol(json!("x"))).unwrap(),
+        Formula::Symbol("x".into())
+    );
+}
+
+#[test]
+fn a_single_character_mtext_token_decodes_with_an_explicit_normal_variant() {
+    // Core 3.2.1's single-character identifier italic default touches `<mi>`
+    // only: a single-character mtext token is literal text, kept upright by
+    // an explicit normal hint; multi-character text stays a plain symbol.
+    let single = json!({"class": "Math::Function::Text",
+        "fields": {"lang": null, "parameter_one": "a"}});
+    assert_eq!(
+        convert(single).unwrap(),
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                math_variant: Some(logifos_model::MathVariant::Normal),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("a".into())),
+        }
+    );
+    let multi = json!({"class": "Math::Function::Text",
+        "fields": {"lang": null, "parameter_one": "ab"}});
+    assert_eq!(convert(multi).unwrap(), Formula::Symbol("ab".into()));
+}
+
+#[test]
 fn resolves_source_text_markers_and_folds_fence_whitespace() {
     // Plurimath's converted model spells symbols as unicode[:name] markers
     // and entity-encoded characters; the wire resolves them to the text they

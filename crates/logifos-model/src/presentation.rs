@@ -379,32 +379,34 @@ impl IndentAlign {
 }
 
 impl PresentationStyle {
-    /// Flattens an inner hint set into this one: the outer hints win where
-    /// both name a field. Plurimath stacks wrappers (a font variant outside,
-    /// the row's displaystyle or color inside) into one Styled node.
+    /// Flattens an inner hint set into this one: the inner wrapper sits
+    /// closer to the token, so its hint wins where both name a field (an
+    /// explicit `mathvariant` on the `mi` over its `mstyle`'s inherited
+    /// one). Plurimath stacks wrappers (a font variant outside, the row's
+    /// displaystyle or color inside) into one Styled node.
     pub fn merge(self, inner: Self) -> Self {
         Self {
-            display: self.display.or(inner.display),
-            displaystyle: self.displaystyle.or(inner.displaystyle),
-            script_level: self.script_level.or(inner.script_level),
-            math_variant: self.math_variant.or(inner.math_variant),
-            math_color: self.math_color.or(inner.math_color),
-            right_space: self.right_space.or(inner.right_space),
-            accent: self.accent.or(inner.accent),
-            column_align: self.column_align.or(inner.column_align),
-            row_align: self.row_align.or(inner.row_align),
-            script_min_size: self.script_min_size.or(inner.script_min_size),
-            max_size: self.max_size.or(inner.max_size),
-            left_space: self.left_space.or(inner.left_space),
-            stretchy: self.stretchy.or(inner.stretchy),
-            math_background: self.math_background.or(inner.math_background),
-            movable_limits: self.movable_limits.or(inner.movable_limits),
-            symmetric: self.symmetric.or(inner.symmetric),
-            math_size: self.math_size.or(inner.math_size),
-            script_size_multiplier: self.script_size_multiplier.or(inner.script_size_multiplier),
-            numerator_align: self.numerator_align.or(inner.numerator_align),
-            denominator_align: self.denominator_align.or(inner.denominator_align),
-            indent_align: self.indent_align.or(inner.indent_align),
+            display: inner.display.or(self.display),
+            displaystyle: inner.displaystyle.or(self.displaystyle),
+            script_level: inner.script_level.or(self.script_level),
+            math_variant: inner.math_variant.or(self.math_variant),
+            math_color: inner.math_color.or(self.math_color),
+            right_space: inner.right_space.or(self.right_space),
+            accent: inner.accent.or(self.accent),
+            column_align: inner.column_align.or(self.column_align),
+            row_align: inner.row_align.or(self.row_align),
+            script_min_size: inner.script_min_size.or(self.script_min_size),
+            max_size: inner.max_size.or(self.max_size),
+            left_space: inner.left_space.or(self.left_space),
+            stretchy: inner.stretchy.or(self.stretchy),
+            math_background: inner.math_background.or(self.math_background),
+            movable_limits: inner.movable_limits.or(self.movable_limits),
+            symmetric: inner.symmetric.or(self.symmetric),
+            math_size: inner.math_size.or(self.math_size),
+            script_size_multiplier: inner.script_size_multiplier.or(self.script_size_multiplier),
+            numerator_align: inner.numerator_align.or(self.numerator_align),
+            denominator_align: inner.denominator_align.or(self.denominator_align),
+            indent_align: inner.indent_align.or(self.indent_align),
         }
     }
 

@@ -60,9 +60,9 @@ fn mpadded_metrics_adjust_the_box_and_keep_the_content() {
     }]);
     let laid = layout(&formula, &mut fonts, options()).unwrap();
     let metrics = laid.tree.metrics();
-    // The 36px authored width plus the trailing italic correction the root
-    // row appends after the box.
-    assert!(close(metrics.width(), 36.45), "width {}", metrics.width());
+    // The 36px authored width: the single-character identifier renders the
+    // fixture's italic x (glyph 4), which carries no italic correction.
+    assert!(close(metrics.width(), 36.0), "width {}", metrics.width());
     assert!(close(metrics.height(), 18.0));
     assert!(close(metrics.depth(), 18.0));
     assert_eq!(laid.tree.kind(), BoxKind::HBox);
@@ -109,8 +109,9 @@ fn percentages_resolve_against_the_content_extent() {
     }]);
     let laid = layout(&formula, &mut fonts, options()).unwrap();
     let metrics = laid.tree.metrics();
-    // 200% of the 10.8px glyph advance, plus the trailing italic correction.
-    assert!(close(metrics.width(), 22.05), "width {}", metrics.width());
+    // 200% of the 10.8px glyph advance (the italic x carries no trailing
+    // italic correction in the fixture).
+    assert!(close(metrics.width(), 21.6), "width {}", metrics.width());
     assert!(close(metrics.height(), 12.6));
     assert!(close(metrics.depth(), 3.6));
 }

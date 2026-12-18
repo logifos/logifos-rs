@@ -432,7 +432,7 @@ fn mutations_of_mathml_never_panic_the_syntax_parser() {
 
 #[test]
 fn mutations_of_request_bytes_never_panic_the_json_decoder() {
-    let font = support::FontBuilder::new(&[('x', 1)], 250, true).finish();
+    let font = support::FontBuilder::new(&[('x', 1), ('\u{1d465}', 1)], 250, true).finish();
     let seeds = [
         r#"{"abi_version":1,"schema_version":1,"op":"negotiate"}"#.to_owned(),
         json!({
@@ -460,7 +460,9 @@ fn mutations_of_wire_models_never_panic_the_wire_decoder() {
         "<math><mtable frame=\"dashed\"><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
         "<math><mstack><mscarries crossout=\"updiagonalstrike\"><mn>2</mn><mscarry><none/></mscarry></mscarries><mn>2,327</mn></mstack></math>",
     ];
-    let font = support::FontBuilder::new(&[('x', 1), ('+', 2), ('1', 3)], 250, true).finish();
+    let font =
+        support::FontBuilder::new(&[('x', 1), ('+', 2), ('1', 3), ('\u{1d465}', 1)], 250, true)
+            .finish();
     let hash = format!("{:x}", Sha256::digest(&font));
     for (index, source) in sources.iter().enumerate() {
         let request = json!({
@@ -526,7 +528,8 @@ fn read_face(bytes: &[u8], face_index: u16) {
 #[test]
 fn mutations_of_font_bytes_never_panic_the_font_reader() {
     let seeds = [
-        support::FontBuilder::new(&[('x', 1), ('+', 2), ('(', 3)], 250, true).finish(),
+        support::FontBuilder::new(&[('x', 1), ('+', 2), ('(', 3), ('\u{1d465}', 1)], 250, true)
+            .finish(),
         support::cff_font(),
     ];
     for (index, seed) in seeds.iter().enumerate() {

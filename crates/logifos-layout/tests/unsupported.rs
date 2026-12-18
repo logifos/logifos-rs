@@ -8,7 +8,12 @@ use logifos_model::{Formula, MathColor, PresentationStyle, TableStyle};
 
 #[test]
 fn colored_rule_constructs_lay_out_with_their_inherited_paint() {
-    let bytes = support::FontBuilder::new(&[('x', 1), ('q', 1)], 250, false).finish();
+    let bytes = support::FontBuilder::new(
+        &[('x', 1), ('q', 1), ('\u{1d465}', 1), ('\u{1d45e}', 1)],
+        250,
+        false,
+    )
+    .finish();
     let digest = support::digest(&bytes);
     let mut fonts = FontProvider::new(
         &[FontResource {

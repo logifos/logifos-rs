@@ -15,4 +15,4 @@ glyph '√' math:3 @ 0.000,11.664 size 18.000
 glyph '√' math:4 @ 0.000,20.616 size 18.000
 glyph '√' math:4 @ 0.000,29.568 size 18.000
 glyph '√' math:5 @ 0.000,36.720 size 18.000
-glyph 'x' math:1 @ 10.800,33.120 size 18.000
+glyph '𝑥' math:1 @ 10.800,33.120 size 18.000

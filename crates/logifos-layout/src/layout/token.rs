@@ -21,6 +21,23 @@ fn is_invisible_format(character: char) -> bool {
     )
 }
 
+/// The advance of a Unicode space character, in eighteenths of an em: the
+/// layout paints it as a blank without consulting the face for a glyph. The
+/// ISO 80000 profile writes its function-argument spacing (U+2009) into
+/// token text, and a number's digit grouping keeps one inside its digits; a
+/// face without the character must not refuse the formula.
+fn space_advance_mu(character: char) -> Option<f64> {
+    match character {
+        // THIN SPACE: the dictionary's thin class, 3/18 em.
+        '\u{2009}' => Some(3.0),
+        // HAIR SPACE: half a thin space.
+        '\u{200A}' => Some(1.5),
+        // NO-BREAK SPACE: the width of a text space.
+        '\u{00A0}' => Some(4.0),
+        _ => None,
+    }
+}
+
 pub(super) fn token<'a>(
     text: &str,
     operator: Option<&'a str>,
@@ -44,15 +61,48 @@ pub(super) fn token<'a>(
     if style.display && grow && operator.is_some_and(operator::large) {
         return display_operator(text, operator, fonts, style);
     }
+    let display = logifos_model::collapse_token_text(text);
+    // Core 3.2.1: a single-character identifier takes the italic variant by
+    // default. An explicit or inherited mathvariant (`style.variant`) wins;
+    // the default applies only when none is in effect. The variant mapping
+    // also reaches operator-encoded symbol classes (plurimath's Greek
+    // letters), whose italic forms are the same plane-1 characters.
+    let single = display
+        .chars()
+        .filter(|character| !is_invisible_format(*character))
+        .count()
+        == 1;
+    let default_variant = single.then_some(logifos_model::MathVariant::Italic);
     let mut children = Vec::new();
     let mut italic = 0.0;
-    for character in logifos_model::collapse_token_text(text)
+    for character in display
         .chars()
         .filter(|character| !is_invisible_format(*character))
     {
-        let character = match style.variant {
-            Some(variant) if operator.is_none() => super::variant::map(character, variant),
-            _ => character,
+        if let Some(units) = space_advance_mu(character) {
+            let advance = style.font_size_px * units / 18.0;
+            children.push((
+                Node {
+                    tree: BoxTree::space(Metrics::new(advance, 0.0, 0.0)?),
+                    glyphs: Vec::new(),
+                    operator: None,
+                    operator_font_size_px: None,
+                    italic: 0.0,
+                    empty: false,
+                    right_space: None,
+                    left_space: None,
+                    stretchy_fixed: false,
+                    movable_limits: None,
+                    max_size_percent: None,
+                },
+                0.0,
+                0.0,
+            ));
+            continue;
+        }
+        let character = match style.variant.or(default_variant) {
+            Some(variant) => super::variant::map(character, variant),
+            None => character,
         };
         budget.glyph()?;
         let measured = fonts.measure(character, style.font_size_px)?;

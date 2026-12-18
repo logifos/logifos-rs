@@ -17,6 +17,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// The ISO 80000-2 symbol set the profile's formulas rely on (CC-10/CC-12):
+/// the finite-part integral U+2A0D, the other integral signs and the
+/// double-struck number sets. The audit checks each against the grading
+/// faces by name, so a face that drops one is reported.
+const ISO_80000_2_SYMBOLS: &[char] = &[
+    '\u{222B}', '\u{222C}', '\u{222D}', '\u{222E}', '\u{222F}', '\u{2230}', '\u{2A0B}', '\u{2A0C}',
+    '\u{2A0D}', '\u{2A0E}', '\u{2A0F}', '\u{2102}', '\u{2115}', '\u{211A}', '\u{211D}', '\u{2124}',
+    '\u{210F}', '\u{2113}', '\u{2111}',
+];
+
 fn corpus_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus")
 }
@@ -182,6 +192,21 @@ fn missing_glyph_inventory() {
         }
     }
 
+    // The fixed ISO 80000-2 symbol set, independent of the fetched corpora.
+    let mut iso_missing: Vec<(String, char)> = Vec::new();
+    for font in &fonts {
+        let mut provider = audit_provider(font);
+        for &symbol in ISO_80000_2_SYMBOLS {
+            if provider.measure(symbol, 18.0).is_err() {
+                iso_missing.push((font.id.clone(), symbol));
+            }
+        }
+    }
+    assert!(
+        iso_missing.is_empty(),
+        "ISO 80000-2 symbols missing from the grading faces: {iso_missing:?}"
+    );
+
     let mut out = String::new();
     out.push_str(&format!(
         "\n=== MISSING_GLYPH audit: {named} of {refused} glyph refusals named a character\n\n"
@@ -205,6 +230,11 @@ fn missing_glyph_inventory() {
             out.push('\n');
         }
     }
+    out.push_str(&format!(
+        "=== ISO 80000-2 symbols: {} of {} present in every grading face\n",
+        ISO_80000_2_SYMBOLS.len() - iso_missing.len(),
+        ISO_80000_2_SYMBOLS.len()
+    ));
     let path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/missing-glyph-audit.txt");
     std::fs::create_dir_all(path.parent().expect("target parent")).expect("target dir");
