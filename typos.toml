@@ -1,5 +1,5 @@
 [files]
-extend-exclude = [".git", "target", ".venv", "crates/logifos-syntax-mathml/src/entities.rs"]
+extend-exclude = [".git", "target", ".venv", "crates/logifos-syntax-mathml/src/entities.rs", "vendor/moxml"]
 
 [default.extend-words]
 logifos = "logifos"

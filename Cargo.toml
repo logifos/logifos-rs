@@ -25,3 +25,11 @@ serde_json = "1.0"
 
 [profile.release]
 lto = "thin"
+
+# Security patch: plurimath-rs 0.1.1 pins moxml 0.1.9, which requires
+# quick-xml 0.36; that line carries RUSTSEC-2026-0194 and -0195 (fixed in
+# quick-xml 0.41). The vendored copy moves moxml to quick-xml 0.41 and
+# ports the one changed call (NsReader::resolve_attribute became
+# NamespaceResolver::resolve_attribute behind resolver_mut()).
+[patch."https://github.com/lutaml/moxml-rs"]
+moxml = { path = "vendor/moxml" }
