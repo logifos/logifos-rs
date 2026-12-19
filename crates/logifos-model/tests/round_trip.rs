@@ -1750,9 +1750,9 @@ fn the_render_stage_shapes_round_trip_exactly() {
         level
     );
 
-    // A variant and a color on one node ride ONE hint carrier: the
-    // dedicated carriers would split them into nested wrappers the decode
-    // cannot re-merge (rs#161).
+    // A variant and a color on one node nest the dedicated carriers: the
+    // FontStyle class wraps the Color, and the decode flattens the stack
+    // back into one Styled.
     let combined = Formula::Styled {
         style: logifos_model::PresentationStyle {
             math_variant: Some(logifos_model::MathVariant::Italic),
@@ -1762,8 +1762,12 @@ fn the_render_stage_shapes_round_trip_exactly() {
         content: Box::new(Formula::Symbol("x".into())),
     };
     let wire = combined.to_wire().unwrap();
-    assert_eq!(wire["fields"]["hints"]["mathvariant"], json!("italic"));
-    assert_eq!(wire["fields"]["hints"]["mathcolor"], json!("red"));
+    assert_eq!(wire["class"], "Math::Function::FontStyle::Italic");
+    assert_eq!(
+        wire["fields"]["parameter_one"]["class"],
+        "Math::Function::Color"
+    );
+    assert_eq!(wire["fields"]["parameter_two"], json!("italic"));
     assert_eq!(
         Formula::from_wire(wire.as_object().unwrap()).unwrap(),
         combined
