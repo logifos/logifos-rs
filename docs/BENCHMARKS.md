@@ -57,24 +57,23 @@ refused: lasem 229 of 422, mathjax-test 1,328 of 2,254, plurimath-testsuite
 212 of 2,112, webkit-mathml 1,271 of 4,029, and all 4 of JEuclid's files;
 MathJax refused 38, 154, 322, 1,099 and 3. The refusals are typed (the
 scoreboard in `corpus/reference/report.json` names each category). At the
-last regrade (2026-12-19, engine `9390d0ce`) the scoreboard stands at 16,550
-pass, 1,604 typed refusals and 0 failures: 678 grading-face `MISSING_GLYPH`
-and 926 plurimath conversion refusals (492 parse errors, 298 incomplete XML
-translations, 16 incomplete text translations and 4 invalid UTF-8 documents
-at the parse stage; 84 conversion parse errors and 32 incomplete text
-translations over the pre-converted export).
+last regrade (2026-12-19, plurimath-rs 0.1.1) the scoreboard stands at
+16,837 pass, 1,317 typed refusals and 0 failures: 697 grading-face
+`MISSING_GLYPH` and 620 plurimath conversion refusals (314 parse errors,
+298 incomplete XML translations and 4 invalid UTF-8 documents at the parse
+stage; 4 conversion parse errors over the pre-converted export).
 
 ## LaTeX: KaTeX alone (2026-12-07)
 
 KaTeX 0.19.1 typesets 121 of its corpus's 128 LaTeX strings: mean 114.6 µs,
 median 79.5 µs per document (2026-12-07). The plurimath conversion boundary
-has since landed (rs#211, the #94 workstream): over the LaTeX corpus logifos
-converts and renders 28 of the 128 strings end to end (91 source parse
-errors, 8 incomplete text translations and 1 grading-face missing glyph are
-the refusals), and over the pre-converted wire export (`katex-wire`: 70 of
-128 converted, 58 refused at conversion) it renders 68 on Cambria Math and
-69 on STIX Two Math. A receipt with a logifos LaTeX timing column is the
-next measured run.
+has since landed (rs#211, the #94 workstream) and now sits at plurimath-rs
+0.1.1: over the LaTeX corpus logifos converts 126 of the 128 strings and
+renders 115 on Cambria Math and 125 on STIX Two Math end to end (the
+remaining refusals are 2 source parse errors and 11 / 1 grading-face missing
+glyphs). Over the pre-converted wire export (`katex-wire`, re-derived at
+0.1.1: 126 converted, 2 refused at conversion) it renders the same 115 and
+125. A receipt with a logifos LaTeX timing column is the next measured run.
 
 ## The facade's per-request font cost (2026-12-07)
 

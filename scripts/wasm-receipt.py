@@ -21,6 +21,8 @@ def sources():
     paths = [ROOT / name for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE.txt", "deny.toml")]
     paths += sorted((ROOT / "crates").rglob("Cargo.toml"))
     paths += sorted((ROOT / "crates").rglob("*.rs"))
+    paths += sorted((ROOT / "vendor").rglob("Cargo.toml"))
+    paths += sorted((ROOT / "vendor").rglob("*.rs"))
     paths += [ROOT / name for name in ("scripts/build-wasm.sh", "scripts/check-wasm.sh",
               "scripts/wasm-receipt.py", "crates/logifos-wasm/tests/transport.mjs",
               "crates/logifos-wasm/README.md")]

@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+The conversion boundary moves to plurimath-rs 0.1.1 (revision
+`1b814417eca56434b3b47762617217d9a6b80475`): the release relaxes the exact
+serde stack pins to compatible ranges, so the workspace's serde_json moves
+1.0.140 → 1.0.157 (clearing RUSTSEC-2026-0649, -0650 and -0659 on the
+Security Audit) and serde 1.0.219 → 1.0.230. The LaTeX conversion covers
+126 of the 128 KaTeX sources (from 29), and the wire decode closes over
+the new converted vocabulary: the bare `\over` fraction
+(`Math::Function::Over`), `\boxed` and `\cancel` (the menclose box and
+updiagonalstrike notations), `\substack` (a table), the LaTeXed table
+environments (`Table::Cases`, `Table::Bmatrix`, `Table::Split`,
+`Table::Vmatrix`; the cases pseudo-delimiter `:}` stays off the fence
+row) and the `\binom` table shape (parameter rows with the fences in
+parameter_two/three), the size commands `Large` (1.44em) and
+`footnotesize` (0.8em), the KaTeX wrappers (`mathchoice`, `raisebox`,
+`htmlId`, `htmlStyle`, `hbox`) crossing unchanged, `widecheck` as the
+check accent, the `mathnormal`/`mathsfit` font commands, and the colour
+name spelled as a `Text` value field. The katex-wire export is re-derived
+at the same revision (126 converted, 2 conversion refusals; sources.json
+pins the new revision). The reference scoreboard moves pass 16,550 →
+16,837 with refusal 1,604 → 1,317 and failure 0: the KaTeX corpus renders
+115 (Cambria Math) and 125 (STIX Two Math) of 128 (from 28 each), and the
+MathML corpora are unchanged.
+
 The wire encode composes its dedicated presentation carriers where it
 previously refused or fell back to the hint-carrier extension class: a
 styled node carrying a font variant together with a displaystyle or a

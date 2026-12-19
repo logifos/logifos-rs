@@ -1,8 +1,8 @@
 # Formula wire boundary, revision 1
 
 The existing six-variant `Formula` tree accepts a strict subset of the
-[Plurimath Rust facade](https://github.com/plurimath/plurimath-rs/tree/74dbffe4c50e5ed33d25e0f29caddf7e8db776ad/plurimath-facade)
-common-node contract at revision `74dbffe4c50e5ed33d25e0f29caddf7e8db776ad`.
+[Plurimath Rust facade](https://github.com/plurimath/plurimath-rs/tree/1b814417eca56434b3b47762617217d9a6b80475/plurimath-facade)
+common-node contract at revision `1b814417eca56434b3b47762617217d9a6b80475`.
 `FORMULA_CONTRACT` exposes the immutable repository, revision, definition path
 and SHA-256 of `plurimath-facade/src/model.rs`:
 `6fc084ad002863b5910b556b8a18b3ebf666b147b8a4d700202460fa3402e7e1`.
