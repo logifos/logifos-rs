@@ -601,6 +601,98 @@ fn the_hint_carrier_rides_its_mathml_spellings() {
 }
 
 #[test]
+fn a_variant_over_a_displaystyle_nests_the_dedicated_carriers() {
+    // The dedicated carriers nest instead of riding the hint carrier: the
+    // font style wraps the displaystyle row (and the color innermost), and
+    // the decode flattens the stack back into one Styled.
+    let wire = json!({"class": "Math::Formula::Styled", "fields": {
+        "hints": {"displaystyle": true, "mathcolor": "red", "mathvariant": "bold-italic"},
+        "value": [symbol("x")]}});
+    let typed = Formula::try_from(&wire).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                math_variant: Some(logifos_model::MathVariant::BoldItalic),
+                math_color: logifos_model::MathColor::parse("red"),
+                displaystyle: Some(true),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+    let encoded = typed.to_wire().unwrap();
+    assert_eq!(encoded["class"], "Math::Function::FontStyle::BoldItalic");
+    assert_eq!(encoded["fields"]["parameter_one"]["class"], "Math::Formula");
+    assert_eq!(
+        encoded["fields"]["parameter_one"]["fields"]["displaystyle"],
+        true
+    );
+    assert_eq!(
+        encoded["fields"]["parameter_one"]["fields"]["value"][0]["class"],
+        "Math::Function::Color"
+    );
+    assert_eq!(
+        Formula::from_wire(encoded.as_object().unwrap()).unwrap(),
+        typed
+    );
+}
+
+#[test]
+fn a_spaced_token_crosses_as_the_symbol_options_map() {
+    // mo@rspace: plurimath's conversion carries the authored right space in
+    // the Symbol's options map; a displaystyle over it nests in the
+    // Math::Formula row. The decode flattens both back into one Styled.
+    let wire = json!({"class": "Math::Symbols::Symbol", "fields": {
+        "value": "lim", "options": {"rspace": "0em"}}});
+    let typed = Formula::try_from(&wire).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                right_space: Some(logifos_model::MathSpace::Em(0.0)),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("lim".into())),
+        }
+    );
+    assert_eq!(typed.to_wire().unwrap(), wire);
+
+    let display = json!({"class": "Math::Formula", "fields": {
+        "value": [wire.clone()], "displaystyle": true}});
+    let typed = Formula::try_from(&display).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                displaystyle: Some(true),
+                right_space: Some(logifos_model::MathSpace::Em(0.0)),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("lim".into())),
+        }
+    );
+    assert_eq!(typed.to_wire().unwrap(), display);
+
+    // An operator keeps its operator identity: the options map carries the
+    // operator marker beside the rspace.
+    let operator = json!({"class": "Math::Symbols::Symbol", "fields": {
+        "value": "+", "options": {"operator": true, "rspace": "0.2778em"}}});
+    let typed = Formula::try_from(&operator).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                right_space: Some(logifos_model::MathSpace::Em(0.2778)),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Operator("+".into())),
+        }
+    );
+    assert_eq!(typed.to_wire().unwrap(), operator);
+}
+
+#[test]
 fn plurimaths_stackrel_rides_the_over_construct() {
     // \stackrel{def}{=}: plurimath's own MathML is a mover with the base
     // below and the label above; the chain shape stays the engine's stacks.
@@ -1658,9 +1750,9 @@ fn the_render_stage_shapes_round_trip_exactly() {
         level
     );
 
-    // A variant and a color on one node ride ONE hint carrier: the
-    // dedicated carriers would split them into nested wrappers the decode
-    // cannot re-merge (rs#161).
+    // A variant and a color on one node nest the dedicated carriers: the
+    // FontStyle class wraps the Color, and the decode flattens the stack
+    // back into one Styled.
     let combined = Formula::Styled {
         style: logifos_model::PresentationStyle {
             math_variant: Some(logifos_model::MathVariant::Italic),
@@ -1670,8 +1762,12 @@ fn the_render_stage_shapes_round_trip_exactly() {
         content: Box::new(Formula::Symbol("x".into())),
     };
     let wire = combined.to_wire().unwrap();
-    assert_eq!(wire["fields"]["hints"]["mathvariant"], json!("italic"));
-    assert_eq!(wire["fields"]["hints"]["mathcolor"], json!("red"));
+    assert_eq!(wire["class"], "Math::Function::FontStyle::Italic");
+    assert_eq!(
+        wire["fields"]["parameter_one"]["class"],
+        "Math::Function::Color"
+    );
+    assert_eq!(wire["fields"]["parameter_two"], json!("italic"));
     assert_eq!(
         Formula::from_wire(wire.as_object().unwrap()).unwrap(),
         combined

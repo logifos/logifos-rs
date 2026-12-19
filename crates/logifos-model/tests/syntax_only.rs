@@ -1,4 +1,4 @@
-use logifos_model::{Formula, PresentationStyle, TableStyle, WireErrorCode};
+use logifos_model::{Formula, PresentationStyle, TableStyle};
 
 #[test]
 fn unmapped_syntax_nodes_refuse_wire_output_without_losing_content() {
@@ -89,7 +89,7 @@ fn mapped_constructs_cross_the_wire_through_containers() {
 }
 
 #[test]
-fn styled_wrappers_cross_the_wire_only_with_the_display_hint() {
+fn styled_wrappers_nest_their_dedicated_carriers() {
     let hint_only = Formula::Styled {
         style: PresentationStyle {
             displaystyle: Some(true),
@@ -99,8 +99,9 @@ fn styled_wrappers_cross_the_wire_only_with_the_display_hint() {
     };
     hint_only.to_wire().expect("the display hint round trips");
 
-    // A variant crosses as its FontStyle class; a variant beside another
-    // carried hint still refuses.
+    // A variant beside the display hint nests the dedicated carriers: the
+    // FontStyle class wraps the displaystyle row, and the decode flattens
+    // the stack back into one Styled.
     let variant_with_hint = Formula::Styled {
         style: PresentationStyle {
             math_variant: Some(logifos_model::MathVariant::Bold),
@@ -109,6 +110,14 @@ fn styled_wrappers_cross_the_wire_only_with_the_display_hint() {
         },
         content: Box::new(Formula::Symbol("x".into())),
     };
-    let error = variant_with_hint.to_wire().unwrap_err();
-    assert_eq!(error.code, WireErrorCode::UnsupportedClass);
+    let wire = variant_with_hint.to_wire().unwrap();
+    assert_eq!(wire["class"], "Math::Function::FontStyle::Bold");
+    assert_eq!(
+        wire["fields"]["parameter_one"]["fields"]["displaystyle"],
+        true
+    );
+    assert_eq!(
+        Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+        variant_with_hint
+    );
 }

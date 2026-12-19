@@ -2906,6 +2906,49 @@ fn mstack_row(value: &Value) -> Value {
     }
 }
 
+/// A token styled only by the authored `rspace` crosses as the symbol
+/// node's options map — plurimath's own shape for `mo@rspace` — with a
+/// displaystyle over it nested in the Math::Formula row; the decode
+/// flattens that stack back into one Styled.
+fn spaced_token_node(
+    style: &crate::PresentationStyle,
+    displaystyle: Option<bool>,
+    content: &Formula,
+) -> Option<Value> {
+    let spacing = crate::PresentationStyle {
+        displaystyle: style.displaystyle,
+        right_space: style.right_space,
+        ..crate::PresentationStyle::default()
+    };
+    if *style != spacing || displaystyle != style.displaystyle {
+        return None;
+    }
+    let space = style.right_space?;
+    let (text, operator) = match content {
+        Formula::Symbol(text) if !is_large_operator_text(&crate::collapse_token_text(text)) => {
+            (text, false)
+        }
+        Formula::Operator(text) if crate::collapse_token_text(text) == *text => (text, true),
+        _ => return None,
+    };
+    let mut options = serde_json::Map::new();
+    if operator {
+        options.insert("operator".into(), json!(true));
+    }
+    options.insert("rspace".into(), json!(space.to_css()));
+    let node = json!({
+        "class": "Math::Symbols::Symbol",
+        "fields": {"value": text, "options": Value::Object(options)},
+    });
+    Some(match displaystyle {
+        Some(displaystyle) => json!({
+            "class": "Math::Formula",
+            "fields": {"value": [node], "displaystyle": displaystyle},
+        }),
+        None => node,
+    })
+}
+
 fn encode_node(
     node: &Formula,
     path: &str,
@@ -3053,11 +3096,28 @@ fn encode_node(
         Formula::Styled { style, content } => {
             // The hint mapping mirrors plurimath's own wrapping order: color
             // wraps the content innermost (a Color over a Text carrying the
-            // name), the variant wraps that (its FontStyle class), and the
-            // display hint crosses as the displaystyle. Accent belongs to
-            // the under/over construct and rides the construct's options
-            // hash. A hint pair this mapping cannot carry, and every other
-            // presentation attribute, refuses rather than dropping.
+            // name), a font variant wraps that (its FontStyle class), and the
+            // display hint crosses as the displaystyle row — the carriers
+            // nest and the decode flattens the stack back into one Styled.
+            // A token's authored rspace rides the symbol options map. Accent
+            // belongs to the under/over construct and rides the construct's
+            // options hash. A hint this mapping cannot carry rides the
+            // generic hint carrier.
+            let derived = match style.display {
+                Some(MathDisplay::Block) => Some(true),
+                Some(MathDisplay::Inline) => Some(false),
+                None => None,
+            };
+            let displaystyle = match (style.displaystyle, derived) {
+                (Some(explicit), Some(from_display)) if explicit != from_display => {
+                    return Err(refusal(WireErrorCode::UnsupportedClass, path));
+                }
+                (Some(explicit), _) => Some(explicit),
+                (None, redundant) => redundant,
+            };
+            if let Some(encoded) = spaced_token_node(style, displaystyle, content.as_ref()) {
+                return Ok(encoded);
+            }
             let carries = style.script_level.is_some()
                 || style.right_space.is_some()
                 || style.left_space.is_some()
@@ -3073,24 +3133,7 @@ fn encode_node(
                 || style.indent_align.is_some()
                 || style.math_background.is_some()
                 || style.column_align.is_some()
-                || style.row_align.is_some()
-                // The dedicated variant and color carriers split a node
-                // that carries both into nested wrappers the decode cannot
-                // re-merge, so a combined node rides the hint carrier with
-                // both keys.
-                || (style.math_variant.is_some() && style.math_color.is_some());
-            let derived = match style.display {
-                Some(MathDisplay::Block) => Some(true),
-                Some(MathDisplay::Inline) => Some(false),
-                None => None,
-            };
-            let displaystyle = match (style.displaystyle, derived) {
-                (Some(explicit), Some(from_display)) if explicit != from_display => {
-                    return Err(refusal(WireErrorCode::UnsupportedClass, path));
-                }
-                (Some(explicit), _) => Some(explicit),
-                (None, redundant) => redundant,
-            };
+                || style.row_align.is_some();
             if carries {
                 // A hint the dedicated carriers below cannot express rides
                 // the generic hint carrier (rs#161): every hint crosses as a
@@ -3138,12 +3181,21 @@ fn encode_node(
                 return Ok(node);
             }
             if let Some(variant) = style.math_variant {
-                if displaystyle.is_some() {
-                    return Err(refusal(WireErrorCode::UnsupportedClass, path));
-                }
+                // The dedicated carriers nest: the font style wraps the
+                // displaystyle row, which wraps the color, which wraps the
+                // content. The decode flattens that stack back into one
+                // Styled (the inner wrapper wins), so a combination stays
+                // a plurimath-writable shape.
+                let inner = match displaystyle {
+                    Some(displaystyle) => json!({
+                        "class": "Math::Formula",
+                        "fields": {"value": [content], "displaystyle": displaystyle},
+                    }),
+                    None => content,
+                };
                 (
                     font_style_class(variant),
-                    json!({"parameter_one": content, "parameter_two": variant.spelling()}),
+                    json!({"parameter_one": inner, "parameter_two": variant.spelling()}),
                 )
             } else if let Some(displaystyle) = displaystyle {
                 (
