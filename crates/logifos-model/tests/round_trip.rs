@@ -693,6 +693,35 @@ fn a_spaced_token_crosses_as_the_symbol_options_map() {
 }
 
 #[test]
+fn an_accent_under_a_displaystyle_nests_the_under_over_options() {
+    // An accent flag rides the under/over construct's options hash; a
+    // displaystyle over the construct nests the row around it. The decode
+    // flattens the stack back into one Styled.
+    let wire = json!({"class": "Math::Formula", "fields": {
+        "value": [{"class": "Math::Function::Underset", "fields": {
+            "parameter_one": symbol("x"),
+            "parameter_two": symbol("a"),
+            "options": {"accent": true}}}],
+        "displaystyle": true}});
+    let typed = Formula::try_from(&wire).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                accent: Some(true),
+                displaystyle: Some(true),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Under(
+                Box::new(Formula::Symbol("x".into())),
+                Box::new(Formula::Symbol("a".into()))
+            )),
+        }
+    );
+    assert_eq!(typed.to_wire().unwrap(), wire);
+}
+
+#[test]
 fn the_plurimath_011_latex_shapes_decode() {
     use logifos_model::{MathColor, MathVariant, PresentationStyle, TableStyle};
     // The bare \over shape is a fraction.

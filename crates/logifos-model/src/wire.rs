@@ -3270,26 +3270,13 @@ fn encode_node(
                     "fields": {"hints": hints, "value": [content]},
                 }));
             }
-            let content = encode_node(content, &pointer(&fields_path, "value"), depth + 1, budget)?;
-            let content = match style.math_color {
-                Some(color) => json!({
-                    "class": "Math::Function::Color",
-                    "fields": {
-                        "parameter_one": {
-                            "class": "Math::Function::Text",
-                            "fields": {"parameter_one": color.spelling()},
-                        },
-                        "parameter_two": content,
-                    }
-                }),
-                None => content,
-            };
+            let mut content =
+                encode_node(content, &pointer(&fields_path, "value"), depth + 1, budget)?;
+            // Accent belongs to the under/over construct and rides the
+            // construct's options hash; the wrappers below nest around it,
+            // and the decode flattens the stack back into one Styled.
             if let Some(accent) = style.accent {
-                if displaystyle.is_some() || style.math_variant.is_some() {
-                    return Err(refusal(WireErrorCode::UnsupportedClass, path));
-                }
-                let mut node = content;
-                let class = node
+                let class = content
                     .get("class")
                     .and_then(Value::as_str)
                     .ok_or_else(|| refusal(WireErrorCode::UnsupportedClass, path))?;
@@ -3301,8 +3288,25 @@ fn encode_node(
                 ) {
                     return Err(refusal(WireErrorCode::UnsupportedClass, path));
                 }
-                node["fields"]["options"] = json!({"accent": accent});
-                return Ok(node);
+                content["fields"]["options"] = json!({"accent": accent});
+            }
+            if let Some(color) = style.math_color {
+                content = json!({
+                    "class": "Math::Function::Color",
+                    "fields": {
+                        "parameter_one": {
+                            "class": "Math::Function::Text",
+                            "fields": {"parameter_one": color.spelling()},
+                        },
+                        "parameter_two": content,
+                    }
+                });
+            }
+            if let Some(displaystyle) = displaystyle {
+                content = json!({
+                    "class": "Math::Formula",
+                    "fields": {"value": [content], "displaystyle": displaystyle},
+                });
             }
             if let Some(variant) = style.math_variant {
                 // The dedicated carriers nest: the font style wraps the
@@ -3310,28 +3314,17 @@ fn encode_node(
                 // content. The decode flattens that stack back into one
                 // Styled (the inner wrapper wins), so a combination stays
                 // a plurimath-writable shape.
-                let inner = match displaystyle {
-                    Some(displaystyle) => json!({
-                        "class": "Math::Formula",
-                        "fields": {"value": [content], "displaystyle": displaystyle},
-                    }),
-                    None => content,
-                };
-                (
-                    font_style_class(variant),
-                    json!({"parameter_one": inner, "parameter_two": variant.spelling()}),
-                )
-            } else if let Some(displaystyle) = displaystyle {
-                (
-                    "Math::Formula",
-                    json!({"value": [content], "displaystyle": displaystyle}),
-                )
-            } else if style.math_color.is_some() {
-                // A bare Color wrapper is itself a node; return it directly.
-                return Ok(content);
-            } else {
-                return Err(refusal(WireErrorCode::UnsupportedClass, path));
+                return Ok(json!({
+                    "class": font_style_class(variant),
+                    "fields": {"parameter_one": content, "parameter_two": variant.spelling()},
+                }));
             }
+            // The bare carriers are themselves nodes: a lone color, the
+            // accent-bearing construct or a displaystyle row crosses directly.
+            if style.math_color.is_some() || style.accent.is_some() || displaystyle.is_some() {
+                return Ok(content);
+            }
+            return Err(refusal(WireErrorCode::UnsupportedClass, path));
         }
         Formula::Style(children) => {
             let value_path = pointer(&fields_path, "value");

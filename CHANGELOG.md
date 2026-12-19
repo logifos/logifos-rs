@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+The wire encode composes an accent flag with the displaystyle and variant
+carriers instead of refusing: the accent still rides the under/over
+construct's options hash, and the displaystyle row (and a font variant)
+nest around it — the stack the decode flattens back into one Styled. The
+six documents whose accent-bearing under/over carried a displaystyle encode
+again, so `alt_text` writes them; the `path_consistency` example lists the
+encode-refused documents individually and its `unwritten` count moves 286 →
+280 (encode refused 6 → 0, plurimath's writer refused 280).
+
 The conversion boundary moves to plurimath-rs 0.1.1 (revision
 `1b814417eca56434b3b47762617217d9a6b80475`): the release relaxes the exact
 serde stack pins to compatible ranges, so the workspace's serde_json moves
