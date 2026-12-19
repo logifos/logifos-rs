@@ -36,8 +36,9 @@ hint carrier (`Math::Formula::Styled`), the source-text encodings
 (`unicode[:name]` markers and HTML character references), the dictionary
 large-operator category, and the style wrappers flattened into one hint set
 (the inner wrapper wins). Over the fetched reference corpora every
-converted MathML model decodes whole (8,544 of 8,544), and the 126 KaTeX
-sources plurimath-rs 0.1.1 converts from LaTeX decode whole too.
+converted model decodes whole: 8,641 of 8,641 — the 8,515 MathML models
+and the 126 KaTeX LaTeX sources plurimath-rs 0.1.1 converts; the 306
+conversion refusals are plurimath's.
 
 ## 3. The conversion boundary — `plurimath-facade`
 

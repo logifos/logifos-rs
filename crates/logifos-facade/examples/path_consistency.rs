@@ -152,6 +152,8 @@ struct Tally {
     /// `usize::from(the drawing changed)`: the same drawing, then a changed one.
     changed: [BTreeMap<(String, String), usize>; 2],
     examples: [Vec<String>; 4],
+    /// The documents the wire encode refused, with its error and path.
+    encode_examples: Vec<String>,
 }
 
 /// Whether two SVGs differ only in how their boxes are grouped: the same
@@ -252,7 +254,11 @@ fn main() {
                                     hint_keys(wire, &mut corpus.unwritten_hints);
                                 }
                             }
-                            push(&mut corpus.examples[3], format!("{case_id}: {error}"));
+                            if kind == "encode refused" {
+                                push(&mut corpus.encode_examples, format!("{case_id}: {error}"));
+                            } else {
+                                push(&mut corpus.examples[3], format!("{case_id}: {error}"));
+                            }
                         }
                     }
                     if differs {
@@ -308,6 +314,7 @@ fn main() {
         for kind in 0..4 {
             total.examples[kind].append(&mut corpus.examples[kind]);
         }
+        total.encode_examples.append(&mut corpus.encode_examples);
     }
     println!(
         "TOTAL: both {}, differ {} ({} in box grouping only), facade only {}, native only {}, unwritten {}",
@@ -340,6 +347,9 @@ fn main() {
         for example in total.examples[kind].iter().take(12) {
             println!("{label}: {example}");
         }
+    }
+    for example in total.encode_examples.iter().take(12) {
+        println!("encode refused: {example}");
     }
 }
 
