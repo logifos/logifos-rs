@@ -16,8 +16,8 @@ runtimes share as the engine implements it.
   asserted, never assumed.
 * A conformance corpus with pinned desired renders (logifos-testsuite) and
   reference-corpus grading against MathJax, JEuclid, Lasem and WebKit
-  outputs - quality is measured, not claimed. (KaTeX is LaTeX source and
-  waits for the plurimath conversion path.)
+  outputs - quality is measured, not claimed. (KaTeX is LaTeX source; it
+  resolves through plurimath's conversion boundary.)
 
 ## Dependency model
 
@@ -126,6 +126,7 @@ syntax-value result.
 | `color` | `#rrggbb` |
 | `fonts` | at most 16 resources, each `{id, sha256, bytes_base64, face_index}`, all four required: an id matching `[A-Za-z][A-Za-z0-9_-]{0,63}`, the lowercase hex SHA-256 of the decoded bytes, canonical padded base64, a face index at most 65535 |
 | `fallback_order` | every font id exactly once, in fallback order |
+| `design` | the render configuration object (`docs/CONFIG.adoc`): typography, spacing, structure defaults, canvas and `alt_text` |
 
 A `render` is refused in this order: the font resources' shape
 (`INVALID_REQUEST`), their byte identity - canonical base64, hash, unique
@@ -156,7 +157,7 @@ A refusal is:
 
 ```json
 {"abi_version":1,"schema_version":1,"ok":false,
- "error":{"code":"TRANSFORM_FAILED","message":"...","path":"/source","stage":"contract"}}
+ "error":{"code":"INVALID_SOURCE","message":"...","path":"/source","stage":"contract"}}
 ```
 
 `message` is diagnostic text, not a stable API; `path` is a JSON Pointer into
@@ -170,12 +171,11 @@ a message that never became JSON and `contract` for every later refusal.
 | `INVALID_REQUEST` | an unknown operation, a missing or misshapen field, an unknown request field, an invalid limit |
 | `UNKNOWN_OPTION` | an unknown option key |
 | `RESOURCE_LIMIT` | a request, source, depth, font or response ceiling was exceeded |
-| `INVALID_SOURCE` | the MathML document did not parse (XML) |
-| `TRANSFORM_FAILED` | a MathML construct the transformer refuses (unsupported element, attribute or structure), with the construct in `message` |
-| `WIRE_FAILED` | the transformed Formula has no wire slot (the message names the class or field) |
+| `INVALID_SOURCE` | the conversion (plurimath's facade) refused the MathML document |
 | `INVALID_FORMULA` | a `render` model that does not decode as the wire vocabulary |
 | `UNSUPPORTED_CONTRACT` | a `formula_contract` other than the pinned one |
 | `UNSUPPORTED_OUTPUT` | `output: "png"` |
+| `UNSUPPORTED_ALT_TEXT` | the chosen `alt_text` writer refused the formula |
 | `MISSING_FONT` | a `render` without fonts |
 | `INVALID_FONT`, `FONT_HASH_MISMATCH` | a font resource that is not canonical, unique or hash-true |
 | `NOT_IMPLEMENTED` | a Formula construct or font feature without layout yet |

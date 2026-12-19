@@ -59,12 +59,12 @@ a painter.
 
 **Fonts.** `FontProvider` takes hash-pinned font resources (id + sha256 +
 bytes, every resource verified before any glyph resolves) and a fallback
-order. Metrics, the **OpenType MATH table** and **TrueType glyph outline
-points** are read through the in-crate sfnt reader, which is Fontisan-backed
-(`fontisan::sfnt`). Outline points decode for every glyph at load, so a
-malformed glyph is an `InvalidFont` before any layout runs. CFF/CFF2 faces
-carry no decoded points yet and are a typed gap (`OutlinesUnavailable`), not
-a silent blank.
+order. Metrics, the **OpenType MATH table** and **glyph outline points**
+(TrueType `glyf` quadratics and CFF Type 2 cubic contours) are read through
+the in-crate sfnt reader, which is Fontisan-backed (`fontisan::sfnt`).
+Outline points decode for every glyph at load, so a malformed glyph is an
+`InvalidFont` before any layout runs. CFF2 faces carry no decoded points and
+are a typed gap (`OutlinesUnavailable`), not a silent blank.
 
 **Style.** `LayoutOptions { font_size_px, script_level, display }` resolves
 through the MathML Core §4.5 script-level schedule and the OpenType MATH
@@ -97,12 +97,13 @@ a typed `MISSING_GLYPH` naming the character the grading face lacks.
 
 ## 5. The painter — `logifos-svg`
 
-**Current.** `emit(&BoxTree, &[PlacedGlyph], &SvgOptions { color, title })`
-walks the tree (depth-first, stable ids), paints rules as `<rect>`, then
-paints the glyph layer: one `<path>` per placed glyph, TrueType quadratics
-with implied on-curve midpoints, flipped into top-left coordinates around
-the glyph's baseline origin. Contourless glyphs paint nothing. The painter
-first converts the backend's pixel-scaled TrueType points into
+**Current.** `emit(&BoxTree, &[PlacedGlyph], &SvgOptions { color, title,
+padding_px, background, desc })` walks the tree (depth-first, stable ids),
+paints rules as `<rect>`, then paints the glyph layer: one `<path>` per
+placed glyph, TrueType quadratics with implied on-curve midpoints and CFF
+cubics, flipped into top-left coordinates around the glyph's baseline
+origin. Contourless glyphs paint nothing. The painter first converts the
+backend's pixel-scaled outline points into
 `outline::GlyphOutline`: ordered, closed
 `PathCommand::{MoveTo, LineTo, QuadTo, CubicTo, Close}` contours.
 
@@ -113,8 +114,8 @@ boxes first and a trailing `glyphs` group last. Path data uses absolute
 drawing commands, and no space after `Z`. Contour order and winding are
 preserved.
 
-**Target.** CFF cubic paths when Fontisan adds charstring decoding;
-inline-axis stretching beyond the block-axis fence and radical machinery.
+**Target.** Inline-axis stretching beyond the block-axis fence and radical
+machinery.
 
 ## 6. The facade — `logifos-facade`
 
@@ -126,7 +127,7 @@ One JSON boundary for every runtime, native and WASM:
 * Ops: `negotiate` (capabilities + limits), `parse` (MathML source → wire
   model + contract echo via plurimath's facade), `render` (wire Formula +
   pinned contract + font resources → SVG bytes). `transform` is recognized
-  and refuses `NOT_IMPLEMENTED`.
+  and refuses `UNPINNED_CONTRACT`.
 * Limits: request/response bytes, JSON depth, font count/bytes, source
   bytes — lowered per request, never exceeded silently.
 * Fonts: base64 resources with sha256 verification, canonical base64
