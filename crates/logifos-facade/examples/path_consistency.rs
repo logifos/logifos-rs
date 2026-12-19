@@ -137,10 +137,21 @@ struct Tally {
     grouping_only: usize,
     facade_only: usize,
     native_only: usize,
+    /// Documents whose laid-out formula neither encodes nor writes back
+    /// through plurimath's writer (the hint carrier is a logifos extension
+    /// class plurimath's writer does not know).
+    unwritten: usize,
+    /// The unwritten documents by cause: the wire encode refused, the
+    /// logifos hint carrier reached the writer, or plurimath's writer
+    /// refused the plurimath shape.
+    unwritten_kinds: BTreeMap<&'static str, usize>,
+    /// The hint keys of the hint-carrier nodes among the unwritten
+    /// documents: which presentation hints still ride the extension class.
+    unwritten_hints: BTreeMap<String, usize>,
     /// (`mo` spelling, how the wire hands it back) -> documents, indexed by
     /// `usize::from(the drawing changed)`: the same drawing, then a changed one.
     changed: [BTreeMap<(String, String), usize>; 2],
-    examples: [Vec<String>; 3],
+    examples: [Vec<String>; 4],
 }
 
 /// Whether two SVGs differ only in how their boxes are grouped: the same
@@ -205,17 +216,43 @@ fn main() {
                     corpus.both += 1;
                     let differs = theirs != ours;
                     let drawing_differs = differs && !same_drawing(theirs, ours);
-                    let wire = formula.to_wire().expect("a laid-out formula encodes");
-                    let written = plurimath_facade::writer::write(&wire, "mathml", &json!({}))
-                        .expect("a laid-out formula writes back");
-                    for text in operators(&written) {
-                        let operator = format!("Operator({text:?})");
-                        if let Some(back) = crossing(&text) {
-                            if back != operator {
-                                *corpus.changed[usize::from(drawing_differs)]
-                                    .entry((text, back))
-                                    .or_default() += 1;
+                    let encoded = formula.to_wire();
+                    let written = encoded
+                        .as_ref()
+                        .map_err(|error| format!("encode: {error}"))
+                        .and_then(|wire| {
+                            plurimath_facade::writer::write(wire, "mathml", &json!({}))
+                                .map_err(|error| format!("write: {error}"))
+                        });
+                    match written {
+                        Ok(written) => {
+                            for text in operators(&written) {
+                                let operator = format!("Operator({text:?})");
+                                if let Some(back) = crossing(&text) {
+                                    if back != operator {
+                                        *corpus.changed[usize::from(drawing_differs)]
+                                            .entry((text, back))
+                                            .or_default() += 1;
+                                    }
+                                }
                             }
+                        }
+                        Err(error) => {
+                            corpus.unwritten += 1;
+                            let kind = if error.starts_with("encode:") {
+                                "encode refused"
+                            } else if error.contains("Math::Formula::Styled") {
+                                "hint carrier"
+                            } else {
+                                "writer refused"
+                            };
+                            *corpus.unwritten_kinds.entry(kind).or_default() += 1;
+                            if kind == "hint carrier" {
+                                if let Ok(wire) = &encoded {
+                                    hint_keys(wire, &mut corpus.unwritten_hints);
+                                }
+                            }
+                            push(&mut corpus.examples[3], format!("{case_id}: {error}"));
                         }
                     }
                     if differs {
@@ -243,30 +280,43 @@ fn main() {
             }
         }
         println!(
-            "{id}: both {}, differ {} ({} in box grouping only), facade only {}, native only {}",
+            "{id}: both {}, differ {} ({} in box grouping only), facade only {}, native only {}, unwritten {}",
             corpus.both,
             corpus.differ,
             corpus.grouping_only,
             corpus.facade_only,
-            corpus.native_only
+            corpus.native_only,
+            corpus.unwritten
         );
         total.both += corpus.both;
         total.differ += corpus.differ;
         total.grouping_only += corpus.grouping_only;
         total.facade_only += corpus.facade_only;
         total.native_only += corpus.native_only;
+        total.unwritten += corpus.unwritten;
+        for (kind, count) in &corpus.unwritten_kinds {
+            *total.unwritten_kinds.entry(kind).or_default() += count;
+        }
+        for (key, count) in &corpus.unwritten_hints {
+            *total.unwritten_hints.entry(key.clone()).or_default() += count;
+        }
         for side in 0..2 {
             for (key, count) in &corpus.changed[side] {
                 *total.changed[side].entry(key.clone()).or_default() += count;
             }
         }
-        for kind in 0..3 {
+        for kind in 0..4 {
             total.examples[kind].append(&mut corpus.examples[kind]);
         }
     }
     println!(
-        "TOTAL: both {}, differ {} ({} in box grouping only), facade only {}, native only {}",
-        total.both, total.differ, total.grouping_only, total.facade_only, total.native_only
+        "TOTAL: both {}, differ {} ({} in box grouping only), facade only {}, native only {}, unwritten {}",
+        total.both,
+        total.differ,
+        total.grouping_only,
+        total.facade_only,
+        total.native_only,
+        total.unwritten
     );
     const DIFFERS: usize = 1;
     const SAME: usize = 0;
@@ -277,7 +327,13 @@ fn main() {
             println!("{label}: Operator({text:?}) -> {back}: {count}");
         }
     }
-    for (kind, label) in ["differ", "facade only", "native only"]
+    for (kind, count) in &total.unwritten_kinds {
+        println!("unwritten kind: {kind}: {count}");
+    }
+    for (key, count) in &total.unwritten_hints {
+        println!("hint carrier key: {key}: {count}");
+    }
+    for (kind, label) in ["differ", "facade only", "native only", "unwritten"]
         .into_iter()
         .enumerate()
     {
@@ -290,5 +346,33 @@ fn main() {
 fn push(list: &mut Vec<String>, example: String) {
     if list.len() < 12 {
         list.push(example);
+    }
+}
+
+/// The hint keys of every hint-carrier node in an encoded wire model.
+fn hint_keys(value: &Value, out: &mut BTreeMap<String, usize>) {
+    match value {
+        Value::Object(map) => {
+            if map.get("class").and_then(Value::as_str) == Some("Math::Formula::Styled") {
+                if let Some(hints) = map
+                    .get("fields")
+                    .and_then(|fields| fields.get("hints"))
+                    .and_then(Value::as_object)
+                {
+                    for key in hints.keys() {
+                        *out.entry(key.clone()).or_default() += 1;
+                    }
+                }
+            }
+            for child in map.values() {
+                hint_keys(child, out);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                hint_keys(item, out);
+            }
+        }
+        _ => {}
     }
 }

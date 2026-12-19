@@ -26,6 +26,10 @@ fn parse_model(source: &str) -> Value {
 }
 
 fn render(source: &str, design: Value) -> Value {
+    render_wire(parse_model(source), design)
+}
+
+fn render_wire(formula: Value, design: Value) -> Value {
     let font = font();
     let contract = json!({
         "origin": FORMULA_CONTRACT.origin,
@@ -45,7 +49,7 @@ fn render(source: &str, design: Value) -> Value {
         "abi_version": 1, "schema_version": 1,
         "op": "render",
         "formula_contract": contract,
-        "formula": parse_model(source),
+        "formula": formula,
         "output": "svg",
         "options": options,
     });
@@ -395,6 +399,45 @@ fn alt_text_latex_carries_the_latex_spelling() {
         error_of(&render(FRACTION, json!({"version": 1, "alt_text": "tex"}))),
         ("INVALID_REQUEST".into(), "/options/design/alt_text".into())
     );
+}
+
+/// A font variant over a displaystyle row and a token's authored rspace
+/// ride the nested dedicated carriers: the alternative-text writer emits
+/// them instead of refusing the formula.
+#[test]
+fn alt_text_writes_the_nested_style_carriers() {
+    let nested = json!({
+        "class": "Math::Function::FontStyle::Normal",
+        "fields": {
+            "parameter_one": {
+                "class": "Math::Formula",
+                "fields": {
+                    "value": [{"class": "Math::Symbols::Symbol", "fields": {"value": "x"}}],
+                    "displaystyle": true
+                }
+            },
+            "parameter_two": "normal"
+        }
+    });
+    let reply = render_wire(nested, json!({"version": 1, "alt_text": "mathml"}));
+    assert_eq!(
+        reply["ok"], true,
+        "variant over displaystyle alt text: {reply}"
+    );
+    let svg = reply["result"]["svg"].as_str().expect("svg string");
+    assert!(svg.contains("<desc>"), "alt text present: {svg}");
+
+    let spaced = json!({
+        "class": "Math::Symbols::Symbol",
+        "fields": {"value": "x", "options": {"rspace": "0em"}}
+    });
+    let reply = render_wire(spaced, json!({"version": 1, "alt_text": "mathml"}));
+    assert_eq!(reply["ok"], true, "rspace alt text: {reply}");
+    let svg = reply["result"]["svg"].as_str().expect("svg string");
+    let start = svg.find("<desc>").expect("desc present");
+    let end = svg.find("</desc>").expect("desc closed");
+    let desc = &svg[start + 6..end];
+    assert!(desc.contains("rspace=\"0em\""), "rspace alt text: {desc}");
 }
 
 /// The bracket block carries the extent and axis placement; bad values

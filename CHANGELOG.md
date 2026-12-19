@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+The wire encode composes its dedicated presentation carriers where it
+previously refused or fell back to the hint-carrier extension class: a
+styled node carrying a font variant together with a displaystyle or a
+color nests as plurimath's own wrappers (the FontStyle class over the
+displaystyle row over the Color), a token's authored rspace crosses as the
+symbol node's options map (`mo@rspace`), and the decode flattens each stack
+back into one Styled (the inner wrapper wins). The alternative-text writers
+(`alt_text`) keep such formulas in plurimath's vocabulary — a variant over
+a displaystyle, a variant over a color and an rspace token now write
+through plurimath's writer instead of refusing `UNSUPPORTED_ALT_TEXT`. The
+`path_consistency` example counts the documents it cannot encode or write
+back instead of panicking, with a per-cause and hint-key breakdown. It
+records: both paths render 8,237 documents with 0 differing, facade only 2
+(invalid UTF-8), native only 16 (all `RESOURCE_LIMIT`), unwritten 286
+(encode refused 6, plurimath's writer refused 280, hint carrier 0).
+
 The MathML Core 3.2.1 identifier defaults render (rs#217, rs#221): a
 single-character identifier token takes the italic variant — the plane-1
 Mathematical Alphanumeric character the variant map names — whenever no
