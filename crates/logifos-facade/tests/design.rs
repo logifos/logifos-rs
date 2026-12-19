@@ -437,7 +437,10 @@ fn alt_text_writes_the_nested_style_carriers() {
     let start = svg.find("<desc>").expect("desc present");
     let end = svg.find("</desc>").expect("desc closed");
     let desc = &svg[start + 6..end];
-    assert!(desc.contains("rspace=\"0em\""), "rspace alt text: {desc}");
+    assert!(
+        desc.contains("rspace=&quot;0em&quot;"),
+        "rspace alt text: {desc}"
+    );
 }
 
 /// The bracket block carries the extent and axis placement; bad values
