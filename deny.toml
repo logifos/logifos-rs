@@ -37,6 +37,15 @@ name = "unicode-ident"
 version = "=1.0.27"
 allow = ["MIT", "Unicode-3.0"]
 
+# unitsdb-rs declares its license only through LICENSE.md (the CalConnect MIT
+# text under a readable-licenses header), which the detector scores below
+# the confidence threshold; clarify the expression against the exact file
+# hash at the pinned revision.
+[[licenses.clarify]]
+crate = "unitsdb-rs"
+expression = "MIT"
+license-files = [{ path = "LICENSE.md", hash = 0xd3f803e4 }]
+
 [licenses.private]
 ignore = false
 
