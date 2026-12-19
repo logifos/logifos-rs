@@ -26,7 +26,7 @@ pub struct ContractPin {
 /// Source authority for this boundary. See the crate's migration notes for the subset.
 pub const FORMULA_CONTRACT: ContractPin = ContractPin {
     origin: "https://github.com/plurimath/plurimath-rs",
-    revision: "74dbffe4c50e5ed33d25e0f29caddf7e8db776ad",
+    revision: "1b814417eca56434b3b47762617217d9a6b80475",
     definition_path: "plurimath-facade/src/model.rs",
     sha256: "6fc084ad002863b5910b556b8a18b3ebf666b147b8a4d700202460fa3402e7e1",
 };
@@ -102,14 +102,15 @@ fn font_style_class(variant: MathVariant) -> &'static str {
 fn font_command(name: &str) -> Option<MathVariant> {
     MathVariant::parse(match name {
         "mathbf" | "textbf" => "bold",
-        "mathrm" | "textrm" | "textnormal" | "textup" => "normal",
-        "mathit" | "textit" | "it" => "italic",
+        "mathrm" | "textrm" | "textnormal" | "textup" | "textmd" | "rm" => "normal",
+        "mathit" | "textit" | "it" | "textsl" | "sl" | "emph" | "mathnormal" => "italic",
         "mathbfit" | "boldsymbol" | "bm" => "bold-italic",
         "mathbb" => "double-struck",
         "mathfrak" => "fraktur",
         "mathsf" | "textsf" | "sf" => "sans-serif",
+        "mathsfit" => "sans-serif-italic",
         "mathtt" | "texttt" | "tt" => "monospace",
-        "mathcal" | "mathscr" => "script",
+        "mathcal" | "mathscr" | "textsc" | "sc" => "script",
         _ => return None,
     })
 }
@@ -1003,35 +1004,36 @@ fn decode_node(
             )
         })?;
         // The canonical name carrier is a Text token whose parameter_one is
-        // the color; plurimath hands over a Symbol whose value is (rs#94).
+        // the color (the LaTeX conversion spells it as a `value` field);
+        // plurimath hands over a Symbol whose value is (rs#94).
+        let name_owner = pointer(&fields_path, "parameter_one");
         let name = match name_object.get("class").and_then(Value::as_str) {
-            Some("Math::Function::Text") => (
-                name_object
-                    .get("fields")
-                    .and_then(Value::as_object)
-                    .and_then(|fields| fields.get("parameter_one"))
-                    .and_then(Value::as_str),
-                &pointer(&pointer(&fields_path, "parameter_one"), "parameter_one"),
-            ),
+            Some("Math::Function::Text") => {
+                let fields = name_object.get("fields").and_then(Value::as_object);
+                let field = |key: &str| {
+                    fields
+                        .and_then(|fields| fields.get(key))
+                        .and_then(Value::as_str)
+                };
+                match field("parameter_one") {
+                    Some(text) => (Some(text), pointer(&name_owner, "parameter_one")),
+                    None => (field("value"), pointer(&name_owner, "value")),
+                }
+            }
             Some("Math::Symbols::Symbol") => (
                 name_object
                     .get("fields")
                     .and_then(Value::as_object)
                     .and_then(|fields| fields.get("value"))
                     .and_then(Value::as_str),
-                &pointer(&pointer(&fields_path, "parameter_one"), "value"),
+                pointer(&name_owner, "value"),
             ),
-            _ => (None, &pointer(&fields_path, "parameter_one")),
+            _ => (None, name_owner.clone()),
         };
         let (name, name_path) = name;
-        let name = name.ok_or_else(|| {
-            refusal(
-                WireErrorCode::UnsupportedClass,
-                &pointer(&fields_path, "parameter_one"),
-            )
-        })?;
+        let name = name.ok_or_else(|| refusal(WireErrorCode::UnsupportedClass, &name_owner))?;
         let color = MathColor::parse(name)
-            .ok_or_else(|| refusal(WireErrorCode::UnsupportedClass, name_path))?;
+            .ok_or_else(|| refusal(WireErrorCode::UnsupportedClass, &name_path))?;
         let content = decode_value(
             required(fields, "parameter_two", &fields_path)?,
             &pointer(&fields_path, "parameter_two"),
@@ -1102,14 +1104,16 @@ fn decode_node(
                 styled = true;
             }
             // The LaTeX size commands carry their scale as an em math size.
-            "tiny" | "scriptsize" | "small" | "normalsize" | "large" | "LARGE" | "huge"
-            | "Huge" => {
+            "tiny" | "scriptsize" | "footnotesize" | "small" | "normalsize" | "large" | "Large"
+            | "LARGE" | "huge" | "Huge" => {
                 let factor = match command {
                     "tiny" => 0.5,
                     "scriptsize" => 0.7,
+                    "footnotesize" => 0.8,
                     "small" => 0.9,
                     "normalsize" => 1.0,
                     "large" => 1.2,
+                    "Large" => 1.44,
                     "LARGE" => 1.728,
                     "huge" => 2.074,
                     _ => 2.488,
@@ -1120,12 +1124,21 @@ fn decode_node(
                 });
                 styled = true;
             }
+            "widecheck" => {
+                // KaTeX's stretchy check accent rides the generic font
+                // wrapper; the engine renders it as its accent over.
+                return Ok(Formula::Over(
+                    Box::new(content),
+                    Box::new(Formula::Operator("\u{02c7}".to_owned())),
+                ));
+            }
             // Sizing, operator-class and layout-only commands the tree has
             // no slot for: their content crosses unchanged.
             "big" | "Big" | "bigg" | "Bigg" | "bigl" | "bigr" | "Bigl" | "Bigr" | "biggl"
             | "biggr" | "Biggl" | "Biggr" | "mathbin" | "mathop" | "mathrel" | "mathord"
             | "mathinner" | "smash" | "tag" | "rlap" | "llap" | "clap" | "mathrlap"
-            | "mathllap" | "mathclap" => {}
+            | "mathllap" | "mathclap" | "hbox" | "mathchoice" | "raisebox" | "htmlId"
+            | "htmlStyle" => {}
             _ => {
                 return Err(refusal(
                     WireErrorCode::UnsupportedField,
@@ -1710,6 +1723,10 @@ fn decode_node(
         "Math::Function::Table::Array"
         | "Math::Function::Table::Matrix"
         | "Math::Function::Table::Pmatrix"
+        | "Math::Function::Table::Vmatrix"
+        | "Math::Function::Table::Bmatrix"
+        | "Math::Function::Table::Cases"
+        | "Math::Function::Table::Split"
         | "Math::Function::Table::Align" => {
             closed(
                 fields,
@@ -1717,10 +1734,18 @@ fn decode_node(
                 &fields_path,
             )?;
             // Plurimath's environment names: Array and Matrix are the plain
-            // table, Pmatrix carries the round fences its fields name.
+            // table, the matrix classes carry the fences their fields name.
             let mut fences = Vec::new();
             for name in ["open_paren", "close_paren"] {
                 if let Some(fence) = optional_node(fields, name, &fields_path, depth, budget)? {
+                    // Plurimath's cases carry its pseudo-delimiters :} and {:
+                    // which its MathML writer drops; the engine leaves them
+                    // off the fence row too.
+                    if let Formula::Symbol(text) | Formula::Operator(text) = &fence {
+                        if text.as_str() == ":}" || text.as_str() == "{:" {
+                            continue;
+                        }
+                    }
                     match fence_delimiter(fence) {
                         Some(fence) => fences.push(fence),
                         None => {
@@ -1922,6 +1947,24 @@ fn decode_node(
                 }
             }
             Ok(Formula::LineBreak { content, style })
+        }
+        "Math::Function::Over" => {
+            closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
+            // The bare a \over b shape: a fraction, as plurimath's writer
+            // treats it.
+            let dividend = decode_slot(
+                required(fields, "parameter_one", &fields_path)?,
+                &pointer(&fields_path, "parameter_one"),
+                depth + 1,
+                budget,
+            )?;
+            let divisor = decode_slot(
+                required(fields, "parameter_two", &fields_path)?,
+                &pointer(&fields_path, "parameter_two"),
+                depth + 1,
+                budget,
+            )?;
+            Ok(Formula::Fraction(Box::new(dividend), Box::new(divisor)))
         }
         "Math::Function::Frac" | "Math::Function::Power" | "Math::Function::Base" => {
             // Frac's options map carries `bevelled` and `linethickness`:
@@ -2214,6 +2257,26 @@ fn decode_node(
             };
             with_accent(fields, construct)
         }
+        "Math::Function::Box" | "Math::Function::Cancel" => {
+            // \boxed encloses a box; \cancel, \bcancel and \xcancel all cross
+            // the content with plurimath's updiagonalstrike menclose.
+            closed(fields, &["parameter_one"], &fields_path)?;
+            let content = decode_value(
+                required(fields, "parameter_one", &fields_path)?,
+                &pointer(&fields_path, "parameter_one"),
+                depth + 1,
+                budget,
+            )?;
+            let notation = if class == "Math::Function::Box" {
+                "box"
+            } else {
+                "updiagonalstrike"
+            };
+            Ok(Formula::Menclose {
+                notation: notation.to_owned().into_boxed_str(),
+                content: Box::new(content),
+            })
+        }
         "Math::Function::Menclose" => {
             closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
             let blank = required(fields, "parameter_one", &fields_path);
@@ -2357,6 +2420,26 @@ fn decode_node(
             }
             Ok(Formula::Sequence(line))
         }
+        "Math::Function::Substack" => {
+            // Plurimath's \substack rows are a bare table (its MathML is an
+            // mtable).
+            closed(fields, &["parameter_one"], &fields_path)?;
+            let rows_path = pointer(&fields_path, "parameter_one");
+            let rows = required(fields, "parameter_one", &fields_path)?
+                .as_array()
+                .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &rows_path))?;
+            let mut table = Vec::with_capacity(rows.len());
+            for (index, row) in rows.iter().enumerate() {
+                let (cells, _) = decode_tr(
+                    row,
+                    &pointer(&rows_path, &index.to_string()),
+                    depth + 1,
+                    budget,
+                )?;
+                table.push(cells);
+            }
+            Ok(Formula::Table(table, TableStyle::default()))
+        }
         "Math::Function::Tr" => {
             closed(fields, &["parameter_one"], &fields_path)?;
             let cells_path = pointer(&fields_path, "parameter_one");
@@ -2463,6 +2546,47 @@ fn decode_node(
             })
         }
         "Math::Function::Table" => {
+            // The LaTeX \binom shape: parameter_one carries the rows, the
+            // fences ride parameter_two and parameter_three.
+            if fields.contains_key("parameter_one") {
+                closed(
+                    fields,
+                    &["parameter_one", "parameter_two", "parameter_three"],
+                    &fields_path,
+                )?;
+                let rows_path = pointer(&fields_path, "parameter_one");
+                let rows = required(fields, "parameter_one", &fields_path)?
+                    .as_array()
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &rows_path))?;
+                let mut fences = Vec::new();
+                for name in ["parameter_two", "parameter_three"] {
+                    if let Some(fence) = optional_node(fields, name, &fields_path, depth, budget)? {
+                        match fence_delimiter(fence) {
+                            Some(fence) => fences.push(fence),
+                            None => {
+                                return Err(refusal(
+                                    WireErrorCode::UnsupportedField,
+                                    &pointer(&fields_path, name),
+                                ))
+                            }
+                        }
+                    }
+                }
+                let mut table = Vec::with_capacity(rows.len());
+                for (index, row) in rows.iter().enumerate() {
+                    let (cells, _) = decode_tr(
+                        row,
+                        &pointer(&rows_path, &index.to_string()),
+                        depth + 1,
+                        budget,
+                    )?;
+                    table.push(cells);
+                }
+                return Ok(fence_row(
+                    fences,
+                    Formula::Table(table, TableStyle::default()),
+                ));
+            }
             closed(
                 fields,
                 &["value", "open_paren", "close_paren", "options"],

@@ -36,7 +36,8 @@ hint carrier (`Math::Formula::Styled`), the source-text encodings
 (`unicode[:name]` markers and HTML character references), the dictionary
 large-operator category, and the style wrappers flattened into one hint set
 (the inner wrapper wins). Over the fetched reference corpora every
-converted MathML model decodes whole (8,544 of 8,544).
+converted MathML model decodes whole (8,544 of 8,544), and the 126 KaTeX
+sources plurimath-rs 0.1.1 converts from LaTeX decode whole too.
 
 ## 3. The conversion boundary — `plurimath-facade`
 
@@ -157,7 +158,7 @@ One JSON boundary for every runtime, native and WASM:
   byte for byte.
 * The reference scoreboard (`cargo run --release -p logifos-corpus --
   --reference`) replays the corpus cases case by case with typed refusals —
-  16,550 pass, 1,604 typed refusals, zero failures at the last regrade.
+  16,837 pass, 1,317 typed refusals, zero failures at the last regrade.
 * The two censuses (`reference_census`) rank the wire and layout gaps; both
   stand at zero non-glyph refusals (the remaining layout refusals are
   grading-face glyph coverage).

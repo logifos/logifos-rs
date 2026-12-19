@@ -693,6 +693,157 @@ fn a_spaced_token_crosses_as_the_symbol_options_map() {
 }
 
 #[test]
+fn the_plurimath_011_latex_shapes_decode() {
+    use logifos_model::{MathColor, MathVariant, PresentationStyle, TableStyle};
+    // The bare \over shape is a fraction.
+    let over = json!({"class": "Math::Function::Over", "fields": {
+        "parameter_one": symbol("a"), "parameter_two": symbol("b")}});
+    assert_eq!(
+        Formula::try_from(&over).unwrap(),
+        Formula::Fraction(
+            Box::new(Formula::Symbol("a".into())),
+            Box::new(Formula::Symbol("b".into()))
+        )
+    );
+    // \boxed and \cancel become their menclose notations.
+    let boxed = json!({"class": "Math::Function::Box", "fields": {"parameter_one": symbol("x")}});
+    assert_eq!(
+        Formula::try_from(&boxed).unwrap(),
+        Formula::Menclose {
+            notation: "box".into(),
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+    let canceled =
+        json!({"class": "Math::Function::Cancel", "fields": {"parameter_one": symbol("x")}});
+    assert_eq!(
+        Formula::try_from(&canceled).unwrap(),
+        Formula::Menclose {
+            notation: "updiagonalstrike".into(),
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+    // The colour name may ride a Text value field.
+    let color = json!({"class": "Math::Function::Color", "fields": {
+        "parameter_one": {"class": "Math::Function::Text", "fields": {"value": "blue"}},
+        "parameter_two": symbol("a")}});
+    assert_eq!(
+        Formula::try_from(&color).unwrap(),
+        Formula::Styled {
+            style: PresentationStyle {
+                math_color: MathColor::parse("blue"),
+                ..PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("a".into())),
+        }
+    );
+    // The LaTeX font commands agree with their classes.
+    let normal = json!({"class": "Math::Function::FontStyle::Italic", "fields": {
+        "parameter_one": symbol("x"), "parameter_two": "mathnormal"}});
+    assert_eq!(
+        Formula::try_from(&normal).unwrap(),
+        Formula::Styled {
+            style: PresentationStyle {
+                math_variant: Some(MathVariant::Italic),
+                ..PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+    let sfit = json!({"class": "Math::Function::FontStyle::SansSerifItalic", "fields": {
+        "parameter_one": symbol("x"), "parameter_two": "mathsfit"}});
+    assert_eq!(
+        Formula::try_from(&sfit).unwrap(),
+        Formula::Styled {
+            style: PresentationStyle {
+                math_variant: Some(MathVariant::SansSerifItalic),
+                ..PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+    // The size commands carry their em scale; the layout-only commands and
+    // the KaTeX wrappers cross unchanged.
+    for (command, factor) in [("Large", 1.44), ("footnotesize", 0.8)] {
+        let sized = json!({"class": "Math::Function::FontStyle", "fields": {
+            "parameter_one": symbol("x"), "parameter_two": command}});
+        assert_eq!(
+            Formula::try_from(&sized).unwrap(),
+            Formula::Styled {
+                style: PresentationStyle {
+                    math_size: Some(logifos_model::Length {
+                        value: factor,
+                        unit: logifos_model::LengthUnit::Em,
+                    }),
+                    ..PresentationStyle::default()
+                },
+                content: Box::new(Formula::Symbol("x".into())),
+            }
+        );
+    }
+    for pass in ["mathchoice", "raisebox", "htmlId", "htmlStyle", "hbox"] {
+        let wrapping = json!({"class": "Math::Function::FontStyle", "fields": {
+            "parameter_one": symbol("x"), "parameter_two": pass}});
+        assert_eq!(
+            Formula::try_from(&wrapping).unwrap(),
+            Formula::Symbol("x".into())
+        );
+    }
+    let widecheck = json!({"class": "Math::Function::FontStyle", "fields": {
+        "parameter_one": symbol("x"), "parameter_two": "widecheck"}});
+    assert_eq!(
+        Formula::try_from(&widecheck).unwrap(),
+        Formula::Over(
+            Box::new(Formula::Symbol("x".into())),
+            Box::new(Formula::Operator("\u{02c7}".into()))
+        )
+    );
+    // \substack is a bare mtable.
+    let row = json!({"class": "Math::Function::Tr", "fields": {"parameter_one": [
+        {"class": "Math::Function::Td", "fields": {"parameter_one": [symbol("a")], "parameter_two": null}}]}});
+    let cell = Formula::Sequence(vec![Formula::Symbol("a".into())]);
+    let substack =
+        json!({"class": "Math::Function::Substack", "fields": {"parameter_one": [row.clone()]}});
+    assert_eq!(
+        Formula::try_from(&substack).unwrap(),
+        Formula::Table(vec![vec![cell.clone()]], TableStyle::default())
+    );
+    // The LaTeX table environments carry the same fields as Array; the
+    // cases pseudo-delimiter :} stays off the fence row.
+    let cases = json!({"class": "Math::Function::Table::Cases", "fields": {
+        "value": [row.clone()],
+        "options": {},
+        "open_paren": {"class": "Math::Symbols::Paren::Lcurly", "fields": {"value": null}},
+        "close_paren": {"class": "Math::Symbols::Symbol", "fields": {"value": ":}"}}}});
+    assert_eq!(
+        Formula::try_from(&cases).unwrap(),
+        Formula::Sequence(vec![
+            Formula::Operator("{".into()),
+            Formula::Table(
+                vec![vec![cell.clone()]],
+                TableStyle {
+                    column_align: vec![logifos_model::ColumnAlign::Center],
+                    ..TableStyle::default()
+                }
+            ),
+        ])
+    );
+    // The \binom shape: parameter_one rows, parameter_two/three the fences.
+    let binom = json!({"class": "Math::Function::Table", "fields": {
+        "parameter_one": [row],
+        "parameter_two": {"class": "Math::Symbols::Paren::Lcurly", "fields": {"value": null}},
+        "parameter_three": {"class": "Math::Symbols::Paren::Rcurly", "fields": {"value": null}}}});
+    assert_eq!(
+        Formula::try_from(&binom).unwrap(),
+        Formula::Sequence(vec![
+            Formula::Operator("{".into()),
+            Formula::Table(vec![vec![cell]], TableStyle::default()),
+            Formula::Operator("}".into()),
+        ])
+    );
+}
+
+#[test]
 fn plurimaths_stackrel_rides_the_over_construct() {
     // \stackrel{def}{=}: plurimath's own MathML is a mover with the base
     // below and the label above; the chain shape stays the engine's stacks.

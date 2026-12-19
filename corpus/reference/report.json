@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "totals": {
-    "pass": 16550,
-    "refusal": 1604,
+    "pass": 16837,
+    "refusal": 1317,
     "failure": 0
   },
   "sources": [
@@ -69,24 +69,22 @@
       },
       "total": 128,
       "counts": {
-        "pass": 28,
-        "refusal": 100,
+        "pass": 115,
+        "refusal": 13,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 28,
-        "refusal:parse:PARSE_ERROR": 91,
-        "refusal:parse:INCOMPLETE_TEXT_TRANSLATION": 8,
-        "refusal:layout:MISSING_GLYPH": 1
+        "pass:emit:complete": 115,
+        "refusal:parse:PARSE_ERROR": 2,
+        "refusal:layout:MISSING_GLYPH": 11
       },
       "stage_counts": {
-        "parse:pass:complete": 29,
-        "transform:pass:complete": 29,
-        "layout:pass:complete": 28,
-        "emit:pass:complete": 28,
-        "parse:refusal:PARSE_ERROR": 91,
-        "parse:refusal:INCOMPLETE_TEXT_TRANSLATION": 8,
-        "layout:refusal:MISSING_GLYPH": 1
+        "parse:pass:complete": 126,
+        "transform:pass:complete": 126,
+        "layout:pass:complete": 115,
+        "emit:pass:complete": 115,
+        "parse:refusal:PARSE_ERROR": 2,
+        "layout:refusal:MISSING_GLYPH": 11
       }
     },
     {
@@ -98,79 +96,73 @@
       },
       "total": 128,
       "counts": {
-        "pass": 28,
-        "refusal": 100,
+        "pass": 125,
+        "refusal": 3,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 28,
-        "refusal:parse:PARSE_ERROR": 91,
-        "refusal:parse:INCOMPLETE_TEXT_TRANSLATION": 8,
+        "pass:emit:complete": 125,
+        "refusal:parse:PARSE_ERROR": 2,
         "refusal:layout:MISSING_GLYPH": 1
       },
       "stage_counts": {
-        "parse:pass:complete": 29,
-        "transform:pass:complete": 29,
-        "layout:pass:complete": 28,
-        "emit:pass:complete": 28,
-        "parse:refusal:PARSE_ERROR": 91,
-        "parse:refusal:INCOMPLETE_TEXT_TRANSLATION": 8,
+        "parse:pass:complete": 126,
+        "transform:pass:complete": 126,
+        "layout:pass:complete": 125,
+        "emit:pass:complete": 125,
+        "parse:refusal:PARSE_ERROR": 2,
         "layout:refusal:MISSING_GLYPH": 1
       }
     },
     {
       "id": "katex-wire",
-      "revision": "74dbffe4c50e5ed33d25e0f29caddf7e8db776ad",
+      "revision": "1b814417eca56434b3b47762617217d9a6b80475",
       "font": {
         "id": "cambria-math",
         "sha256": "fd0d6fea5a3318e39bdcd14bf60fb6bae5af787ce4dd42a048be2a1cf62a2d1f"
       },
       "total": 128,
       "counts": {
-        "pass": 68,
-        "refusal": 60,
+        "pass": 115,
+        "refusal": 13,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 68,
-        "refusal:conversion:INCOMPLETE_TEXT_TRANSLATION": 16,
-        "refusal:conversion:PARSE_ERROR": 42,
-        "refusal:layout:MISSING_GLYPH": 2
+        "pass:emit:complete": 115,
+        "refusal:conversion:PARSE_ERROR": 2,
+        "refusal:layout:MISSING_GLYPH": 11
       },
       "stage_counts": {
-        "wire:pass:complete": 70,
-        "layout:pass:complete": 68,
-        "emit:pass:complete": 68,
-        "conversion:refusal:INCOMPLETE_TEXT_TRANSLATION": 16,
-        "conversion:refusal:PARSE_ERROR": 42,
-        "layout:refusal:MISSING_GLYPH": 2
+        "wire:pass:complete": 126,
+        "layout:pass:complete": 115,
+        "emit:pass:complete": 115,
+        "conversion:refusal:PARSE_ERROR": 2,
+        "layout:refusal:MISSING_GLYPH": 11
       }
     },
     {
       "id": "katex-wire",
-      "revision": "74dbffe4c50e5ed33d25e0f29caddf7e8db776ad",
+      "revision": "1b814417eca56434b3b47762617217d9a6b80475",
       "font": {
         "id": "stix-two-math",
         "sha256": "562551b15b836e6e01d1b7350909baf3c8c8d83260c1190fbf4544333e6936de"
       },
       "total": 128,
       "counts": {
-        "pass": 69,
-        "refusal": 59,
+        "pass": 125,
+        "refusal": 3,
         "failure": 0
       },
       "categories": {
-        "pass:emit:complete": 69,
-        "refusal:conversion:INCOMPLETE_TEXT_TRANSLATION": 16,
-        "refusal:conversion:PARSE_ERROR": 42,
+        "pass:emit:complete": 125,
+        "refusal:conversion:PARSE_ERROR": 2,
         "refusal:layout:MISSING_GLYPH": 1
       },
       "stage_counts": {
-        "wire:pass:complete": 70,
-        "layout:pass:complete": 69,
-        "emit:pass:complete": 69,
-        "conversion:refusal:INCOMPLETE_TEXT_TRANSLATION": 16,
-        "conversion:refusal:PARSE_ERROR": 42,
+        "wire:pass:complete": 126,
+        "layout:pass:complete": 125,
+        "emit:pass:complete": 125,
+        "conversion:refusal:PARSE_ERROR": 2,
         "layout:refusal:MISSING_GLYPH": 1
       }
     },
