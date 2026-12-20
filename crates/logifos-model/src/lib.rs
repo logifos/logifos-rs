@@ -840,14 +840,26 @@ mod tests {
             Formula::from_wire(wire.as_object().unwrap()).unwrap(),
             expected
         );
-        // The default style emits no attributes map.
+        // The default style carries the empty attributes map.
         let plain = Formula::LineBreak {
             content: None,
             style: LineBreakStyle::Before,
         };
-        assert!(plain.to_wire().unwrap()["fields"]
-            .get("attributes")
-            .is_none());
+        assert_eq!(plain.to_wire().unwrap()["fields"]["attributes"], json!({}));
+        // An empty payload crosses as the conversion's empty Symbol token.
+        let empty_payload = Formula::LineBreak {
+            content: Some(Box::new(Formula::Sequence(Vec::new()))),
+            style: LineBreakStyle::Before,
+        };
+        let wire = empty_payload.to_wire().unwrap();
+        assert_eq!(
+            wire["fields"]["parameter_one"],
+            json!({"class": "Math::Symbols::Symbol", "fields": {"value": null}})
+        );
+        assert_eq!(
+            Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+            empty_payload
+        );
         // Foreign attribute keys and non-string spellings refuse; an empty
         // map is plurimath's attribute-free record of the break.
         let foreign = json!({

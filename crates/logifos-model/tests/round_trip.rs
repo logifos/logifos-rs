@@ -1342,16 +1342,24 @@ fn font_style_and_multiscript_round_trip() {
                     "parameter_three": symbol("b")
                 }
             },
-            "parameter_two": symbol("c"),
-            "parameter_three": symbol("d")
+            "parameter_two": [symbol("c")],
+            "parameter_three": [symbol("d")]
         }
     });
     round_trips(&multiscript);
-    // Without prescripts the ternary's trailing parameters are null.
+    // Without prescripts the ternary's trailing parameters are null; the
+    // base still crosses as its PowerBase wrapper.
     let posts_only = json!({
         "class": "Math::Function::Multiscript",
         "fields": {
-            "parameter_one": symbol("x"),
+            "parameter_one": {
+                "class": "Math::Function::PowerBase",
+                "fields": {
+                    "parameter_one": symbol("x"),
+                    "parameter_two": Value::Null,
+                    "parameter_three": Value::Null
+                }
+            },
             "parameter_two": Value::Null,
             "parameter_three": Value::Null
         }
@@ -1360,10 +1368,12 @@ fn font_style_and_multiscript_round_trip() {
 }
 
 #[test]
-fn multiscript_empty_slots_cross_as_nulls() {
-    // An empty slot is a null entry in the parallel list; a lone real node
-    // still unwraps to the bare node, while a lone null stays a list so the
-    // pair survives.
+fn multiscript_empty_slots_cross_as_none_markers() {
+    // An empty slot crosses as its Math::Function::None marker — the
+    // conversion's <none/> spelling, the one plurimath's writer accepts
+    // inside a list; a lone real node still unwraps to the bare node, and
+    // the prescripts ride arrays.
+    let none = json!({"class": "Math::Function::None", "fields": {"parameter_one": Value::Null}});
     let hole = json!({
         "class": "Math::Function::Multiscript",
         "fields": {
@@ -1371,12 +1381,12 @@ fn multiscript_empty_slots_cross_as_nulls() {
                 "class": "Math::Function::PowerBase",
                 "fields": {
                     "parameter_one": symbol("x"),
-                    "parameter_two": [Value::Null],
+                    "parameter_two": none,
                     "parameter_three": symbol("b")
                 }
             },
-            "parameter_two": symbol("c"),
-            "parameter_three": [Value::Null]
+            "parameter_two": [symbol("c")],
+            "parameter_three": [none]
         }
     });
     round_trips(&hole);
@@ -1387,8 +1397,8 @@ fn multiscript_empty_slots_cross_as_nulls() {
                 "class": "Math::Function::PowerBase",
                 "fields": {
                     "parameter_one": symbol("x"),
-                    "parameter_two": [Value::Null],
-                    "parameter_three": [Value::Null]
+                    "parameter_two": none,
+                    "parameter_three": none
                 }
             },
             "parameter_two": Value::Null,

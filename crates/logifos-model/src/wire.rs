@@ -3133,43 +3133,45 @@ fn encode_node(
             prescripts,
         } => {
             // Plurimath nests the postscripts into the base (a PowerBase
-            // over the parallel sub/sup lists, single-element lists unwrapped
-            // to the bare node) and carries the prescripts as the ternary's
-            // parallel parameters. An empty slot crosses as a null entry in
-            // its list, the representation the decoder pairs back to the
-            // MathML `<none/>` marker.
-            let mut flatten =
-                |pairs: &[crate::ScriptPair], path: &str| -> Result<(Value, Value), WireError> {
-                    let mut subs = Vec::with_capacity(pairs.len());
-                    let mut sups = Vec::with_capacity(pairs.len());
-                    for (index, pair) in pairs.iter().enumerate() {
-                        let mut encode_slot =
-                            |slot: &Option<Box<Formula>>, side: &str| -> Result<Value, WireError> {
-                                match slot {
-                                    Some(node) => encode_node(
-                                        node,
-                                        &pointer(path, &format!("{index}/{side}")),
-                                        depth + 1,
-                                        budget,
-                                    ),
-                                    None => Ok(Value::Null),
-                                }
-                            };
-                        subs.push(encode_slot(&pair.subscript, "subscript")?);
-                        sups.push(encode_slot(&pair.superscript, "superscript")?);
-                    }
-                    let unwrap_single = |mut items: Vec<Value>| {
-                        // A lone real node unwraps to the bare node as
-                        // plurimath does; a lone null stays a one-element
-                        // list, since a bare null names an absent list.
-                        if items.len() == 1 && !items[0].is_null() {
-                            items.pop().expect("one item")
-                        } else {
-                            Value::Array(items)
-                        }
-                    };
-                    Ok((unwrap_single(subs), unwrap_single(sups)))
-                };
+            // over the parallel sub/sup lists, a lone real node unwrapped to
+            // the bare node) and carries the prescripts as arrays on the
+            // ternary's parallel parameters. An empty slot crosses as its
+            // Math::Function::None marker — the conversion's <none/> spelling,
+            // the only one plurimath's writer accepts inside a list; a whole
+            // absent side stays null.
+            let none_slot = || json!({"class": "Math::Function::None", "fields": {"parameter_one": Value::Null}});
+            let mut flatten = |pairs: &[crate::ScriptPair],
+                               path: &str|
+             -> Result<(Vec<Value>, Vec<Value>), WireError> {
+                let mut subs = Vec::with_capacity(pairs.len());
+                let mut sups = Vec::with_capacity(pairs.len());
+                for (index, pair) in pairs.iter().enumerate() {
+                    let mut encode_slot =
+                        |slot: &Option<Box<Formula>>, side: &str| -> Result<Value, WireError> {
+                            match slot {
+                                Some(node) => encode_node(
+                                    node,
+                                    &pointer(path, &format!("{index}/{side}")),
+                                    depth + 1,
+                                    budget,
+                                ),
+                                None => Ok(none_slot()),
+                            }
+                        };
+                    subs.push(encode_slot(&pair.subscript, "subscript")?);
+                    sups.push(encode_slot(&pair.superscript, "superscript")?);
+                }
+                Ok((subs, sups))
+            };
+            let unwrap_single = |mut items: Vec<Value>| -> Value {
+                // A lone node unwraps to the bare node as plurimath's wrap
+                // does; an empty list is the null of an absent side.
+                match items.len() {
+                    0 => Value::Null,
+                    1 => items.pop().expect("one item"),
+                    _ => Value::Array(items),
+                }
+            };
             let posts = if postscripts.is_empty() {
                 None
             } else {
@@ -3182,31 +3184,28 @@ fn encode_node(
                 None => None,
                 Some(pairs) => Some(flatten(pairs, &pointer(&fields_path, "parameter_two"))?),
             };
-            let parameter_one = match (&posts, postscripts.is_empty()) {
-                (&None, true) => encode_node(
-                    base,
-                    &pointer(&fields_path, "parameter_one"),
-                    depth + 1,
-                    budget,
-                )?,
-                (Some((subs, sups)), _) => json!({
-                    "class": "Math::Function::PowerBase",
-                    "fields": {
-                        "parameter_one": encode_node(
-                            base,
-                            &pointer(&fields_path, "parameter_one/base"),
-                            depth + 1,
-                            budget,
-                        )?,
-                        "parameter_two": subs,
-                        "parameter_three": sups,
-                    }
-                }),
-                _ => unreachable!("posts exist only when nonempty"),
+            let (subs, sups) = match posts {
+                Some((subs, sups)) => (unwrap_single(subs), unwrap_single(sups)),
+                None => (Value::Null, Value::Null),
             };
+            // The base always rides a PowerBase: plurimath's writer accepts
+            // no other base class inside a Multiscript.
+            let parameter_one = json!({
+                "class": "Math::Function::PowerBase",
+                "fields": {
+                    "parameter_one": encode_node(
+                        base,
+                        &pointer(&fields_path, "parameter_one/base"),
+                        depth + 1,
+                        budget,
+                    )?,
+                    "parameter_two": subs,
+                    "parameter_three": sups,
+                }
+            });
             let (parameter_two, parameter_three) = match pres {
                 None => (Value::Null, Value::Null),
-                Some((subs, sups)) => (subs, sups),
+                Some((subs, sups)) => (Value::Array(subs), Value::Array(sups)),
             };
             (
                 "Math::Function::Multiscript",
@@ -3538,6 +3537,13 @@ fn encode_node(
         Formula::LineBreak { content, style } => {
             let content = match content {
                 None => Value::Null,
+                Some(content) if matches!(content.as_ref(), Formula::Sequence(nodes) if nodes.is_empty()) =>
+                {
+                    // An empty payload is the conversion's empty Symbol token;
+                    // a bare Math::Formula row leaves plurimath's writer no
+                    // single element to read.
+                    json!({"class": "Math::Symbols::Symbol", "fields": {"value": Value::Null}})
+                }
                 Some(content) => encode_node(
                     content,
                     &pointer(&fields_path, "parameter_one"),
@@ -3545,9 +3551,9 @@ fn encode_node(
                     budget,
                 )?,
             };
-            // Minimal emission: plurimath writes the attributes map only
-            // when it carries the style.
-            let mut fields = json!({"parameter_one": content});
+            // The attributes map always crosses as an object: plurimath's
+            // writer reads the field's empty? on it.
+            let mut fields = json!({"parameter_one": content, "attributes": {}});
             if *style == LineBreakStyle::After {
                 fields["attributes"] = json!({"linebreakstyle": "after"});
             }

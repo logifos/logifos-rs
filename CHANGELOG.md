@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+The wire encode emits the shapes plurimath's writer reads for its last
+refused constructs: a MultiScripts script list's empty slot crosses as its
+`Math::Function::None` marker (the conversion's `<none/>` spelling, not a
+null entry), the prescripts ride arrays and the base always rides its
+PowerBase wrapper; a Linebreak always carries its attributes map as an
+object, and an empty payload crosses as the conversion's empty Symbol
+token. The `path_consistency` census `unwritten` count moves 280 → 8: the
+null-slot (147), bare-prescript (65), bare-base (51) and Linebreak (9)
+writer refusals are gone; the remaining 8 are plurimath's writer on empty
+tables and empty rows (`Table#column_lines` / `remove_hline`).
+
 The wire encode composes an accent flag with the displaystyle and variant
 carriers instead of refusing: the accent still rides the under/over
 construct's options hash, and the displaystyle row (and a font variant)
