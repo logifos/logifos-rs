@@ -6,8 +6,9 @@ This unpublished MIT crate wraps `logifos-facade`; all JSON decoding belongs to
 refuses `UNPINNED_CONTRACT` and PNG `UNSUPPORTED_OUTPUT`. The Formula contract
 is the engine's pin and `parse` returns the model with it. Native and WASM share
 these wire envelopes and errors, independently of their memory-ownership APIs.
-The linear memory is capped at 64 MiB: a request whose decoded JSON would
-outgrow it traps the instance instead of refusing (#163).
+The linear memory is capped at 64 MiB: the decoder's value budget (250,000
+values) refuses a request whose decoded JSON would outgrow it with a typed
+`RESOURCE_LIMIT` before the allocation, so the instance keeps answering (#163).
 
 ## Pinned build
 
@@ -93,8 +94,9 @@ the Linux runner of the `WASM` workflow (Node 24.22.3) and on macOS (Node
 after 64 reuse cycles. The checks print the limits and the memory and Node
 measurements for each tested candidate. These observations qualify the
 transport budget only: rendering and browser resource or performance budgets
-require their own measurements. The request budget is not yet qualified against
-the memory ceiling: a request within it whose decoded JSON outgrows the 64 MiB
-linear memory traps the instance instead of refusing, and the test carries that
-case as a todo (#163).
+require their own measurements. The request budget is qualified against the
+memory ceiling: the decoder's value budget refuses a request whose decoded
+JSON would outgrow the 64 MiB linear memory with a typed `RESOURCE_LIMIT`
+before the allocation, and the transport test checks the instance keeps
+answering afterwards (#163).
 The checker also compares native wire results and rejects tampered receipts.
