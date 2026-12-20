@@ -11,8 +11,8 @@ current tables; `results/` carries every receipt.
 - **Shared corpus.** Every engine renders byte-identical documents: the
   reference corpora's MathML cases (`corpus/reference/<corpus>/manifest.json`,
   each file's hash checked against its manifest). KaTeX typesets LaTeX, so it
-  runs on its own corpus's LaTeX strings; logifos reads LaTeX through the
-  plurimath conversion once logifos-rs#94 lands and has no column there yet.
+  runs on its own corpus's LaTeX strings; logifos converts the same strings
+  through plurimath's facade and renders them through the native stages.
 - **Native runners.** Each engine runs from its canonical binding: logifos
   through the Rust facade, MathJax 4 and KaTeX in Node. No cross-language
   handicaps.
@@ -31,6 +31,11 @@ current tables; `results/` carries every receipt.
   same render through the native stages with the font loaded once beforehand,
   the way a host that keeps its fonts loaded pays it. MathJax loads its fonts
   at startup.
+- **The LaTeX column.** On the LaTeX corpus logifos's number is the plurimath
+  conversion (`plurimath-facade`, LaTeX) followed by the native stages with
+  the font loaded once, the end-to-end path the corpus's LaTeX kind grades.
+  The facade's `parse` op takes MathML, so that corpus has no facade boundary
+  leg.
 - **The shared set.** The engine columns are means and medians over the
   documents every engine rendered; refusals are counted per corpus.
 - **Receipts are dated and immutable.** New hardware or engine versions

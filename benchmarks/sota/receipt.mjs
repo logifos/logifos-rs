@@ -38,7 +38,9 @@ export function markdown(receipt) {
     '',
     ...(katex
       ? [
-          `KaTeX ${engines.katex} on its own LaTeX corpus: ${katex.katex?.n ?? 0} of ${katex.cases} typeset, mean ${µs(katex.katex?.mean_ns ?? 0)} µs, median ${µs(katex.katex?.p50_ns ?? 0)} µs per document. logifos reads LaTeX through the plurimath conversion once #94 lands, so it has no column here yet.`,
+          katex.logifos
+            ? `KaTeX ${engines.katex} on its own LaTeX corpus: ${katex.katex?.n ?? 0} of ${katex.cases} typeset, mean ${µs(katex.katex?.mean_ns ?? 0)} µs, median ${µs(katex.katex?.p50_ns ?? 0)} µs per document. logifos converts LaTeX through plurimath's facade and renders it through the native stages with the font loaded once: ${katex.logifos.n ?? 0} of ${katex.cases} rendered, mean ${µs(katex.logifos.mean_ns ?? 0)} µs, median ${µs(katex.logifos.p50_ns ?? 0)} µs per document. Shared set: ${katex.shared?.n ?? 0} documents.`
+            : `KaTeX ${engines.katex} on its own LaTeX corpus: ${katex.katex?.n ?? 0} of ${katex.cases} typeset, mean ${µs(katex.katex?.mean_ns ?? 0)} µs, median ${µs(katex.katex?.p50_ns ?? 0)} µs per document. logifos reads LaTeX through the plurimath conversion once #94 lands, so it has no column here yet.`,
           '',
         ]
       : []),

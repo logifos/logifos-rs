@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Head-to-head render timing over the fetched reference corpora: logifos
-// against MathJax on the MathML corpora, and KaTeX alone on its LaTeX
-// corpus until logifos reads LaTeX through the plurimath conversion (#94).
+// against MathJax on the MathML corpora, and logifos against KaTeX on the
+// LaTeX corpus (logifos converts through plurimath's facade and renders
+// through its native stages).
 //
 //   node benchmarks/sota/bench.mjs [--runs 15] [--only corpus] [--out results/<name>] [--skip-katex]
 //
@@ -124,6 +125,20 @@ function logifosLeg(cases) {
   return { version: lines[0].engine, records: new Map(lines.slice(1).map((record) => [record.id, record])) };
 }
 
+// The LaTeX corpus has no facade boundary leg (the facade's parse op takes
+// MathML): logifos's LaTeX column is the plurimath conversion followed by
+// the native stages with the font loaded once, timed by the same example.
+function logifosLatexLeg(cases) {
+  const leg = logifosLeg(cases.map((item) => ({ ...item, format: 'latex' })));
+  const records = new Map();
+  for (const [id, record] of leg.records) {
+    records.set(id, typeof record.hot_ns === 'number'
+      ? { ns: record.hot_ns, size: record.output_bytes }
+      : { refused: record.native_refused ?? record.refused });
+  }
+  return { version: leg.version, records };
+}
+
 async function mathjaxLeg(cases) {
   const env = join(root, 'corpus/canon/mathjax-env');
   const require = createRequire(join(env, 'node_modules/mathjax/package.json'));
@@ -151,8 +166,8 @@ async function mathjaxLeg(cases) {
   return { version: pin.version, records };
 }
 
-// KaTeX typesets LaTeX; logifos reads LaTeX through the plurimath conversion
-// once #94 lands, so this leg stands alone and the receipt says so.
+// KaTeX typesets LaTeX; logifos converts it through plurimath-facade and
+// renders it through the native stages.
 function katexLeg(cases) {
   const version = JSON.parse(readFileSync(join(here, 'node_modules/katex/package.json'), 'utf8')).version;
   const render = (source) => katex.renderToString(source, { throwOnError: true, displayMode: false, output: 'html' });
@@ -240,10 +255,12 @@ if (!args['skip-katex'] && (!args.only || args.only === 'katex')) {
     const latex = latexCases();
     const katexRun = katexLeg(latex);
     katexVersion = katexRun.version;
+    const logifosLatex = logifosLatexLeg(latex);
     const typeset = [...katexRun.records.values()].filter((r) => r.ns !== undefined).length;
-    console.log(`KaTeX ${katexVersion}: ${typeset} of ${latex.length} LaTeX cases typeset; logifos refuses LaTeX by design until #94`);
-    const row = summarize(latex, { katex: katexRun })[0];
-    katexTable = { cases: latex.length, katex: row.katex };
+    const rendered = [...logifosLatex.records.values()].filter((r) => r.ns !== undefined).length;
+    console.log(`KaTeX ${katexVersion}: ${typeset} of ${latex.length} LaTeX cases typeset; logifos converts and renders ${rendered} of ${latex.length}`);
+    const row = summarize(latex, { katex: katexRun, logifos: logifosLatex })[0];
+    katexTable = { cases: latex.length, katex: row.katex, logifos: row.logifos, shared: row.shared };
   } else {
     console.log('KaTeX corpus not fetched; its leg is skipped');
   }
@@ -255,7 +272,7 @@ const receipt = {
   runs: { native_and_mathjax: runs, boundary: boundaryRuns },
   platform: { os: process.platform, arch: process.arch, node: process.version },
   engines: { logifos: logifos.version, mathjax: mathjax.version, katex: katexVersion },
-  note: 'logifos is measured twice: through its facade boundary (parse + render requests, the font decoded, hashed and parsed per request) and through its native stages with the font loaded once. A case the native stages refuse after the boundary rendered it is counted in native_refused.',
+  note: 'logifos is measured twice: through its facade boundary (parse + render requests, the font decoded, hashed and parsed per request) and through its native stages with the font loaded once. A case the native stages refuse after the boundary rendered it is counted in native_refused. On the LaTeX corpus the logifos column is the plurimath conversion followed by the native stages with the font loaded once.',
   native_refused: legs.nativeRefused,
   corpora: tables,
   katex: katexTable,
