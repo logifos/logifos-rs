@@ -1,17 +1,20 @@
 //! Times the facade's boundary per formula, min-of-N over a case list.
 //!
 //! The first argument names a JSON document:
-//! `{ "font": { "path", "id" }, "runs": 15, "boundary_runs": 3, "cases": [{ "id", "source" }] }`,
-//! each source a MathML document. One JSON line per case goes to stdout:
-//! `parse_ns` is a `parse` request (MathML to the wire model) and
-//! `render_ns` a `render` request of that model (to the SVG), both over the
-//! boundary, which decodes, hashes and parses the font on every request;
-//! `hot_ns` is the same render through the native stages with the font
-//! loaded once beforehand, the way a host that keeps its fonts loaded pays
-//! it. The boundary legs take `boundary_runs` runs because each costs the
-//! font; the native leg takes `runs`. A case the boundary refuses is
-//! reported with its refusal code and is not timed, so a comparison never
-//! times a half-consumed document.
+//! `{ "font": { "path", "id" }, "runs": 15, "boundary_runs": 3, "cases": [{ "id", "source", "format"? }] }`,
+//! each source a MathML document unless `format` is `"latex"`. One JSON line
+//! per case goes to stdout: `parse_ns` is a `parse` request (MathML to the
+//! wire model) and `render_ns` a `render` request of that model (to the SVG),
+//! both over the boundary, which decodes, hashes and parses the font on every
+//! request; `hot_ns` is the same render through the native stages with the
+//! font loaded once beforehand, the way a host that keeps its fonts loaded
+//! pays it. The boundary legs take `boundary_runs` runs because each costs the
+//! font; the native leg takes `runs`. A case the boundary refuses is reported
+//! with its refusal code and is not timed, so a comparison never times a
+//! half-consumed document. A `"latex"` case has no facade boundary leg (the
+//! facade's `parse` op takes MathML only): it times the plurimath LaTeX
+//! conversion followed by the native stages, the end-to-end path the LaTeX
+//! corpus grades, and reports `hot_ns`, `native_refused` and `output_bytes`.
 use base64::{engine::general_purpose::STANDARD, Engine};
 use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutOptions};
@@ -24,14 +27,17 @@ use std::time::Instant;
 
 /// The plurimath conversion boundary (rs#211): the notation source converts
 /// to this engine's Formula on plurimath's side.
-fn convert(source: &str) -> Result<Formula, String> {
+fn convert(source: &str, format: &str) -> Result<Formula, String> {
     let model =
-        plurimath_facade::parse(source, "mathml").map_err(|error| format!("parse: {error}"))?;
+        plurimath_facade::parse(source, format).map_err(|error| format!("parse: {error}"))?;
     let object = model
         .as_object()
         .ok_or_else(|| "parse: invalid model".to_owned())?;
     Formula::from_wire(object).map_err(|error| format!("transform: {error}"))
 }
+
+/// The native stages answer a size or the stage's own refusal text.
+type Timed = Result<usize, String>;
 
 fn request(value: &Value) -> Value {
     let bytes = value.to_string().into_bytes();
@@ -68,6 +74,46 @@ fn main() {
     for case in document["cases"].as_array().expect("cases") {
         let id = case["id"].as_str().unwrap_or("");
         let source = case["source"].as_str().unwrap_or("");
+        if case["format"].as_str() == Some("latex") {
+            let mut loaded = FontProvider::new(
+                &[FontResource {
+                    id: "bench",
+                    sha256: &hash,
+                    bytes: &font,
+                    face_index: 0,
+                }],
+                &["bench"],
+            )
+            .expect("the font loads");
+            let options = LayoutOptions {
+                font_size_px: 24.0,
+                script_level: 0,
+                display: false,
+            };
+            let hot = || -> Timed {
+                let formula = convert(source, "latex")?;
+                let laid = layout(&formula, &mut loaded, options)
+                    .map_err(|error| format!("layout: {}", error.code()))?;
+                Ok(emit(&laid.tree, &laid.glyphs, &SvgOptions::default())
+                    .map_err(|error| format!("emit: {error}"))?
+                    .as_str()
+                    .len())
+            };
+            let (hot_ns, hot) = min_of(runs, hot);
+            println!(
+                "{}",
+                json!({
+                    "id": id,
+                    "format": "latex",
+                    "source_bytes": source.len(),
+                    "runs": runs,
+                    "hot_ns": hot.as_ref().ok().map(|_| hot_ns),
+                    "native_refused": hot.as_ref().err(),
+                    "output_bytes": hot.as_ref().ok().copied().unwrap_or(0),
+                })
+            );
+            continue;
+        }
         let parse_request = json!({
             "abi_version": 1, "schema_version": 1, "op": "parse",
             "options": {}, "format": "mathml", "source": source,
@@ -128,10 +174,8 @@ fn main() {
             script_level: 0,
             display: false,
         };
-        // The native stages answer a size or the stage's own refusal text.
-        type Timed = Result<usize, String>;
         let hot = || -> Timed {
-            let formula = convert(source)?;
+            let formula = convert(source, "mathml")?;
             let laid = layout(&formula, &mut loaded, options)
                 .map_err(|error| format!("layout: {}", error.code()))?;
             Ok(emit(&laid.tree, &laid.glyphs, &SvgOptions::default())
