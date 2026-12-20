@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+The head-to-head timing harness adds a logifos column to the LaTeX corpus
+and a 2026-12-20 receipt (`benchmarks/sota/results/2026-12-20-render.md`).
+The `throughput` example takes `format: "latex"` cases (the plurimath LaTeX
+conversion followed by the native stages, the path the LaTeX corpus grades)
+and the driver runs them beside KaTeX: logifos converts and renders 125 of
+128 strings, mean 124 ms against KaTeX's 133 µs. The conversion is the
+cost: `x + 1` renders through the native stages in 64 µs but converts in
+75 ms — latexmath-rs 0.1.1's `Parser::parse_legacy_with_decimal` builds a
+fresh `Parser` inside its big-stack worker on every parse, re-reading the
+7.7 MB grammar artifact (`artifacts/latex.json`) and verifying its checksum
+each time instead of reusing the loaded grammar. The MathML receipt is
+re-measured at the current engine: the shared sets grow (4,647 → 6,977
+documents; logifos refuses 3,044 → 582) and the native stages refuse none
+after the boundary rendered them (from 111); on the loaded shared host
+(load 40 to 120) logifos's median is 0.82 of MathJax's on mathjax-test and
+1.09 to 1.17 on the other corpora. `docs/BENCHMARKS.md` carries the new
+tables.
+
 The wire encode emits the shapes plurimath's writer reads for its last
 refused constructs: a MultiScripts script list's empty slot crosses as its
 `Math::Function::None` marker (the conversion's `<none/>` spelling, not a

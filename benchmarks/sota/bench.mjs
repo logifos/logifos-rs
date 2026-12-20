@@ -132,7 +132,7 @@ function logifosLatexLeg(cases) {
   const leg = logifosLeg(cases.map((item) => ({ ...item, format: 'latex' })));
   const records = new Map();
   for (const [id, record] of leg.records) {
-    records.set(id, record.hot_ns !== undefined
+    records.set(id, typeof record.hot_ns === 'number'
       ? { ns: record.hot_ns, size: record.output_bytes }
       : { refused: record.native_refused ?? record.refused });
   }
