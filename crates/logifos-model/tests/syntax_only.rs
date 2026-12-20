@@ -2,8 +2,8 @@ use logifos_model::{Formula, PresentationStyle, TableStyle};
 
 #[test]
 fn unmapped_syntax_nodes_refuse_wire_output_without_losing_content() {
-    // A MultiScripts empty slot crosses as a null entry in the parallel
-    // script list and decodes back to the same pair.
+    // A MultiScripts empty slot crosses as its Math::Function::None marker
+    // and decodes back to the same pair.
     let child = Box::new(Formula::Symbol("private".into()));
     let hole = Formula::MultiScripts {
         base: Box::new(Formula::Symbol("base".into())),
@@ -13,8 +13,10 @@ fn unmapped_syntax_nodes_refuse_wire_output_without_losing_content() {
         }],
         prescripts: None,
     };
-    let wire = hole.to_wire().expect("the empty slot crosses as a null");
-    assert!(wire.to_string().contains("null"), "{wire}");
+    let wire = hole
+        .to_wire()
+        .expect("the empty slot crosses as the none marker");
+    assert!(wire.to_string().contains("Math::Function::None"), "{wire}");
     assert_eq!(Formula::from_wire(wire.as_object().unwrap()).unwrap(), hole);
     // Space crosses as the engine's Mspace carrier (rs#161): plurimath drops
     // the token, but the measured width/height/depth is the engine's to keep.
