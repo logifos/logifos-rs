@@ -6,7 +6,7 @@ members = [
     "crates/logifos-model",
     "crates/logifos-layout",
     "crates/logifos-svg",
-    "crates/logifos-facade",
+    "crates/logifos",
     "crates/logifos-ffi",
     "crates/logifos-wasm",
 ]

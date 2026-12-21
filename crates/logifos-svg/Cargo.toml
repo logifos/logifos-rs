@@ -1,15 +1,16 @@
 [package]
-publish = false
 name = "logifos-svg"
+description = "Logifos SVG emission: byte-stable SVG from the laid-out box tree"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
+documentation = "https://docs.rs/logifos-svg"
 
 [dependencies]
-logifos-layout = { path = "../logifos-layout" }
+logifos-layout = { path = "../logifos-layout", version = "0.1.1" }
 
 [dev-dependencies]
 xmlparser = "=0.13.6"

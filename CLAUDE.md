@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What logifos-rs is
 
-A Rust workspace rendering math formulas to deterministic SVG. The central model is the Plurimath Formula model (the `{class, fields}` source contract of plurimath-rs), mirrored as a typed Rust tree in `logifos-model`. **The engine never handles math syntax (rs#211)**: parsing and writing MathML/LaTeX/AsciiMath belong to plurimath — `logifos-facade` converts through `plurimath-facade` and consumes its Formula model. `logifos-layout` lowers Formula into a box tree; `logifos-svg` emits deterministic SVG. Fonts and the OpenType MATH table come through Fontisan; PNG is delegated to claricle/svgpng. Clean-room: no Lasem code and no Lasem relation. Read `docs/PLAN.adoc` for the phased architecture and the recorded decisions; the workspace `../CLAUDE.md` carries the cross-repo lockstep rules.
+A Rust workspace rendering math formulas to deterministic SVG. The central model is the Plurimath Formula model (the `{class, fields}` source contract of plurimath-rs), mirrored as a typed Rust tree in `logifos-model`. **The engine never handles math syntax (rs#211)**: parsing and writing MathML/LaTeX/AsciiMath belong to plurimath — `logifos` converts through `plurimath-facade` and consumes its Formula model. `logifos-layout` lowers Formula into a box tree; `logifos-svg` emits deterministic SVG. Fonts and the OpenType MATH table come through Fontisan; PNG is delegated to claricle/svgpng. Clean-room: no Lasem code and no Lasem relation. Read `docs/PLAN.adoc` for the phased architecture and the recorded decisions; the workspace `../CLAUDE.md` carries the cross-repo lockstep rules.
 
 ## Commands
 
@@ -15,15 +15,15 @@ cargo fmt --all && cargo fmt --all -- --check
 typos --config typos.toml --hidden .
 RUSTFLAGS="-D warnings" cargo clippy --all-targets -j 1        # plain cargo test does not lint test targets
 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p <crate>        # one crate
-CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos-facade --test render   # one integration test file
+CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos --test render   # one integration test file
 cargo test -p logifos-corpus --test coverage_audit -- --ignored --nocapture    # glyph audit probe (writes target/missing-glyph-audit.txt)
-cargo run --release -p logifos-facade --example path_consistency   # native stages against the facade, SVG per corpus case; ranks the tokens the wire changed (needs the corpora and STIX Two Math fetched)
+cargo run --release -p logifos --example path_consistency   # native stages against the facade, SVG per corpus case; ranks the tokens the wire changed (needs the corpora and STIX Two Math fetched)
 cargo run --release -p logifos-corpus -- --reference > corpus/reference/report.json   # the scoreboard snapshot; refresh it in its own PR after a rendering change
 cargo run -p logifos-corpus -- --canon <renderer>   # the canon comparison (#27); then node scripts/build-canon-review.mjs for the review set under corpus/canon/review/
 python3 scripts/export-formula-wire.py --facade <libplurimath_facade> --plurimath-rs <checkout> --out corpus/reference/katex-wire   # the plurimath export (#94), then logifos-corpus on its manifest and the wire_census example over it
 cargo run --release -p logifos-corpus --example reference_census   # ranks the wire gaps over the fetched reference corpora's converted models (rs#214)
-LOGIFOS_FUZZ_ITERATIONS=60000 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos-facade --test fuzz_gate    # a sustained fuzz run (CI keeps 512 mutations per seed family)
-cargo bench --locked -j 1 -p logifos-facade --bench pipeline   # the criterion target; CI keeps a baseline per commit
+LOGIFOS_FUZZ_ITERATIONS=60000 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos --test fuzz_gate    # a sustained fuzz run (CI keeps 512 mutations per seed family)
+cargo bench --locked -j 1 -p logifos --bench pipeline   # the criterion target; CI keeps a baseline per commit
 node benchmarks/sota/bench.mjs   # the head-to-head timing receipt (docs/BENCHMARKS.md); needs the canon MathJax environment and benchmarks/sota/node_modules
 bash scripts/build-wasm.sh "$TMPDIR/logifos-wasm" && WASM_TEST_FONT="$PWD/corpus/fonts/stix-two-math/STIXTwoMath-Regular.ttf" bash scripts/check-wasm.sh "$TMPDIR/logifos-wasm"   # the WASM artifact, its receipt and its transport test: Rust 1.95.0 from rustup, wasm-bindgen 0.2.130, and CARGO_TARGET_DIR, WASM_CONTRACT_DIR and WASM_BINDGEN set (crates/logifos-wasm/README.md); here also RUSTC="$(rustup which --toolchain 1.95.0 rustc)" because Homebrew's rustc shadows rustup's
 ```
@@ -36,7 +36,7 @@ CI checks: `gh api repos/logifos/logifos-rs/commits/<sha>/check-runs`. "Spell Ch
 - `logifos-json`: bounded JSON decoding (depth and size bounds in one place).
 - `logifos-layout`: Formula to a box tree (rows, scripts, fractions, radicals, tables, stacks, menclose, mpadded), with Fontisan metrics and the OpenType MATH table.
 - `logifos-svg`: byte-stable SVG emission (fixed ordering, no timestamps).
-- `logifos-facade`: the single entry for every runtime: a JSON request boundary with ops `negotiate`, `parse`, `transform`, `render` (`src/wire.rs`, `src/ffi.rs`), versioned through `contracts/*.schema.json` and `contracts/pins.json`. `parse` and the alternative-text writers delegate to `plurimath-facade` (the conversion is plurimath's; rs#211). The boundary never panics; it refuses with typed errors (code, path, stage).
+- `logifos`: the single entry for every runtime: a JSON request boundary with ops `negotiate`, `parse`, `transform`, `render` (`src/wire.rs`, `src/ffi.rs`), versioned through `contracts/*.schema.json` and `contracts/pins.json`. `parse` and the alternative-text writers delegate to `plurimath-facade` (the conversion is plurimath's; rs#211). The boundary never panics; it refuses with typed errors (code, path, stage).
 - `logifos-ffi`: the C ABI over the facade; `src/ruby.rs` is the magnus module (`Logifos::Native`) behind the `ruby` feature, consumed by logifos-ruby's MRI extension, and `src/python.rs` is the pyo3 module behind the `python` feature (`python-extension` adds `pyo3/extension-module`), consumed by logifos-python's native crate.
 - `logifos-wasm`: the WASM entry.
 - `logifos-corpus`: grading over the reference corpora (`corpus/reference/sources.json`, `report.json`) and the conformance snapshot `tests/conformance-report.json`. A case's `input_kind` selects its entry into the pipeline: `mathml` and `latex` convert through plurimath's facade and enter at the wire, `bootstrap-request` sends a facade envelope verbatim, `formula_wire` carries a pre-converted Formula wire model with its contract and enters at layout, `conversion_refused` records the converter's refusal at a `conversion` stage (`scripts/export-formula-wire.py` derives both from a fetched corpus through plurimath's native facade; the `wire_census` example counts the wire's gaps over the export, and `reference_census` ranks them over the fetched reference corpora's converted models).
@@ -45,7 +45,7 @@ CI checks: `gh api repos/logifos/logifos-rs/commits/<sha>/check-runs`. "Spell Ch
 
 ## Conventions
 
-- Every runtime enters through `logifos-facade`'s JSON boundary; every request carries its options, and every refusal is typed with a code, a JSON path and a stage.
+- Every runtime enters through `logifos`'s JSON boundary; every request carries its options, and every refusal is typed with a code, a JSON path and a stage.
 - The conversion boundary is plurimath's: a source converts through `plurimath-facade` into the Formula wire; the corpus pipeline grades the engine's own stages (parse → transform → layout → emit), not plurimath's writer.
 - A rendering change supersedes the pinned outcomes: update the committed snapshots deliberately in the engine PR, and leave `logifos-testsuite`'s desired-render regeneration to the owner.
 - Record user-visible changes under Unreleased in `CHANGELOG.md` (CONTRIBUTING asks for it).

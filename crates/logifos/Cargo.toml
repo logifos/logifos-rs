@@ -1,0 +1,44 @@
+[package]
+name = "logifos"
+description = "Deterministic math formula rendering to SVG: the versioned JSON request boundary over the Logifos engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../README.md"
+homepage = "https://www.logifos.org"
+documentation = "https://docs.rs/logifos"
+keywords = ["mathml", "math", "typesetting", "svg", "rendering"]
+categories = ["rendering", "text-processing", "mathematics"]
+
+# Reserved pipeline boundaries; remove each exemption when the facade calls it.
+[package.metadata.cargo-machete]
+ignored = ["logifos-layout", "logifos-model", "logifos-svg"]
+
+[dependencies]
+logifos-json = { path = "../logifos-json", version = "0.1.1" }
+logifos-model = { path = "../logifos-model", version = "0.1.1" }
+logifos-layout = { path = "../logifos-layout", version = "0.1.1" }
+logifos-svg = { path = "../logifos-svg", version = "0.1.1" }
+# The git rev is the crates.io 0.1.1 release (the published crate's
+# .cargo_vcs_info.json names the same revision); publishing uses the
+# registry version.
+plurimath-facade = { version = "=0.1.1", git = "https://github.com/plurimath/plurimath-rs", rev = "1b814417eca56434b3b47762617217d9a6b80475" }
+serde_json = { workspace = true }
+base64 = "=0.22.1"
+sha2 = "=0.10.8"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dev-dependencies]
+base64 = "=0.22.1"
+criterion = { version = "0.8", features = ["html_reports"] }
+sha2 = "=0.10.8"
+
+[[bench]]
+name = "pipeline"
+path = "benches/pipeline.rs"
+harness = false

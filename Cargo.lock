@@ -682,22 +682,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "logifos-corpus"
-version = "0.1.1"
-dependencies = [
- "logifos-facade",
- "logifos-json",
- "logifos-layout",
- "logifos-model",
- "logifos-svg",
- "plurimath-facade",
- "serde_json",
- "sha2 0.10.8",
- "yaml-rust2",
-]
-
-[[package]]
-name = "logifos-facade"
+name = "logifos"
 version = "0.1.1"
 dependencies = [
  "base64",
@@ -712,10 +697,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "logifos-corpus"
+version = "0.1.1"
+dependencies = [
+ "logifos",
+ "logifos-json",
+ "logifos-layout",
+ "logifos-model",
+ "logifos-svg",
+ "plurimath-facade",
+ "serde_json",
+ "sha2 0.10.8",
+ "yaml-rust2",
+]
+
+[[package]]
 name = "logifos-ffi"
 version = "0.1.1"
 dependencies = [
- "logifos-facade",
+ "logifos",
  "magnus",
  "pyo3",
 ]
@@ -757,7 +757,7 @@ dependencies = [
 name = "logifos-wasm"
 version = "0.1.1"
 dependencies = [
- "logifos-facade",
+ "logifos",
  "wasm-bindgen",
 ]
 

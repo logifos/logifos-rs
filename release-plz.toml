@@ -1,0 +1,37 @@
+# Release-plz configuration for logifos-rs
+#
+# This file configures automatic versioning and changelog generation.
+# See: https://release-plz.dev/docs/config
+#
+# Ported from parsanol-rs's release-plz.toml.
+
+# Workspace configuration
+[workspace]
+# Path to the workspace root (default: ".")
+# This detects all workspace members automatically
+# The 0.1.x line ships additive changes on the patch line, so the
+# mechanical semver-checks major must not decide the version here.
+# The advisory Semver Compatibility PR check still reports lints.
+semver_check = false
+# Enable GitHub releases
+git_release_enable = true
+
+# Update dependencies with `cargo update`
+dependencies_update = true
+
+# Changelog configuration
+[changelog]
+# Include commit body in changelog
+body = """
+{% for commit in commits %}
+- {{ commit.message | upper_first }}\
+{% if commit.breaking %} (BREAKING){% endif %}\
+{% endfor %}
+"""
+
+# Conventional commits configuration
+# See: https://www.conventionalcommits.org/
+# - feat: minor version bump
+# - fix: patch version bump
+# - feat! or fix!: major version bump (breaking change)
+# - docs, chore, refactor, test: no version bump (just changelog)

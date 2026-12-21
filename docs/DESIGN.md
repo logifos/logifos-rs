@@ -1,8 +1,11 @@
 # Logifos — design and architecture
 
-Status: **released**. The engine is a Rust workspace (`publish = false`);
-the Ruby, TypeScript and Python runtimes are published in lockstep. Every
-section states the implementation.
+Status: **released**. The engine is a Rust workspace: `logifos` (the
+facade under the bare name), `logifos-model`, `logifos-layout`,
+`logifos-svg` and `logifos-json` publish to crates.io; `logifos-ffi`,
+`logifos-wasm` and `logifos-corpus` stay `publish = false`. The Ruby,
+TypeScript and Python runtimes are published in lockstep. Every section
+states the implementation.
 
 ## 1. What logifos is
 
@@ -43,7 +46,7 @@ conversion refusals are plurimath's.
 ## 3. The conversion boundary — `plurimath-facade`
 
 **Syntax is plurimath's (rs#211).** The engine ships no math-syntax parser or
-writer: `logifos-facade`'s `parse` op delegates MathML to
+writer: `logifos`'s `parse` op delegates MathML to
 `plurimath-facade`'s parser, and the alternative-text writers delegate to
 plurimath's writer. The plurimath Formula model is the one conversion
 boundary; the corpus pipeline therefore grades the engine's own stages
@@ -119,7 +122,7 @@ preserved.
 **Target.** Inline-axis stretching beyond the block-axis fence and radical
 machinery.
 
-## 6. The facade — `logifos-facade`
+## 6. The facade — `logifos`
 
 One JSON boundary for every runtime, native and WASM:
 

@@ -12,5 +12,5 @@ repository.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-logifos-facade = { path = "../logifos-facade" }
+logifos = { path = "../logifos" }
 wasm-bindgen = "=0.2.130"

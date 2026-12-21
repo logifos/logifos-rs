@@ -1,6 +1,6 @@
 # WASM transport artifacts
 
-This unpublished MIT crate wraps `logifos-facade`; all JSON decoding belongs to
+This unpublished MIT crate wraps `logifos`; all JSON decoding belongs to
 `logifos-json`. The operations are the facade's - `negotiate`, `parse` and
 `render` - over the envelopes `MIGRATION.md` states as implemented; `transform`
 refuses `UNPINNED_CONTRACT` and PNG `UNSUPPORTED_OUTPUT`. The Formula contract

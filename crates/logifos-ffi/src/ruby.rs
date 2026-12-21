@@ -1,7 +1,7 @@
 //! Magnus bindings for the MRI extension tier: `Logifos::Native` carries the
 //! transport queries and the v1 request as module functions, so the extension
 //! hands Ruby the response bytes without the ffi gem in between. Request
-//! semantics stay in logifos-facade; this module only moves bytes.
+//! semantics stay in logifos; this module only moves bytes.
 
 use std::ffi::CStr;
 

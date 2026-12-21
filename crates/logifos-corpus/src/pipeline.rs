@@ -89,7 +89,7 @@ fn execute(
 ) -> Result<(), Observation> {
     let refusal = |stage, category| Observation::new(stage, Outcome::Refusal, category);
     if kind == "bootstrap-request" {
-        let reply = logifos_facade::request_json(source);
+        let reply = logifos::request_json(source);
         if reply["ok"] == false {
             return match reply["error"]["code"].as_str() {
                 Some(code) => Err(refusal("facade", code.to_owned())),

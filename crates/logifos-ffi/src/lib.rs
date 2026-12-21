@@ -1,4 +1,4 @@
-//! Versioned native transport. All request semantics belong to logifos-facade.
+//! Versioned native transport. All request semantics belong to logifos.
 
 #[cfg(panic = "abort")]
 compile_error!("the native transport requires panic=unwind for containment");
@@ -49,13 +49,13 @@ impl LogifosBuffer {
 /// Returns the transport ownership version.
 #[no_mangle]
 pub extern "C" fn logifos_abi_version() -> u32 {
-    logifos_facade::ABI_VERSION
+    logifos::ABI_VERSION
 }
 
 /// Returns the JSON envelope version.
 #[no_mangle]
 pub extern "C" fn logifos_schema_version() -> u32 {
-    logifos_facade::SCHEMA_VERSION
+    logifos::SCHEMA_VERSION
 }
 
 /// Returns transport feature bits; RENDER advertises the facade's MathML-to-SVG op.
@@ -108,7 +108,7 @@ fn allocate(
 }
 
 fn request(bytes: &[u8], nul: bool) -> Result<LogifosBuffer, u32> {
-    let reply = logifos_facade::request_json(bytes).to_string();
+    let reply = logifos::request_json(bytes).to_string();
     allocate(reply.as_bytes(), nul, |layout| {
         // SAFETY: allocate constructs a nonzero layout before invoking us.
         unsafe { alloc(layout) }

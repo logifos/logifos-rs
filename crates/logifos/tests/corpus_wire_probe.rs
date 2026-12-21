@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, path::Path};
 /// Tallies, over the derived plurimath-testsuite cases, which stage refuses
 /// each case on the wire path — the follow-up wire slices' work list.
 /// Ignored: a reporting tool, not a gate. Run with the corpus fetched:
-///   cargo test -p logifos-facade --test corpus_wire_probe -- --ignored --nocapture
+///   cargo test -p logifos --test corpus_wire_probe -- --ignored --nocapture
 #[test]
 #[ignore = "work-list probe; run with --ignored --nocapture"]
 fn tally_wire_refusals_over_the_corpus() {

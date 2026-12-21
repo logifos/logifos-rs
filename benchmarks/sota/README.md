@@ -51,7 +51,7 @@ current tables; `results/` carries every receipt.
 - `package.json` - the driver's own pins (`katex`, `yaml`); MathJax comes
   from the canon environment `corpus/canon/mathjax-env` at the version
   `corpus/canon/mathjax.json` pins.
-- `../../crates/logifos-facade/examples/throughput.rs` - the logifos timer:
+- `../../crates/logifos/examples/throughput.rs` - the logifos timer:
   one JSON line per case, a refusal where the boundary refuses one.
 - `results/` - dated receipts, JSON and Markdown.
 
@@ -71,7 +71,7 @@ node benchmarks/sota/bench.mjs
 node benchmarks/sota/bench.mjs --only lasem --runs 5 --out results/trial
 ```
 
-The logifos timer builds in release (`cargo build --release -p logifos-facade
+The logifos timer builds in release (`cargo build --release -p logifos
 --example throughput`); the first run pays the build.
 
 ## Honesty clause

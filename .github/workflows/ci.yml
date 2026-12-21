@@ -195,11 +195,12 @@ jobs:
         with:
           cache-on-failure: true
 
-      # The workspace is pre-release: every crate is publish = false until the
-      # first release train opens them. This job returns then.
-      - name: No publishable crates yet
-        run: |
-          echo "All crates are publish = false; publish check returns at the first release train."
+      - name: Publish check logifos-json
+        run: cargo publish --dry-run --manifest-path crates/logifos-json/Cargo.toml
+
+      # Note: Can't check the dependent crates as they depend on logifos-json,
+      # which isn't published yet (logifos-layout also waits on fontisan on
+      # crates.io). This is a known limitation.
 
   # ============================================================================
   # Test Matrix (Multi-platform, Multi-arch)
@@ -346,13 +347,13 @@ jobs:
           cache-on-failure: true
 
       - name: Build benchmarks
-        run: cargo build -p logifos-facade --bench pipeline
+        run: cargo build -p logifos --bench pipeline
 
       - name: Run benchmarks (test mode)
-        run: cargo bench -p logifos-facade --bench pipeline -- --test
+        run: cargo bench -p logifos --bench pipeline -- --test
 
       - name: Run benchmarks with baseline
-        run: cargo bench -p logifos-facade --bench pipeline -- --save-baseline ci-${{ github.sha }}
+        run: cargo bench -p logifos --bench pipeline -- --save-baseline ci-${{ github.sha }}
 
       - name: Upload benchmark results
         uses: actions/upload-artifact@v7
@@ -418,11 +419,12 @@ jobs:
         with:
           tool: cargo-semver-checks
 
-      # No workspace crate is published yet (publish = false), so there is no
-      # library baseline to check. This job returns at the first release train.
+      # No crates.io release has landed yet (fontisan on crates.io is the
+      # gate), so there is no library baseline to check. The parsanol-rs
+      # check takes over with the first release.
       - name: No published library baselines yet
         run: |
-          echo "All crates are publish = false; semver checks return at the first release train."
+          echo "No crates.io release has landed yet; semver checks return with the first release."
 
   # ============================================================================
   # Summary

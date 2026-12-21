@@ -1,7 +1,7 @@
 //! PyO3 bindings for the CPython extension: `logifos_native` carries the
 //! transport queries and the v1 request as module functions, so the
 //! interpreter receives the response bytes without a C bridge in between.
-//! Request semantics stay in logifos-facade; this module only moves bytes.
+//! Request semantics stay in logifos; this module only moves bytes.
 
 use std::ffi::CStr;
 

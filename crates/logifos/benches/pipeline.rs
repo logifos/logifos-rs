@@ -8,7 +8,7 @@
 //! request, which adds the JSON decode and encode, the envelope checks and
 //! the font identity checks to the stages above.
 //!
-//! Run with: cargo bench -p logifos-facade --bench pipeline
+//! Run with: cargo bench -p logifos --bench pipeline
 //! CI keeps a criterion baseline per commit
 //! (`--save-baseline ci-<sha>`), and `docs.yml` publishes the reports.
 
@@ -18,7 +18,7 @@ mod support;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
-use logifos_facade::request_bytes;
+use logifos::request_bytes;
 use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutOptions};
 use logifos_model::Formula;

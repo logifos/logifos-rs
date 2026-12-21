@@ -1,5 +1,5 @@
 use base64::Engine as _;
-use logifos_facade::request_json;
+use logifos::request_json;
 use serde_json::json;
 
 #[test]

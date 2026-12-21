@@ -62,7 +62,7 @@ jobs:
         run: |
           cargo doc --no-deps --all-features
           # Add redirect from root to the facade, every runtime's entry
-          echo '<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0;url=logifos_facade/index.html"></head><body></body></html>' > target/doc/index.html
+          echo '<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0;url=logifos/index.html"></head><body></body></html>' > target/doc/index.html
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
