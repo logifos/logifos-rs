@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+Refusal coverage (rs#237): `docs/REFUSALS.md` maps the remaining 1,317 typed
+refusals to their owners and paths — the 697 `MISSING_GLYPH` refusals belong
+to the supplied font set (the engine refuses by naming the character; a
+fallback set or a more complete face closes them) and the 620 conversion
+refusals belong to plurimath's facade (its tracker: plurimath-rs#70 and #65).
+The glyph audit (`coverage_audit`) now re-drives every named refusal through
+a provider holding both grading faces: 151 of 673 render with the other face
+supplied beside the refused-from face, 522 still refuse across 150 distinct
+characters (Arabic letterforms and digits, Mathematical Arabic alphanumerics,
+the stretchy accent pieces U+FE37/U+FE38 and a few CJK symbols); the audit
+skips the wire-model `katex-wire` corpus it cannot extract, and handles the
+aggregate refusal count (685 named-graded vs 697 total) in the doc.
+
 Accessibility (rs#236): alternative text makes the emitted `<svg>` an
 accessible image — the root carries `role="img"` and `aria-label` with the
 same text as the `<desc>` element (absent `alt_text` emits neither, so the
