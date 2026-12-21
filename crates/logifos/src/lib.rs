@@ -16,10 +16,10 @@ pub const ABI_VERSION: u32 = 1;
 pub const SCHEMA_VERSION: u32 = 1;
 /// Encoded response hard ceiling shared by both transports. Real formula
 /// SVGs run 10-50KB escaped (a display large operator with limits crosses
-/// 16KB routinely); 1MB bounds the envelope while leaving room for full
-/// documents, and callers may lower it per request through
-/// `options.limits.response_bytes`.
-pub const MAX_RESPONSE_BYTES: usize = 1 << 20;
+/// 16KB routinely); 8MB matches the request ceiling and the shipped envelope
+/// schema, so a batch of page-sized documents fits in one response, and
+/// callers may lower it per request through `options.limits.response_bytes`.
+pub const MAX_RESPONSE_BYTES: usize = 8 << 20;
 
 /// Handles a length-delimited UTF-8 v1 request without retaining caller state.
 /// All decoding, validation and refusal categories are shared across transports.
@@ -56,7 +56,7 @@ mod tests {
         assert_eq!(reply["result"]["outputs"], json!(["svg"]));
         assert_eq!(
             reply["result"]["implemented_operations"],
-            json!(["negotiate", "parse", "render"])
+            json!(["negotiate", "parse", "render", "batch"])
         );
         assert_eq!(
             reply["result"]["formula_contract"]["origin"],

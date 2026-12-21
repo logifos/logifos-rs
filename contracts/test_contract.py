@@ -113,6 +113,19 @@ def run():
     render={'schema_version':1,'abi_version':1,'op':'render','formula':{},'formula_contract':identity,'output':'png'}
     request('core-png-refusal', render, 'UNSUPPORTED_OUTPUT')
     request('render-missing-font', {**render,'output':'svg'}, 'MISSING_FONT')
+    batch={'schema_version':1,'abi_version':1,'op':'batch','items':[
+        {'op':'parse','format':'mathml','source':'<math/>'},
+        {'op':'parse','format':'latex','source':'x + 1'}]}
+    request('batch-parse-envelope', batch)
+    request('batch-items-not-array', {**batch,'items':'x'}, 'INVALID_REQUEST')
+    request('batch-item-unknown-op', {**batch,'items':[{'op':'negotiate'}]}, 'INVALID_REQUEST')
+    request('batch-item-extra-field', {**batch,'items':[{'op':'parse','format':'mathml','source':'x','options':{}}]}, 'INVALID_REQUEST')
+    request('batch-item-format-unknown', {**batch,'items':[{'op':'parse','format':'asciimath','source':'x'}]}, 'INVALID_REQUEST')
+    request('batch-source-utf8-bytes', {**batch,'options':{'limits':{'source_bytes':1}},'items':[{'op':'parse','format':'latex','source':'x'},{'op':'parse','format':'latex','source':'α'}]}, 'RESOURCE_LIMIT')
+    request('batch-items-limit', {**batch,'options':{'limits':{'batch_items':1}}}, 'RESOURCE_LIMIT')
+    request('batch-items-ceiling', {**batch,'options':{'limits':{'batch_items':1025}}}, 'INVALID_REQUEST')
+    request('batch-render-missing-font', {**batch,'items':[{'op':'render','formula':{},'formula_contract':identity,'output':'svg'}]}, 'MISSING_FONT')
+    request('batch-render-png-refusal', {**batch,'items':[{'op':'render','formula':{},'formula_contract':identity,'output':'png'}]}, 'UNSUPPORTED_OUTPUT')
     transform={'schema_version':1,'abi_version':1,'op':'transform','format':'mathml','direction':'syntax_to_formula','input':{},'input_contract':identity,'output_contract':identity}
     request('syntax-pin-unresolved', transform, 'UNPINNED_CONTRACT')
     request('formula-pin-unresolved', {**transform,'direction':'formula_to_syntax'}, 'UNPINNED_CONTRACT')

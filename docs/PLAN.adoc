@@ -72,7 +72,7 @@ source ──plurimath conversion──▶ Formula ──layout──▶ box tre
 | Deterministic SVG emitter (byte-stable ordering, no timestamps).
 
 | logifos
-| JSON request facade (`op: "negotiate" | "parse" | "render"`); delegates
+| JSON request facade (`op: "negotiate" | "parse" | "render" | "batch"`); delegates
 conversion to plurimath-facade; owns request behavior and errors.
 
 | logifos-ffi

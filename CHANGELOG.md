@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+The `batch` op (rs#235) runs many `parse`/`render` items in one request under
+one shared options block: the font resources are decoded and hash-verified
+once and the resolved faces are kept for every render item, each item
+answers `{"ok":true,"result":...}` (the op's result shape unchanged) or
+`{"ok":false,"error":{...}}` (the typed refusal the single-op request would
+return for the same fields), and one refused item never stops the rest. The
+stateless single-request path is unchanged. `negotiate` lists `batch` in
+`implemented_operations` and advertises the new `batch_items` limit (1,024);
+the response ceiling rises from 1 MiB to 8 MiB to match the request ceiling
+and the shipped envelope schema, so a page-sized batch fits in one response.
+The `throughput` example adds a batch leg: over a 1-in-20 sample of the SOTA
+MathML corpora (442 documents, 411 boundary-rendered; chunks of at most 64
+items with one font set per chunk; loaded host, load average ~82) it measures
+4.95 ms per document (parse 0.37 ms, render 4.58 ms) against 132.8 ms per
+document for the single-request parse and render legs of the same run —
+26.8x lower, with the loaded host inflating both columns about tenfold
+against the 2026-12-20 receipt's 13.1-18.8 ms. The contract schema and
+checker, `MIGRATION.md` and `docs/CONTRACT.md` follow.
+
 The `parse` op accepts LaTeX beside MathML: `format: "latex"` converts the
 source through plurimath's facade (`plurimath_facade::parse(source, "latex")`)
 into the same Formula wire model and `formula_contract` the MathML parse

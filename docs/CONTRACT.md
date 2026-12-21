@@ -1,8 +1,8 @@
 # Facade wire contract, version 1
 
 This is the target portable contract. The Rust facade implements ABI 1 and
-schema 1 with shapes of its own: `negotiate`, `parse` and `render` succeed,
-and their envelopes differ from this document and from `contracts/` in the
+schema 1 with shapes of its own: `negotiate`, `parse`, `render` and `batch`
+succeed, and their envelopes differ from this document and from `contracts/` in the
 ways `MIGRATION.md` lists under "Where the target documents differ". A
 runtime follows the implementation (`crates/logifos/src/wire.rs`)
 until this document and the schemas are brought back in line with it. The
@@ -56,6 +56,7 @@ message. Unknown envelope fields are `INVALID_REQUEST`; unknown option keys are
 | `parse` | `format: mathml` or `latex`, `source: string` | `kind: syntax`, format, `syntax_contract`, opaque `value` |
 | `transform` | `format: mathml`, `direction: syntax_to_formula` or `formula_to_syntax`, `input`, `input_contract`, `output_contract` | `kind: formula` or `syntax` and matching external identity |
 | `render` | `formula`, `formula_contract`, `output: svg` or `png` | `kind: svg` only |
+| `batch` | `items`: a list of `parse` and `render` item envelopes (each item omits the version fields and options) | `items`: one result or typed refusal per item, in request order |
 
 Syntax-to-Formula and Formula-to-syntax conversions use the corresponding pinned
 input/output schema in that order. Parse returns syntax, not a separately
@@ -64,6 +65,14 @@ operations without bypassing either boundary. AsciiMath is not a v1 format;
 LaTeX converts through plurimath's facade and `parse` accepts it as
 `format: latex`. A request using a supported envelope with unsupported syntax
 receives `UNSUPPORTED_SYNTAX` from its owning implementation.
+
+`batch` runs many items under one request options block (the font resources are
+decoded and hash-verified once and the resolved faces are kept for every render
+item). An item is the `parse` or `render` envelope without the version fields
+and options; its slot in `items` is `{ok: true, result}` — the op's result
+shape unchanged — or `{ok: false, error}`, the typed refusal the single-op
+request would return for the same fields. One refused item never stops the
+rest; the batch envelope itself refuses typed before any item runs.
 
 `output: png` always returns `UNSUPPORTED_OUTPUT` from the core after envelope
 validation, before font loading or model/layout work. PNG belongs to runtime
@@ -92,6 +101,7 @@ advertised bound is `RESOURCE_LIMIT`. An invalid or raised requested ceiling is
 | Decoded bytes per font / total | 4,194,304 / 4,194,304 |
 | Entire response bytes | 8,388,608 |
 | Positioned glyphs | 100,000 |
+| Batch items | 1,024 |
 
 The request byte ceiling includes base64 expansion. JSON depth is checked before
 recursive decoding. The tree-node/depth and glyph bounds are enforced in the

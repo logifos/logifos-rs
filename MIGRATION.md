@@ -100,9 +100,10 @@ key is `UNKNOWN_OPTION`.
 
 | `op` | Required fields | Result |
 | --- | --- | --- |
-| `negotiate` | none | capabilities: `kind: "capabilities"`, `abi_versions`, `schema_versions`, `implemented_operations` (`negotiate`, `parse`, `render`), `outputs` (`["svg"]`), the pinned `formula_contract` identity, `syntax_contract: null`, and the effective `limits` |
+| `negotiate` | none | capabilities: `kind: "capabilities"`, `abi_versions`, `schema_versions`, `implemented_operations` (`negotiate`, `parse`, `render`, `batch`), `outputs` (`["svg"]`), the pinned `formula_contract` identity, `syntax_contract: null`, and the effective `limits` |
 | `parse` | `format: "mathml"` or `"latex"`, `source` (string) | `model` (the Formula wire model: `{class, fields}`) and the `formula_contract` identity it was encoded against |
 | `render` | `formula` (a Formula wire model), `formula_contract` (an identity), `output` (`"svg"` or `"png"`) | `svg` (string) |
+| `batch` | `items` (a list of `parse` and `render` item envelopes, at most `batch_items`) | `items`: one result per item, in request order |
 
 `parse`'s `format` names the notation plurimath's facade converts: `"mathml"`
 or `"latex"`. Any other value refuses `INVALID_REQUEST` at `/format`; a source
@@ -112,6 +113,20 @@ A contract identity is `{origin, revision, schema_path, sha256}`: a non-empty
 origin and schema path, a 40-hex-digit revision and a 64-hex-digit SHA-256.
 `render` accepts exactly the engine's pinned formula contract; anything else
 is `UNSUPPORTED_CONTRACT` at `/formula_contract`.
+
+`batch` (rs#235) runs many items under one request options block, so the font
+resources are decoded and hash-verified once and the resolved faces are kept
+for every render item of the batch. An item is `{op: "parse", format,
+source}` or `{op: "render", formula, formula_contract, output}` — the
+single-op envelope without the version fields and without options. The batch
+answer is `{"items": [...]}`: each entry is `{"ok": true, "result": ...}`
+(the op's result shape unchanged) or `{"ok": false, "error": {...}}` (the
+typed refusal the single-op request would return for the same fields, with
+its path: `/source`, `/format`, `/formula_contract`, `/output`,
+`/options/fonts`). One refused item never stops the rest. The batch envelope
+itself refuses typed (unknown operation, malformed item fields, limits, font
+identity, an oversized request or response) before any item runs. The
+stateless single-request path is unchanged.
 
 `transform` (`format`, `direction`, `input`, `input_contract`,
 `output_contract`) is recognized by the envelope and is not advertised: it
@@ -151,8 +166,9 @@ The limits, with their ceilings (the defaults):
 | `font_count` | 16 |
 | `font_bytes` | 4,194,304 |
 | `total_font_bytes` | 4,194,304 |
-| `response_bytes` | 1,048,576 |
+| `response_bytes` | 8,388,608 |
 | `glyphs` | 100,000 |
+| `batch_items` | 1,024 |
 
 ### Responses
 
@@ -204,9 +220,9 @@ the known differences are:
 * The target's results carry a `kind` (`syntax`, `formula`, `svg` or
   `capabilities`), and its svg result has `metrics` and `fonts_used` fields;
   the implementation's results are the three shapes in the table above.
-* The target's limits are `json_depth` 64, `source_bytes` 1,048,576 and
-  `response_bytes` 8,388,608; the implementation enforces 32, 65,536 and
-  1,048,576 (the others agree).
+* The target's limits are `json_depth` 64 and `source_bytes` 1,048,576; the
+  implementation enforces 32 and 65,536, and adds `batch_items` 1,024 (the
+  others agree).
 * The target's `stage` enum names `parse`, `transform`, `font`, `layout`,
   `svg` and `transport`; the implementation emits `decode` or `contract`.
   Its codes `INVALID_SOURCE`, `TRANSFORM_FAILED`, `WIRE_FAILED`,
@@ -220,6 +236,12 @@ the known differences are:
 
 ### Evolution
 
+* Unreleased - the `batch` operation (rs#235): many `parse`/`render` items in
+  one request under one shared options block (the font set decoded and
+  hash-verified once, the faces kept for each render item), with per-item
+  results or typed refusals; `implemented_operations` lists `batch`, the
+  `batch_items` limit (1,024) bounds the count, and the response ceiling
+  rises to 8,388,608 to match the request ceiling and the shipped schema.
 * Unreleased - a logifos extension: the styled wrapper
   `Math::Formula::Styled` carries the presentation hints the layout
   resolves, keyed by their MathML attribute spellings, and the writer emits
