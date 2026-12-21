@@ -70,9 +70,11 @@ becomes `logifos`, the single entry every runtime reaches. The crates
 (the crates.io 0.1.1 release names the same revision), so the published
 manifest depends on the registry crate. `.github/workflows/release.yml`
 (ported from parsanol-rs, with `release-plz.toml`) publishes through
-crates.io trusted publishing (`id-token: write`, no registry token). The
-publish is gated on a fontisan crates.io release (fontist/fontisan-rs#25;
-`logifos-layout`'s git dependency has no registry version), the first
+crates.io trusted publishing (`id-token: write`, no registry token).
+`logifos-layout`'s fontisan dependency carries the registry
+`version = "=0.1.0"` beside its git pin at the 0.1.0 release commit
+(fontisan is on crates.io; fontist/fontisan-rs#25), so the published
+manifest depends on the registry crate. The publish is gated on the first
 publish of each crate and the trusted-publisher registration; CI's publish
 check dry-runs `logifos-json`.
 
