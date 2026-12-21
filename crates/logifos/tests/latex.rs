@@ -2,6 +2,7 @@
 //! facade into the same Formula wire model and contract (rs#211), and an
 //! unknown notation still refuses at `/format`.
 
+#[allow(dead_code)]
 mod support;
 
 use base64::{engine::general_purpose::STANDARD, Engine};

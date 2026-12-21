@@ -19,7 +19,7 @@ rustup run 1.95.0 cargo fetch --locked
 # hashes). A fixed linear-memory ceiling bounds growth. Traps require a fresh
 # instance.
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
-flags=(--remap-path-prefix="$cargo_home=/cargo" --remap-path-prefix="$(cd -- "$cargo_home" && pwd -P)=/cargo" --remap-path-prefix="$repo_root=/source" -C link-arg=--max-memory=67108864)
+flags=(--remap-path-prefix="$cargo_home=/cargo" --remap-path-prefix="$(cd -- "$cargo_home" && pwd -P)=/cargo" --remap-path-prefix="$repo_root=/source" -C link-arg=--max-memory=268435456)
 unset RUSTFLAGS
 export CARGO_ENCODED_RUSTFLAGS="$(IFS=$'\037'; echo "${flags[*]}")"
 rustup run 1.95.0 cargo build --release --package logifos-wasm --target wasm32-unknown-unknown --locked -j 2

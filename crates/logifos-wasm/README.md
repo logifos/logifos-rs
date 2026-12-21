@@ -6,7 +6,7 @@ This unpublished MIT crate wraps `logifos`; all JSON decoding belongs to
 refuses `UNPINNED_CONTRACT` and PNG `UNSUPPORTED_OUTPUT`. The Formula contract
 is the engine's pin and `parse` returns the model with it. Native and WASM share
 these wire envelopes and errors, independently of their memory-ownership APIs.
-The linear memory is capped at 64 MiB: the decoder's value budget (250,000
+The linear memory is capped at 256 MiB: the decoder's value budget (250,000
 values) refuses a request whose decoded JSON would outgrow it with a typed
 `RESOURCE_LIMIT` before the allocation, so the instance keeps answering (#163).
 
@@ -28,7 +28,7 @@ bash scripts/check-wasm.sh "$TMPDIR/wasm-candidate"
 
 The repository stays on `stable`; only the WASM build selects Rust 1.95.0.
 The output directory must be new. The build fetches the lockfile, uses the pinned tool versions,
-`--locked`, release optimization and a 64 MiB linear-memory maximum, and remaps
+`--locked`, release optimization and a 256 MiB linear-memory maximum, and remaps
 the cargo home and the checkout to fixed names, so the bytes do not depend on
 where a machine keeps them. The host toolchain still decides them: a build on
 another host triple differs in the standard library's symbol hashes. It emits
@@ -96,7 +96,7 @@ measurements for each tested candidate. These observations qualify the
 transport budget only: rendering and browser resource or performance budgets
 require their own measurements. The request budget is qualified against the
 memory ceiling: the decoder's value budget refuses a request whose decoded
-JSON would outgrow the 64 MiB linear memory with a typed `RESOURCE_LIMIT`
+JSON would outgrow the 256 MiB linear memory with a typed `RESOURCE_LIMIT`
 before the allocation, and the transport test checks the instance keeps
 answering afterwards (#163).
 The checker also compares native wire results and rejects tampered receipts.
