@@ -45,7 +45,8 @@ pub struct SvgOptions {
     /// Optional six-digit RGB hex fill painted behind the whole viewport.
     pub background: Option<String>,
     /// Optional plain text written to a `<desc>` element, the alternative-text
-    /// channel for the equation.
+    /// channel for the equation. With it the root `<svg>` is an accessible
+    /// image: `role="img"` and `aria-label` carry the same text.
     pub desc: Option<String>,
 }
 
@@ -204,7 +205,7 @@ pub fn emit(
         base.height() + padding * 2.0,
     )?;
     let mut svg = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}px\" height=\"{}px\" viewBox=\"{} {} {} {}\">",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}px\" height=\"{}px\" viewBox=\"{} {} {} {}\"",
         number(viewport.width()),
         number(viewport.height()),
         number(viewport.origin().x()),
@@ -212,6 +213,14 @@ pub fn emit(
         number(viewport.width()),
         number(viewport.height()),
     );
+    // Alternative text makes the root an accessible image: assistive
+    // technology announces the label without the `<desc>` fallback.
+    if let Some(desc) = &options.desc {
+        svg.push_str(" role=\"img\" aria-label=\"");
+        escape_attribute(desc, &mut svg);
+        svg.push('"');
+    }
+    svg.push('>');
     if let Some(title) = &options.title {
         svg.push_str("<title>");
         escape_text(title, &mut svg);
@@ -461,6 +470,24 @@ fn escape_text(text: &str, output: &mut String) {
             '"' => output.push_str("&quot;"),
             '\'' => output.push_str("&apos;"),
             '\r' => output.push_str("&#13;"),
+            _ => output.push(value),
+        }
+    }
+}
+
+/// Attribute values additionally reference-encode the whitespace an XML parser
+/// would otherwise normalize to spaces.
+fn escape_attribute(text: &str, output: &mut String) {
+    for value in text.chars() {
+        match value {
+            '&' => output.push_str("&amp;"),
+            '<' => output.push_str("&lt;"),
+            '>' => output.push_str("&gt;"),
+            '"' => output.push_str("&quot;"),
+            '\'' => output.push_str("&apos;"),
+            '\r' => output.push_str("&#13;"),
+            '\n' => output.push_str("&#10;"),
+            '\t' => output.push_str("&#9;"),
             _ => output.push(value),
         }
     }

@@ -6,6 +6,7 @@
 //! never touches them.
 
 pub mod operator;
+pub mod speech;
 
 mod presentation;
 pub use presentation::{
