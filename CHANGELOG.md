@@ -12,8 +12,7 @@ a provider holding both grading faces: 151 of 673 render with the other face
 supplied beside the refused-from face, 522 still refuse across 150 distinct
 characters (Arabic letterforms and digits, Mathematical Arabic alphanumerics,
 the stretchy accent pieces U+FE37/U+FE38 and a few CJK symbols); the audit
-skips the wire-model `katex-wire` corpus it cannot extract, and handles the
-aggregate refusal count (685 named-graded vs 697 total) in the doc.
+skips the wire-model `katex-wire` corpus it cannot extract.
 
 Accessibility (rs#236): alternative text makes the emitted `<svg>` an
 accessible image — the root carries `role="img"` and `aria-label` with the
