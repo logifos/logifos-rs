@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+The facade crate is renamed to the bare name `logifos`: `logifos-facade`
+becomes `logifos`, the single entry every runtime reaches. The crates
+`logifos`, `logifos-model`, `logifos-layout`, `logifos-svg` and
+`logifos-json` lose `publish = false` and carry crates.io metadata
+(descriptions, path dependency versions at 0.1.1); `logifos`'s
+`plurimath-facade` dependency pins `version = "=0.1.1"` beside its git rev
+(the crates.io 0.1.1 release names the same revision), so the published
+manifest depends on the registry crate. `.github/workflows/release.yml`
+(ported from parsanol-rs, with `release-plz.toml`) publishes through
+crates.io trusted publishing (`id-token: write`, no registry token). The
+publish is gated on a fontisan crates.io release (fontist/fontisan-rs#25;
+`logifos-layout`'s git dependency has no registry version), the first
+publish of each crate and the trusted-publisher registration; CI's publish
+check dry-runs `logifos-json`.
+
 The head-to-head timing harness adds a logifos column to the LaTeX corpus
 and a 2026-12-20 receipt (`benchmarks/sota/results/2026-12-20-render.md`).
 The `throughput` example takes `format: "latex"` cases (the plurimath LaTeX

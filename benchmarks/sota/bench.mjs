@@ -114,7 +114,7 @@ function logifosLeg(cases) {
   );
   const build = spawnSync(
     'cargo',
-    ['build', '--release', '--quiet', '-p', 'logifos-facade', '--example', 'throughput'],
+    ['build', '--release', '--quiet', '-p', 'logifos', '--example', 'throughput'],
     { cwd: root, stdio: 'inherit' },
   );
   if (build.status !== 0) throw new Error('the throughput example did not build');

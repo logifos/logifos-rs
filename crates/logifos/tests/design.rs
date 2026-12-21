@@ -6,7 +6,7 @@
 mod support;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use logifos_facade::request_json;
+use logifos::request_json;
 use logifos_model::FORMULA_CONTRACT;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

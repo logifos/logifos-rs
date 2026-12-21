@@ -87,7 +87,7 @@ Options map:
 
 ## The wire contract as implemented (ABI 1, schema 1)
 
-The normative statement is `crates/logifos-facade/src/wire.rs`; every
+The normative statement is `crates/logifos/src/wire.rs`; every
 runtime (the Ruby gem, logifos-ts over WASM, logifos-python, the raw FFI)
 enters through it. Messages are length-delimited UTF-8 JSON.
 

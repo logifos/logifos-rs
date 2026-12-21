@@ -1,17 +1,18 @@
 [package]
-publish = false
 name = "logifos-model"
+description = "The Logifos Formula model: the typed Plurimath Formula tree and its wire encode and decode"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
+documentation = "https://docs.rs/logifos-model"
 
 # Reserved bounded-JSON boundary until model input is wired through the facade.
 [package.metadata.cargo-machete]
 ignored = ["logifos-json"]
 
 [dependencies]
-logifos-json = { path = "../logifos-json" }
+logifos-json = { path = "../logifos-json", version = "0.1.1" }
 serde_json = { workspace = true }

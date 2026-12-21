@@ -17,7 +17,7 @@
 mod support;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use logifos_facade::request_json;
+use logifos::request_json;
 use logifos_layout::font::{FontFace, FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutOptions};
 use logifos_model::Formula;

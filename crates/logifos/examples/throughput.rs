@@ -41,7 +41,7 @@ type Timed = Result<usize, String>;
 
 fn request(value: &Value) -> Value {
     let bytes = value.to_string().into_bytes();
-    serde_json::from_slice(&logifos_facade::request_bytes(&bytes)).expect("a JSON envelope")
+    serde_json::from_slice(&logifos::request_bytes(&bytes)).expect("a JSON envelope")
 }
 
 /// The least wall time of `runs` calls, with the last reply.
@@ -154,10 +154,10 @@ fn main() {
         }
 
         let (parse_ns, _) = min_of(boundary_runs, || {
-            black_box(logifos_facade::request_bytes(&parse_request)).len()
+            black_box(logifos::request_bytes(&parse_request)).len()
         });
         let (render_ns, svg_bytes) = min_of(boundary_runs, || {
-            black_box(logifos_facade::request_bytes(&render_request)).len()
+            black_box(logifos::request_bytes(&render_request)).len()
         });
         let mut loaded = FontProvider::new(
             &[FontResource {

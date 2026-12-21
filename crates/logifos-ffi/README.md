@@ -2,7 +2,7 @@
 
 `logifos-ffi` is an unpublished `cdylib` packaging crate. Native exports and
 allocation ownership live here; all JSON request behavior lives in
-`logifos-facade`, and decoding goes through `logifos-json`.
+`logifos`, and decoding goes through `logifos-json`.
 
 [include/logifos.h](include/logifos.h) declares ABI 1. Query
 `logifos_abi_version`, `logifos_schema_version`, `logifos_engine_version` and

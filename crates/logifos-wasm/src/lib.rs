@@ -12,11 +12,11 @@ use wasm_bindgen::prelude::*;
 /// exhaustion or an unexpected trap invalidates the instance; recreate it.
 #[wasm_bindgen]
 pub fn request_json(bytes: &[u8]) -> Vec<u8> {
-    logifos_facade::request_bytes(bytes)
+    logifos::request_bytes(bytes)
 }
 
 /// Allows JavaScript to reject excessive input before bindgen copies it.
 #[wasm_bindgen]
 pub fn max_request_bytes() -> usize {
-    logifos_facade::MAX_REQUEST_BYTES
+    logifos::MAX_REQUEST_BYTES
 }

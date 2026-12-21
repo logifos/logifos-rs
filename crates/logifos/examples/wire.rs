@@ -4,7 +4,7 @@ use std::io::{self, Read, Write};
 fn main() -> io::Result<()> {
     let mut input = Vec::new();
     io::stdin()
-        .take((logifos_facade::MAX_REQUEST_BYTES + 1) as u64)
+        .take((logifos::MAX_REQUEST_BYTES + 1) as u64)
         .read_to_end(&mut input)?;
-    io::stdout().write_all(&logifos_facade::request_bytes(&input))
+    io::stdout().write_all(&logifos::request_bytes(&input))
 }

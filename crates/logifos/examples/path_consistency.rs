@@ -13,7 +13,7 @@
 //! each disagreement are listed last.
 //!
 //! ```sh
-//! cargo run -p logifos-facade --example path_consistency
+//! cargo run -p logifos --example path_consistency
 //! ```
 use base64::{engine::general_purpose::STANDARD, Engine};
 use logifos_layout::font::{FontProvider, FontResource};
@@ -57,7 +57,7 @@ fn native(bytes: &[u8], fonts: &mut FontProvider) -> Result<(Formula, String), S
 
 fn facade(source: &str, hash: &str, font: &str) -> Result<String, String> {
     let request = |value: &Value| -> Value {
-        serde_json::from_slice(&logifos_facade::request_bytes(value.to_string().as_bytes()))
+        serde_json::from_slice(&logifos::request_bytes(value.to_string().as_bytes()))
             .expect("a JSON envelope")
     };
     let parsed = request(&json!({

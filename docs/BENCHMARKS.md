@@ -116,7 +116,7 @@ parse and render requests together (shared means, on the loaded host).
 
 ## The pipeline bench
 
-`cargo bench -p logifos-facade --bench pipeline` times each stage over six
+`cargo bench -p logifos --bench pipeline` times each stage over six
 construct families and the facade's boundary end to end; CI keeps a criterion
 baseline per commit and the docs dashboard publishes the reports. One local
 run (release, medians):
@@ -137,7 +137,7 @@ builds `serde_json::Value` trees with fresh strings for every node.
 ## Running
 
 ```sh
-cargo bench -p logifos-facade --bench pipeline            # the stage timings
+cargo bench -p logifos --bench pipeline            # the stage timings
 node benchmarks/sota/bench.mjs                            # a dated head-to-head receipt
 ```
 

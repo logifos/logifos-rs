@@ -11,7 +11,7 @@ repository.workspace = true
 [dependencies]
 plurimath-facade = { git = "https://github.com/plurimath/plurimath-rs", rev = "1b814417eca56434b3b47762617217d9a6b80475" }
 logifos-json = { path = "../logifos-json" }
-logifos-facade = { path = "../logifos-facade" }
+logifos = { path = "../logifos" }
 logifos-layout = { path = "../logifos-layout" }
 logifos-model = { path = "../logifos-model" }
 logifos-svg = { path = "../logifos-svg" }
