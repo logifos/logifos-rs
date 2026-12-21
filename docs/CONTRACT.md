@@ -53,16 +53,17 @@ message. Unknown envelope fields are `INVALID_REQUEST`; unknown option keys are
 
 | Operation | Required operation fields | Qualified result |
 | --- | --- | --- |
-| `parse` | `format: mathml`, `source: string` | `kind: syntax`, format, `syntax_contract`, opaque `value` |
+| `parse` | `format: mathml` or `latex`, `source: string` | `kind: syntax`, format, `syntax_contract`, opaque `value` |
 | `transform` | `format: mathml`, `direction: syntax_to_formula` or `formula_to_syntax`, `input`, `input_contract`, `output_contract` | `kind: formula` or `syntax` and matching external identity |
 | `render` | `formula`, `formula_contract`, `output: svg` or `png` | `kind: svg` only |
 
 Syntax-to-Formula and Formula-to-syntax conversions use the corresponding pinned
 input/output schema in that order. Parse returns syntax, not a separately
 invented Formula mapping. A later facade convenience API may compose these
-operations without bypassing either boundary. LaTeX and AsciiMath are not v1
-formats. A request using a supported envelope with unsupported syntax receives
-`UNSUPPORTED_SYNTAX` from its owning implementation.
+operations without bypassing either boundary. AsciiMath is not a v1 format;
+LaTeX converts through plurimath's facade and `parse` accepts it as
+`format: latex`. A request using a supported envelope with unsupported syntax
+receives `UNSUPPORTED_SYNTAX` from its owning implementation.
 
 `output: png` always returns `UNSUPPORTED_OUTPUT` from the core after envelope
 validation, before font loading or model/layout work. PNG belongs to runtime

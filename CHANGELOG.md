@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+The `parse` op accepts LaTeX beside MathML: `format: "latex"` converts the
+source through plurimath's facade (`plurimath_facade::parse(source, "latex")`)
+into the same Formula wire model and `formula_contract` the MathML parse
+returns. Any other format still refuses `INVALID_REQUEST` at `/format`, a
+source the conversion refuses is `INVALID_SOURCE` at `/source`, and
+`transform` keeps its `mathml` gate. The contract schema, the contract
+checker's cases and `docs/CONTRACT.md`/`MIGRATION.md` follow (rs#234).
+
 The facade crate is renamed to the bare name `logifos`: `logifos-facade`
 becomes `logifos`, the single entry every runtime reaches. The crates
 `logifos`, `logifos-model`, `logifos-layout`, `logifos-svg` and

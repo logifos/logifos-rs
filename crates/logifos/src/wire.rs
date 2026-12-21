@@ -633,22 +633,24 @@ pub(super) fn handle(request: &Value, bytes: &[u8]) -> Result<Value> {
         }
     }
     match operation {
-        "parse" | "transform" => {
+        "parse" => {
+            if !matches!(request["format"].as_str(), Some("mathml") | Some("latex")) {
+                return Err(invalid("/format"));
+            }
+            text(&request["source"], "/source")?;
+        }
+        "transform" => {
             if request["format"] != "mathml" {
                 return Err(invalid("/format"));
             }
-            if operation == "parse" {
-                text(&request["source"], "/source")?;
-            } else {
-                if !["syntax_to_formula", "formula_to_syntax"]
-                    .contains(&text(&request["direction"], "/direction")?)
-                {
-                    return Err(invalid("/direction"));
-                }
-                object(&request["input"], "/input")?;
-                identity(&request["input_contract"], "/input_contract")?;
-                identity(&request["output_contract"], "/output_contract")?;
+            if !["syntax_to_formula", "formula_to_syntax"]
+                .contains(&text(&request["direction"], "/direction")?)
+            {
+                return Err(invalid("/direction"));
             }
+            object(&request["input"], "/input")?;
+            identity(&request["input_contract"], "/input_contract")?;
+            identity(&request["output_contract"], "/output_contract")?;
         }
         "render" => {
             object(&request["formula"], "/formula")?;
@@ -746,9 +748,10 @@ fn execute(
             "limits":limits.as_value()}),
         "parse" => {
             let source = text(&request["source"], "/source")?;
+            let format = text(&request["format"], "/format")?;
             // The conversion is plurimath's: its facade parses the notation
             // into the Formula model this boundary re-exports (rs#211).
-            let model = plurimath_facade::parse(source, "mathml").map_err(|error| {
+            let model = plurimath_facade::parse(source, format).map_err(|error| {
                 let mut failure = fail("INVALID_SOURCE", "/source");
                 let message = error
                     .get("message")

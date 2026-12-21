@@ -23,6 +23,8 @@ def run():
     def request(name, value, code=None):
         cases.append((name, check.validate_request, value if isinstance(value, bytes) else raw(value), code))
     request('parse-unicode', parse)
+    request('parse-latex', {**parse, 'format': 'latex', 'source': 'x + 1'})
+    request('parse-format-unknown', {**parse, 'format': 'asciimath'}, 'INVALID_REQUEST')
     request('negotiate-envelope', negotiate)
     request('unknown-schema', {**parse, 'schema_version': 2}, 'UNSUPPORTED_SCHEMA')
     request('bool-schema', {**parse, 'schema_version': True}, 'UNSUPPORTED_SCHEMA')
