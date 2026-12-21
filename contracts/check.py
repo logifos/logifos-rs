@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent
 LIMITS = {'request_bytes': 8388608, 'json_depth': 64, 'source_bytes': 1048576,
           'tree_nodes': 100000, 'tree_depth': 128, 'font_count': 16,
           'font_bytes': 4194304, 'total_font_bytes': 4194304,
-          'response_bytes': 8388608, 'glyphs': 100000}
+          'response_bytes': 8388608, 'glyphs': 100000, 'batch_items': 1024}
 
 
 class Invalid(ValueError):
@@ -363,6 +363,19 @@ def validate_request(raw):
     pins = json.loads((ROOT / 'pins.json').read_text())
     if value['op'] == 'render':
         external_pin(value['formula_contract'], 'formula', pins)
+    if value['op'] == 'batch':
+        if len(value['items']) > limits['batch_items']:
+            fail('RESOURCE_LIMIT', '/items', 'batch item limit exceeded')
+        for index, item in enumerate(value['items']):
+            path = '/items/' + str(index)
+            if item['op'] == 'render' and item['output'] == 'png':
+                fail('UNSUPPORTED_OUTPUT', path + '/output', 'PNG is unavailable in the core')
+            if item['op'] == 'parse' and len(item['source'].encode('utf-8')) > limits['source_bytes']:
+                fail('RESOURCE_LIMIT', path + '/source', 'source byte limit exceeded')
+            if item['op'] == 'render' and not fonts:
+                fail('MISSING_FONT', '/options/fonts', 'rendering requires caller-provided fonts')
+            if item['op'] == 'render':
+                external_pin(item['formula_contract'], 'formula', pins)
     if value['op'] == 'transform':
         names = ['mathml_syntax', 'formula'] if value['direction'] == 'syntax_to_formula' else ['formula', 'mathml_syntax']
         external_pin(value['input_contract'], names[0], pins)

@@ -24,7 +24,7 @@ const transform = { ...negotiate, op: 'transform', format: 'mathml', direction: 
 // The result shapes as the facade implements them (MIGRATION.md, "The wire
 // contract as implemented"): capabilities carry a kind; parse and render do not.
 const RESULTS = ['abi_versions,formula_contract,implemented_operations,kind,limits,outputs,schema_versions,syntax_contract',
-    'formula_contract,model', 'svg'];
+    'formula_contract,model', 'svg', 'items'];
 const wire = value => value instanceof Uint8Array ? value : encoder.encode(typeof value === 'string' ? value : JSON.stringify(value));
 function reply(value, runtime = node) {
     const input = wire(value);
@@ -59,7 +59,7 @@ test('negotiate: exact wire versions, the implemented operations, isolated per-c
     const capabilities = reply(negotiate).result;
     assert.equal(capabilities.kind, 'capabilities');
     assert.deepEqual([capabilities.abi_versions, capabilities.schema_versions], [[1], [1]]);
-    assert.deepEqual(capabilities.implemented_operations, ['negotiate', 'parse', 'render']);
+    assert.deepEqual(capabilities.implemented_operations, ['negotiate', 'parse', 'render', 'batch']);
     assert.deepEqual(capabilities.outputs, ['svg']);
     // The Formula contract the engine pins; the MathML syntax pin stays null.
     assert.match(capabilities.formula_contract.revision, /^[0-9a-f]{40}$/);
@@ -113,6 +113,20 @@ test('refusal: parse refuses typed, render needs a font and the pinned contract,
     assert.equal(latex.result.model.class, 'Math::Formula');
     refuses({ ...parse, format: 'latex', source: '\\frac{a}{' }, 'INVALID_SOURCE');
     refuses({ ...parse, format: 'asciimath' }, 'INVALID_REQUEST');
+    // A batch carries many items under one options block: each item answers
+    // with its own result or typed refusal and the batch continues.
+    const batch = reply({ ...negotiate, op: 'batch', items: [
+        { op: 'parse', format: 'mathml', source: '<math/>' },
+        { op: 'parse', format: 'latex', source: '\\frac{a}{' },
+        { op: 'parse', format: 'asciimath', source: 'x' },
+    ] });
+    assert.equal(batch.ok, true);
+    assert.equal(batch.result.items.length, 3);
+    assert.equal(batch.result.items[0].ok, true);
+    assert.equal(batch.result.items[1].error.code, 'INVALID_SOURCE');
+    assert.equal(batch.result.items[1].error.path, '/source');
+    assert.equal(batch.result.items[2].error.code, 'INVALID_REQUEST');
+    refuses({ ...negotiate, op: 'batch', items: 'x' }, 'INVALID_REQUEST');
     refuses(transform, 'UNPINNED_CONTRACT');
 });
 

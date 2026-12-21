@@ -15,6 +15,9 @@
 //! facade's `parse` op takes MathML only): it times the plurimath LaTeX
 //! conversion followed by the native stages, the end-to-end path the LaTeX
 //! corpus grades, and reports `hot_ns`, `native_refused` and `output_bytes`.
+//! After the per-case lines, a summary `{"batch": {...}}` line times the
+//! same boundary work in page-sized `batch` requests (rs#235), each chunk
+//! one request with one font set, against the per-case columns.
 use base64::{engine::general_purpose::STANDARD, Engine};
 use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutOptions};
@@ -71,6 +74,9 @@ fn main() {
     // The engine's version leads, so a receipt can name it.
     println!("{}", json!({"engine": env!("CARGO_PKG_VERSION")}));
 
+    // The boundary-rendered cases, packed into batch chunks at the end:
+    // (source, single-request response bytes), for the chunk budget.
+    let mut boundary_cases: Vec<(String, usize)> = Vec::new();
     for case in document["cases"].as_array().expect("cases") {
         let id = case["id"].as_str().unwrap_or("");
         let source = case["source"].as_str().unwrap_or("");
@@ -159,6 +165,7 @@ fn main() {
         let (render_ns, svg_bytes) = min_of(boundary_runs, || {
             black_box(logifos::request_bytes(&render_request)).len()
         });
+        boundary_cases.push((source.to_owned(), svg_bytes));
         let mut loaded = FontProvider::new(
             &[FontResource {
                 id: "bench",
@@ -199,6 +206,128 @@ fn main() {
                 // written. The refusal is reported, never hidden.
                 "hot_ns": hot.as_ref().ok().map(|_| hot_ns),
                 "native_refused": hot.as_ref().err(),
+            })
+        );
+    }
+
+    // The batch leg (rs#235): the same boundary work in page-sized batch
+    // requests, one shared options block and one font set per chunk. A chunk
+    // stays inside the request and response ceilings: at most
+    // BATCH_CHUNK_ITEMS items, BATCH_CHUNK_SOURCE_BYTES of sources (the font
+    // rides beside them), and BATCH_CHUNK_RESPONSE_BYTES of the single-pass
+    // output bytes.
+    const BATCH_CHUNK_ITEMS: usize = 64;
+    const BATCH_CHUNK_SOURCE_BYTES: usize = 512 * 1024;
+    const BATCH_CHUNK_RESPONSE_BYTES: usize = 4 << 20;
+    let mut chunks: Vec<Vec<usize>> = Vec::new();
+    let mut chunk: Vec<usize> = Vec::new();
+    let mut chunk_source = 0usize;
+    let mut chunk_response = 0usize;
+    for (index, (source, response)) in boundary_cases.iter().enumerate() {
+        let over = !chunk.is_empty()
+            && (chunk.len() >= BATCH_CHUNK_ITEMS
+                || chunk_source + source.len() > BATCH_CHUNK_SOURCE_BYTES
+                || chunk_response + response > BATCH_CHUNK_RESPONSE_BYTES);
+        if over {
+            chunks.push(std::mem::take(&mut chunk));
+            chunk_source = 0;
+            chunk_response = 0;
+        }
+        chunk.push(index);
+        chunk_source += source.len();
+        chunk_response += response;
+    }
+    if !chunk.is_empty() {
+        chunks.push(chunk);
+    }
+    let font_base64 = STANDARD.encode(&font);
+    let mut batch_cases = 0usize;
+    let mut batch_parse_ns = 0u128;
+    let mut batch_render_ns = 0u128;
+    let mut batch_refused = 0usize;
+    let mut batch_response_bytes = 0usize;
+    for chunk in &chunks {
+        let parse_request = json!({
+            "abi_version": 1, "schema_version": 1, "op": "batch",
+            "items": chunk.iter().map(|&index| json!({
+                "op": "parse", "format": "mathml", "source": boundary_cases[index].0,
+            })).collect::<Vec<_>>(),
+        })
+        .to_string()
+        .into_bytes();
+        let (parse_ns, parse_reply) = min_of(boundary_runs, || {
+            black_box(logifos::request_bytes(&parse_request))
+        });
+        let reply: Value = serde_json::from_slice(&parse_reply).expect("a JSON envelope");
+        if reply["ok"] != true {
+            batch_refused += chunk.len();
+            continue;
+        }
+        let items = reply["result"]["items"].as_array().expect("batch items");
+        let render_items: Vec<Value> = items
+            .iter()
+            .filter(|item| item["ok"] == true)
+            .map(|item| {
+                json!({
+                    "op": "render",
+                    "formula": item["result"]["model"],
+                    "formula_contract": item["result"]["formula_contract"],
+                    "output": "svg",
+                })
+            })
+            .collect();
+        let render_count = render_items.len();
+        if render_count < items.len() {
+            batch_refused += items.len() - render_count;
+        }
+        let render_request = json!({
+            "abi_version": 1, "schema_version": 1, "op": "batch",
+            "items": render_items,
+            "options": {
+                "fonts": [{
+                    "id": font_id,
+                    "sha256": hash,
+                    "bytes_base64": font_base64,
+                    "face_index": 0,
+                }],
+                "fallback_order": [font_id],
+            },
+        })
+        .to_string()
+        .into_bytes();
+        let (render_ns, render_reply) = min_of(boundary_runs, || {
+            black_box(logifos::request_bytes(&render_request))
+        });
+        let reply: Value = serde_json::from_slice(&render_reply).expect("a JSON envelope");
+        batch_parse_ns += parse_ns;
+        batch_render_ns += render_ns;
+        batch_response_bytes += render_reply.len();
+        match reply["result"]["items"].as_array() {
+            Some(items) if reply["ok"] == true => {
+                let rendered = items.iter().filter(|item| item["ok"] == true).count();
+                batch_cases += rendered;
+                batch_refused += items.len() - rendered;
+            }
+            _ => batch_refused += render_count,
+        }
+    }
+    if batch_cases > 0 {
+        println!(
+            "{}",
+            json!({
+                "batch": {
+                    "cases": batch_cases,
+                    "chunks": chunks.len(),
+                    "chunk_items_max": BATCH_CHUNK_ITEMS,
+                    "refused": batch_refused,
+                    "boundary_runs": boundary_runs,
+                    "parse_ns": batch_parse_ns,
+                    "render_ns": batch_render_ns,
+                    "per_document_parse_ns": batch_parse_ns / batch_cases as u128,
+                    "per_document_render_ns": batch_render_ns / batch_cases as u128,
+                    "per_document_ns": (batch_parse_ns + batch_render_ns) / batch_cases as u128,
+                    "response_bytes": batch_response_bytes,
+                }
             })
         );
     }

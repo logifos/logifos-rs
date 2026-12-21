@@ -74,6 +74,12 @@ impl Failure {
         json!({"abi_version":1,"schema_version":1,"ok":false,"error":{
             "code":self.code,"message":self.message,"path":self.path,"stage":self.stage}})
     }
+    /// A batch item's refusal: the same typed error the single-op request
+    /// would return, carried in the item's result slot so the batch continues.
+    pub(super) fn item_response(&self) -> Value {
+        json!({"ok":false,"error":{
+            "code":self.code,"message":self.message,"path":self.path,"stage":self.stage}})
+    }
 }
 type Result<T> = std::result::Result<T, Failure>;
 fn fail(code: &'static str, path: &str) -> Failure {
@@ -558,6 +564,9 @@ const CEILINGS: &[(&str, u64)] = &[
     ("total_font_bytes", 4_194_304),
     ("response_bytes", super::MAX_RESPONSE_BYTES as u64),
     ("glyphs", 100_000),
+    // One batch request's item count: a page-sized set of documents fits with
+    // room to spare, and the request ceiling bounds the rest.
+    ("batch_items", 1024),
 ];
 pub(super) struct Limits(Value);
 impl Default for Limits {
@@ -640,6 +649,7 @@ pub(super) fn handle(request: &Value, bytes: &[u8]) -> Result<Value> {
             "output_contract",
         ],
         "render" => &["formula", "formula_contract", "output"],
+        "batch" => &["items"],
         _ => return Err(invalid("/op")),
     };
     let mut fields = vec!["abi_version", "schema_version", "op", "options"];
@@ -676,6 +686,9 @@ pub(super) fn handle(request: &Value, bytes: &[u8]) -> Result<Value> {
             if !["svg", "png"].contains(&text(&request["output"], "/output")?) {
                 return Err(invalid("/output"));
             }
+        }
+        "batch" if !request["items"].is_array() => {
+            return Err(invalid("/items"));
         }
         _ => {}
     }
@@ -761,120 +774,42 @@ fn execute(
     let font_count = validated_fonts.len();
     let result = match operation {
         "negotiate" => json!({"kind":"capabilities", "abi_versions":[1],"schema_versions":[1],
-            "implemented_operations":["negotiate","parse","render"],"outputs":["svg"],
+            "implemented_operations":["negotiate","parse","render","batch"],"outputs":["svg"],
             "formula_contract":formula_contract_value(),"syntax_contract":null,
             "limits":limits.as_value()}),
         "parse" => {
             let source = text(&request["source"], "/source")?;
             let format = text(&request["format"], "/format")?;
-            // The conversion is plurimath's: its facade parses the notation
-            // into the Formula model this boundary re-exports (rs#211).
-            let model = plurimath_facade::parse(source, format).map_err(|error| {
-                let mut failure = fail("INVALID_SOURCE", "/source");
-                let message = error
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("invalid source");
-                failure.message = bounded_message(format!("parse failed: {message}"));
-                failure
-            })?;
-            return Ok(json!({"model": model, "formula_contract": formula_contract_value()}));
+            return parse_source(source, format);
         }
         "render" if font_count == 0 => return Err(fail("MISSING_FONT", "/options/fonts")),
         "render" => {
-            if !contract_pinned(&request["formula_contract"]) {
-                return Err(fail("UNSUPPORTED_CONTRACT", "/formula_contract"));
+            let mut faces = None;
+            return render_formula(
+                &request["formula"],
+                &request["formula_contract"],
+                options,
+                design,
+                &validated_fonts,
+                &mut faces,
+            );
+        }
+        "batch" => {
+            let items = request["items"]
+                .as_array()
+                .ok_or_else(|| invalid("/items"))?;
+            if items.len() > limits.get("batch_items") {
+                return Err(fail("RESOURCE_LIMIT", "/items"));
             }
-            let formula = Formula::from_wire(
-                request["formula"]
-                    .as_object()
-                    .ok_or_else(|| fail("INVALID_REQUEST", "/formula"))?,
-            )
-            .map_err(|_| fail("INVALID_FORMULA", "/formula"))?;
-            let owned = validated_fonts;
-            let order: Vec<&str> = options
-                .get("fallback_order")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .collect();
-            // Faces come from the verified content-addressed cache when the
-            // same (sha256, face_index) was parsed before; the parse is the
-            // per-request cost that mattered (rs#153). The bytes' hash was
-            // already checked in `fonts`, so a hit serves exactly the bytes
-            // the caller sent.
-            let mut faces = Vec::with_capacity(order.len());
-            for id in &order {
-                let resource = owned
-                    .iter()
-                    .find(|(resource_id, ..)| resource_id == id)
-                    .ok_or_else(|| fail("INVALID_FONT", "/options/fallback_order"))?;
-                let key = (resource.1.clone(), resource.3);
-                let mut cache = face_cache()
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                let face = match cache.get(&key) {
-                    Some(face) => face.clone(),
-                    None => {
-                        let face = Arc::new(
-                            FontFace::load(&resource.2, resource.3)
-                                .map_err(|_| fail("INVALID_FONT", "/options/fonts"))?,
-                        );
-                        if cache.len() >= FACE_CACHE_ENTRIES {
-                            cache.clear();
-                        }
-                        cache.insert(key, face.clone());
-                        face
-                    }
-                };
-                faces.push(((*id).to_owned(), face));
+            let mut faces = None;
+            let mut results = Vec::with_capacity(items.len());
+            for item in items {
+                match batch_item(item, options, limits, design, &validated_fonts, &mut faces) {
+                    Ok(result) => results.push(json!({"ok": true, "result": result})),
+                    Err(failure) => results.push(failure.item_response()),
+                }
             }
-            let mut provider = FontProvider::from_faces(faces);
-            provider.set_design(design.design.clone());
-            let font_size_px = options
-                .get("font_size_px")
-                .and_then(Value::as_f64)
-                .unwrap_or(24.0);
-            let options_layout = LayoutOptions {
-                font_size_px,
-                script_level: 0,
-                display: options.get("display") == Some(&json!("block")),
-            };
-            let laid =
-                layout_formula(&formula, &mut provider, options_layout).map_err(|error| {
-                    let mut failure = fail(error.code(), "");
-                    failure.message = bounded_message(format!("layout failed: {error}"));
-                    failure
-                })?;
-            let color = options
-                .get("color")
-                .and_then(Value::as_str)
-                .unwrap_or("#000000");
-            let desc = match design.alt_text {
-                AltText::None => None,
-                AltText::Mathml => Some(
-                    write_alt_text(&formula, "mathml")
-                        .map_err(|_| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
-                ),
-                AltText::Latex => Some(
-                    write_alt_text(&formula, "latex")
-                        .map_err(|_| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
-                ),
-            };
-            let document = emit_svg(
-                &laid.tree,
-                &laid.glyphs,
-                &SvgOptions {
-                    color: color.to_owned(),
-                    title: None,
-                    padding_px: design.padding_px,
-                    background: design.background.clone(),
-                    desc,
-                },
-            )
-            .map_err(|_| fail("RENDER_FAILED", ""))?;
-            return Ok(json!({"svg": document.as_str()}));
+            json!({"items": results})
         }
         _ => {
             return Err(fail(
@@ -888,6 +823,198 @@ fn execute(
         }
     };
     Ok(result)
+}
+
+/// The conversion of one source through plurimath's facade: `parse`'s result
+/// shape, shared by the single request and a batch item.
+fn parse_source(source: &str, format: &str) -> Result<Value> {
+    // The conversion is plurimath's: its facade parses the notation
+    // into the Formula model this boundary re-exports (rs#211).
+    let model = plurimath_facade::parse(source, format).map_err(|error| {
+        let mut failure = fail("INVALID_SOURCE", "/source");
+        let message = error
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("invalid source");
+        failure.message = bounded_message(format!("parse failed: {message}"));
+        failure
+    })?;
+    Ok(json!({"model": model, "formula_contract": formula_contract_value()}))
+}
+
+/// One batch item: the envelope validation and execution of its own op, so
+/// its refusal is the typed error the single-op request would return for the
+/// same fields. The batch carries on whatever the outcome.
+fn batch_item(
+    item: &Value,
+    options: &Value,
+    limits: &Limits,
+    design: &DesignOptions,
+    validated_fonts: &[OwnedFont],
+    faces: &mut Option<Vec<(String, Arc<FontFace>)>>,
+) -> Result<Value> {
+    let envelope = object(item, "")?;
+    let operation = text(&item["op"], "/op")?;
+    let extra: &[&str] = match operation {
+        "parse" => &["format", "source"],
+        "render" => &["formula", "formula_contract", "output"],
+        _ => return Err(invalid("/op")),
+    };
+    let mut fields = vec!["op"];
+    fields.extend(extra);
+    closed(envelope, &fields, "", "INVALID_REQUEST")?;
+    for field in extra {
+        if !envelope.contains_key(*field) {
+            return Err(invalid(&format!("/{field}")));
+        }
+    }
+    match operation {
+        "parse" => {
+            if !matches!(item["format"].as_str(), Some("mathml") | Some("latex")) {
+                return Err(invalid("/format"));
+            }
+            let source = text(&item["source"], "/source")?;
+            if source.len() > limits.get("source_bytes") {
+                return Err(fail("RESOURCE_LIMIT", "/source"));
+            }
+            parse_source(source, text(&item["format"], "/format")?)
+        }
+        _ => {
+            object(&item["formula"], "/formula")?;
+            identity(&item["formula_contract"], "/formula_contract")?;
+            if !["svg", "png"].contains(&text(&item["output"], "/output")?) {
+                return Err(invalid("/output"));
+            }
+            if item["output"] == "png" {
+                return Err(fail("UNSUPPORTED_OUTPUT", "/output"));
+            }
+            if validated_fonts.is_empty() {
+                return Err(fail("MISSING_FONT", "/options/fonts"));
+            }
+            render_formula(
+                &item["formula"],
+                &item["formula_contract"],
+                options,
+                design,
+                validated_fonts,
+                faces,
+            )
+        }
+    }
+}
+
+/// The faces a render draws on, keyed by the verified content the request
+/// already proved: the content-addressed cache answers a repeated face, and a
+/// batch keeps the resolved set for every render item.
+fn resolve_faces(owned: &[OwnedFont], options: &Value) -> Result<Vec<(String, Arc<FontFace>)>> {
+    let order: Vec<&str> = options
+        .get("fallback_order")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let mut faces = Vec::with_capacity(order.len());
+    for id in &order {
+        let resource = owned
+            .iter()
+            .find(|(resource_id, ..)| resource_id == id)
+            .ok_or_else(|| fail("INVALID_FONT", "/options/fallback_order"))?;
+        let key = (resource.1.clone(), resource.3);
+        let mut cache = face_cache()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let face = match cache.get(&key) {
+            Some(face) => face.clone(),
+            None => {
+                let face = Arc::new(
+                    FontFace::load(&resource.2, resource.3)
+                        .map_err(|_| fail("INVALID_FONT", "/options/fonts"))?,
+                );
+                if cache.len() >= FACE_CACHE_ENTRIES {
+                    cache.clear();
+                }
+                cache.insert(key, face.clone());
+                face
+            }
+        };
+        faces.push(((*id).to_owned(), face));
+    }
+    Ok(faces)
+}
+
+/// One render: the pinned contract, the model, the resolved faces, the layout
+/// and the emission. Shared by the single request and a batch item; the
+/// caller has already refused a missing font.
+fn render_formula(
+    formula_value: &Value,
+    formula_contract: &Value,
+    options: &Value,
+    design: &DesignOptions,
+    validated_fonts: &[OwnedFont],
+    faces: &mut Option<Vec<(String, Arc<FontFace>)>>,
+) -> Result<Value> {
+    if !contract_pinned(formula_contract) {
+        return Err(fail("UNSUPPORTED_CONTRACT", "/formula_contract"));
+    }
+    let formula = Formula::from_wire(
+        formula_value
+            .as_object()
+            .ok_or_else(|| fail("INVALID_REQUEST", "/formula"))?,
+    )
+    .map_err(|_| fail("INVALID_FORMULA", "/formula"))?;
+    // Faces come from the verified content-addressed cache when the same
+    // (sha256, face_index) was parsed before; the parse is the per-request
+    // cost that mattered (rs#153). The bytes' hash was already checked in
+    // `fonts`, so a hit serves exactly the bytes the caller sent.
+    if faces.is_none() {
+        *faces = Some(resolve_faces(validated_fonts, options)?);
+    }
+    let faces = faces.as_deref().unwrap_or(&[]);
+    let mut provider = FontProvider::from_faces(faces.to_vec());
+    provider.set_design(design.design.clone());
+    let font_size_px = options
+        .get("font_size_px")
+        .and_then(Value::as_f64)
+        .unwrap_or(24.0);
+    let options_layout = LayoutOptions {
+        font_size_px,
+        script_level: 0,
+        display: options.get("display") == Some(&json!("block")),
+    };
+    let laid = layout_formula(&formula, &mut provider, options_layout).map_err(|error| {
+        let mut failure = fail(error.code(), "");
+        failure.message = bounded_message(format!("layout failed: {error}"));
+        failure
+    })?;
+    let color = options
+        .get("color")
+        .and_then(Value::as_str)
+        .unwrap_or("#000000");
+    let desc = match design.alt_text {
+        AltText::None => None,
+        AltText::Mathml => Some(
+            write_alt_text(&formula, "mathml")
+                .map_err(|_| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
+        ),
+        AltText::Latex => Some(
+            write_alt_text(&formula, "latex")
+                .map_err(|_| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
+        ),
+    };
+    let document = emit_svg(
+        &laid.tree,
+        &laid.glyphs,
+        &SvgOptions {
+            color: color.to_owned(),
+            title: None,
+            padding_px: design.padding_px,
+            background: design.background.clone(),
+            desc,
+        },
+    )
+    .map_err(|_| fail("RENDER_FAILED", ""))?;
+    Ok(json!({"svg": document.as_str()}))
 }
 
 // Envelope types precede limits and PNG refusal; byte identity follows them.
