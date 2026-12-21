@@ -236,6 +236,12 @@ the known differences are:
 
 ### Evolution
 
+* Unreleased - accessibility (rs#236): `design.alt_text` accepts `speech`, the
+  narration derived from the typed model (`logifos_model::speech::narrate`:
+  operator words, "over" fractions, roots, scripts, limits, tables, stacks;
+  invisible operators silent), and any alternative text makes the root
+  `<svg>` an accessible image: `role="img"` with the same text as
+  `aria-label`, beside the `<desc>` element.
 * Unreleased - the `batch` operation (rs#235): many `parse`/`render` items in
   one request under one shared options block (the font set decoded and
   hash-verified once, the faces kept for each render item), with per-item

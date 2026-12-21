@@ -141,14 +141,16 @@ struct DesignOptions {
     alt_text: AltText,
 }
 
-/// The syntax written to the SVG `<desc>` for alternative text. A formula the
-/// chosen writer refuses fails the whole render: alternative text is never
-/// silently dropped.
+/// The syntax written to the SVG `<desc>` for alternative text: plurimath's
+/// MathML or LaTeX spelling, or the speech narration derived from the typed
+/// model (rs#236). A formula the chosen writer refuses fails the whole render:
+/// alternative text is never silently dropped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AltText {
     None,
     Mathml,
     Latex,
+    Speech,
 }
 
 fn design(options: &Value) -> Result<DesignOptions> {
@@ -334,6 +336,7 @@ fn design(options: &Value) -> Result<DesignOptions> {
             Some("none") => AltText::None,
             Some("mathml") => AltText::Mathml,
             Some("latex") => AltText::Latex,
+            Some("speech") => AltText::Speech,
             _ => return Err(invalid("/options/design/alt_text")),
         };
     }
@@ -1000,6 +1003,10 @@ fn render_formula(
         AltText::Latex => Some(
             write_alt_text(&formula, "latex")
                 .map_err(|_| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
+        ),
+        AltText::Speech => Some(
+            logifos_model::speech::narrate(&formula)
+                .ok_or_else(|| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
         ),
     };
     let document = emit_svg(

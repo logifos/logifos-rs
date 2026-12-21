@@ -79,6 +79,7 @@ def run():
     request('design-script-percent', {**parse,'options':{'design':{'version':1,'script_scale_percent':70,'script_script_scale_percent':50}}})
     request('design-script-percent-range', {**parse,'options':{'design':{'version':1,'script_scale_percent':101}}}, 'INVALID_REQUEST')
     request('design-alt-latex', {**parse,'options':{'design':{'version':1,'alt_text':'latex'}}})
+    request('design-alt-speech', {**parse,'options':{'design':{'version':1,'alt_text':'speech'}}})
     request('design-bracket-envelope', {**parse,'options':{'design':{'version':1,'structures':{'bracket':{'extent':'symmetric','center_on_axis':True}}}}})
     request('design-bracket-bad-extent', {**parse,'options':{'design':{'version':1,'structures':{'bracket':{'extent':'axis'}}}}}, 'INVALID_REQUEST')
     request('design-bracket-not-bool', {**parse,'options':{'design':{'version':1,'structures':{'bracket':{'center_on_axis':'yes'}}}}}, 'INVALID_REQUEST')

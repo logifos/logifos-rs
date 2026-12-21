@@ -12,7 +12,21 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 fn font() -> Vec<u8> {
-    support::FontBuilder::new(&[('x', 1), ('\u{1d465}', 1), ('1', 3), ('+', 2)], 250, true).finish()
+    support::FontBuilder::new(
+        &[
+            ('x', 1),
+            ('\u{1d465}', 1),
+            ('1', 3),
+            ('2', 3),
+            ('+', 2),
+            ('√', 2),
+            ('(', 2),
+            (')', 2),
+        ],
+        250,
+        true,
+    )
+    .finish()
 }
 
 fn parse_model(source: &str) -> Value {
@@ -399,6 +413,69 @@ fn alt_text_latex_carries_the_latex_spelling() {
         error_of(&render(FRACTION, json!({"version": 1, "alt_text": "tex"}))),
         ("INVALID_REQUEST".into(), "/options/design/alt_text".into())
     );
+}
+
+/// Speech (rs#236): the narration is derived from the typed model, lands in
+/// the desc, and the root is an accessible image with the same label.
+#[test]
+fn alt_text_speech_narrates_the_formula_and_marks_the_svg_accessible() {
+    let svg = rendered_svg(FRACTION, json!({"version": 1, "alt_text": "speech"}));
+    let start = svg.find("<desc>").expect("desc present");
+    let end = svg.find("</desc>").expect("desc closed");
+    let desc = &svg[start + 6..end];
+    assert_eq!(desc, "x over 1", "speech narration: {desc}");
+    let root = &svg[..svg.find('>').expect("root closed")];
+    assert!(root.contains("role=\"img\""), "accessible root: {root}");
+    assert!(
+        root.contains("aria-label=\"x over 1\""),
+        "accessible label: {root}"
+    );
+}
+
+#[test]
+fn alt_text_speech_reads_structures_and_scripts() {
+    let root = rendered_svg(
+        "<math><msqrt><mi>x</mi><mo>+</mo><mn>1</mn></msqrt></math>",
+        json!({"version": 1, "alt_text": "speech"}),
+    );
+    assert!(
+        root.contains("<desc>the square root of x plus 1</desc>"),
+        "root narration: {root}"
+    );
+    let power = rendered_svg(
+        "<math><msup><mi>x</mi><mn>2</mn></msup></math>",
+        json!({"version": 1, "alt_text": "speech"}),
+    );
+    assert!(
+        power.contains("<desc>x squared</desc>"),
+        "power narration: {power}"
+    );
+    let sum = rendered_svg(SUM, json!({"version": 1, "alt_text": "speech"}));
+    assert!(
+        sum.contains("<desc>x plus 1</desc>"),
+        "row narration: {sum}"
+    );
+}
+
+/// With alternative text the root is role="img" with an escaped aria-label;
+/// without it the emission carries neither attribute.
+#[test]
+fn alt_text_marks_the_root_accessible_and_leaves_the_default_untouched() {
+    let plain = rendered_svg(FRACTION, Value::Null);
+    assert!(!plain.contains("aria-label"), "no label: {plain}");
+    assert!(!plain.contains("role="), "no role: {plain}");
+    let mathml = rendered_svg(FRACTION, json!({"version": 1, "alt_text": "mathml"}));
+    assert!(
+        mathml.contains(" role=\"img\" aria-label=\"&lt;math"),
+        "mathml label is escaped: {mathml}"
+    );
+    assert!(
+        mathml.contains("&lt;mfrac"),
+        "mathml markup inside the label: {mathml}"
+    );
+    let latex = rendered_svg(FRACTION, json!({"version": 1, "alt_text": "latex"}));
+    let root = &latex[..latex.find('>').expect("root closed")];
+    assert!(root.contains(" role=\"img\" aria-label=\""), "{root}");
 }
 
 /// A font variant over a displaystyle row and a token's authored rspace
