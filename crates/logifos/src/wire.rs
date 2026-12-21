@@ -79,6 +79,24 @@ type Result<T> = std::result::Result<T, Failure>;
 fn fail(code: &'static str, path: &str) -> Failure {
     Failure::new(code, path, "contract")
 }
+/// Error messages are bounded to 1024 UTF-16 units on the wire: plurimath's
+/// LaTeX refusals list every expected token and can be far longer.
+fn bounded_message(message: String) -> String {
+    if message.encode_utf16().count() <= 1024 {
+        return message;
+    }
+    let mut bounded = String::new();
+    let mut units = 0;
+    for character in message.chars() {
+        let width = character.len_utf16();
+        if units + width > 1024 {
+            break;
+        }
+        bounded.push(character);
+        units += width;
+    }
+    bounded
+}
 fn invalid(path: &str) -> Failure {
     fail("INVALID_REQUEST", path)
 }
@@ -757,7 +775,7 @@ fn execute(
                     .get("message")
                     .and_then(Value::as_str)
                     .unwrap_or("invalid source");
-                failure.message = format!("parse failed: {message}");
+                failure.message = bounded_message(format!("parse failed: {message}"));
                 failure
             })?;
             return Ok(json!({"model": model, "formula_contract": formula_contract_value()}));
@@ -826,7 +844,7 @@ fn execute(
             let laid =
                 layout_formula(&formula, &mut provider, options_layout).map_err(|error| {
                     let mut failure = fail(error.code(), "");
-                    failure.message = format!("layout failed: {error}");
+                    failure.message = bounded_message(format!("layout failed: {error}"));
                     failure
                 })?;
             let color = options

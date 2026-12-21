@@ -82,10 +82,15 @@ fn parse_refuses_malformed_latex_as_invalid_source() {
     assert_eq!(reply["ok"], false, "malformed latex parsed: {reply}");
     assert_eq!(reply["error"]["code"], "INVALID_SOURCE");
     assert_eq!(reply["error"]["path"], "/source");
-    assert!(reply["error"]["message"]
-        .as_str()
-        .unwrap_or_default()
-        .starts_with("parse failed: "));
+    let message = reply["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.starts_with("parse failed: "), "{message}");
+    // plurimath's LaTeX refusal lists every expected token: the boundary
+    // bounds the wire message to 1024 UTF-16 units.
+    assert!(
+        message.encode_utf16().count() <= 1024,
+        "{} units",
+        message.encode_utf16().count()
+    );
 }
 
 #[test]

@@ -6,8 +6,10 @@ The `parse` op accepts LaTeX beside MathML: `format: "latex"` converts the
 source through plurimath's facade (`plurimath_facade::parse(source, "latex")`)
 into the same Formula wire model and `formula_contract` the MathML parse
 returns. Any other format still refuses `INVALID_REQUEST` at `/format`, a
-source the conversion refuses is `INVALID_SOURCE` at `/source`, and
-`transform` keeps its `mathml` gate. The WASM linear-memory ceiling rises
+source the conversion refuses is `INVALID_SOURCE` at `/source` (its message
+bounded to 1024 UTF-16 units — plurimath's LaTeX refusal lists every
+expected token), and `transform` keeps its `mathml` gate. The WASM
+linear-memory ceiling rises
 from 64 MiB to 256 MiB so the LaTeX conversion's grammar load fits in the
 browser artifact (the decoder's value budget is unchanged), and the
 transport tests exercise the LaTeX parse. The contract schema, the contract
