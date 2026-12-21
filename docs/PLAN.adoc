@@ -95,9 +95,10 @@ to crates.io; `logifos-ffi`, `logifos-wasm` and `logifos-corpus` stay
 `publish = false`. The release workflow (`release.yml`) publishes with
 crates.io trusted publishing (OIDC, no registry token): after the owner's
 first publish of each crate and the trusted-publisher registration, pushes
-to main release through release-plz. The publish waits on the fontisan
-crates.io release (fontist/fontisan-rs#25): `logifos-layout`'s dependency
-needs a registry version. The wire boundary is the documented portable
+to main release through release-plz. `logifos-layout`'s fontisan dependency
+carries the registry `version = "=0.1.0"` beside its git pin at the 0.1.0
+release commit (fontisan is on crates.io; fontist/fontisan-rs#25), so the
+publish records the registry crate. The wire boundary is the documented portable
 contract (`docs/CONTRACT.md`, `contracts/`); the syntax layer belongs to
 `plurimath-facade` (rs#211).
 

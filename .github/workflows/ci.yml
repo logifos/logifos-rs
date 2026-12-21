@@ -199,8 +199,7 @@ jobs:
         run: cargo publish --dry-run --manifest-path crates/logifos-json/Cargo.toml
 
       # Note: Can't check the dependent crates as they depend on logifos-json,
-      # which isn't published yet (logifos-layout also waits on fontisan on
-      # crates.io). This is a known limitation.
+      # which isn't published yet. This is a known limitation.
 
   # ============================================================================
   # Test Matrix (Multi-platform, Multi-arch)
@@ -419,9 +418,8 @@ jobs:
         with:
           tool: cargo-semver-checks
 
-      # No crates.io release has landed yet (fontisan on crates.io is the
-      # gate), so there is no library baseline to check. The parsanol-rs
-      # check takes over with the first release.
+      # No crates.io release has landed yet, so there is no library baseline
+      # to check. The parsanol-rs check takes over with the first release.
       - name: No published library baselines yet
         run: |
           echo "No crates.io release has landed yet; semver checks return with the first release."
