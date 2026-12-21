@@ -94,6 +94,44 @@ fn audit_fonts() -> Vec<AuditFont> {
     fonts
 }
 
+/// What happens to a refused case when the other grading face is supplied
+/// beside the first in fallback order.
+enum TwoFace {
+    Rendered,
+    StillMissing(Option<char>),
+    Other,
+}
+
+fn two_face_outcome(bytes: &[u8], provider: &mut FontProvider) -> TwoFace {
+    let Some(text) = std::str::from_utf8(bytes).ok() else {
+        return TwoFace::Other;
+    };
+    let Ok(model) = plurimath_facade::parse(text, "mathml") else {
+        return TwoFace::Other;
+    };
+    let Some(formula) = model
+        .as_object()
+        .and_then(|object| Formula::from_wire(object).ok())
+    else {
+        return TwoFace::Other;
+    };
+    match layout(
+        &formula,
+        provider,
+        LayoutOptions {
+            font_size_px: 18.0,
+            script_level: 0,
+            display: false,
+        },
+    ) {
+        Ok(_) => TwoFace::Rendered,
+        Err(logifos_layout::layout::LayoutError::Font(error)) => {
+            TwoFace::StillMissing(error.missing_char)
+        }
+        Err(_) => TwoFace::Other,
+    }
+}
+
 fn missing_char_for(bytes: &[u8], fonts: &mut FontProvider) -> Option<char> {
     let text = std::str::from_utf8(bytes).ok()?;
     let model = plurimath_facade::parse(text, "mathml").ok()?;
@@ -135,7 +173,12 @@ fn missing_glyph_inventory() {
                 *revision,
                 "{id} is not at the pinned revision"
             );
-            let cases = extract(id, &dir).expect("extractable corpus");
+            // A derived corpus graded from its committed manifest (katex-wire)
+            // carries wire models, not MathML text: its refusals cannot be
+            // named by re-parsing the case input, so the audit skips it.
+            let Ok(cases) = extract(id, &dir) else {
+                continue;
+            };
             let manifest = serde_json::json!({
                 "format_version": 1,
                 "cases": cases
@@ -207,6 +250,72 @@ fn missing_glyph_inventory() {
         "ISO 80000-2 symbols missing from the grading faces: {iso_missing:?}"
     );
 
+    // The two-face fallback (rs#237): a supplied fallback set searches every
+    // face in order, so a glyph one grading face lacks is closed when the
+    // other grading face carries it. Re-drive every named refusal through a
+    // provider holding both faces, the refused-from face first.
+    let mut fallback_rendered = 0usize;
+    let mut fallback_missing = 0usize;
+    let mut fallback_other = 0usize;
+    let mut fallback_lines: Vec<String> = Vec::new();
+    for (corpus, per_font) in &inventory {
+        let dir = reference.join(corpus);
+        let Ok(cases) = extract(corpus, &dir) else {
+            continue;
+        };
+        for (font_id, per_char) in per_font {
+            let first = fonts
+                .iter()
+                .find(|font| &font.id == font_id)
+                .expect("known grading font");
+            let second = fonts
+                .iter()
+                .find(|font| &font.id != font_id)
+                .expect("a second grading face");
+            let resources = [
+                logifos_layout::font::FontResource {
+                    id: &first.id,
+                    sha256: &first.sha,
+                    bytes: &first.bytes,
+                    face_index: first.face_index,
+                },
+                logifos_layout::font::FontResource {
+                    id: &second.id,
+                    sha256: &second.sha,
+                    bytes: &second.bytes,
+                    face_index: second.face_index,
+                },
+            ];
+            let order = [first.id.as_str(), second.id.as_str()];
+            let mut provider = FontProvider::new(&resources, &order)
+                .expect("two hash-verified fonts always build a provider");
+            for case_ids in per_char.values() {
+                for case_id in case_ids {
+                    let extracted = cases
+                        .iter()
+                        .find(|case| &case.id == case_id)
+                        .expect("known case");
+                    let bytes =
+                        std::fs::read(dir.join(&extracted.path)).expect("readable case input");
+                    match two_face_outcome(&bytes, &mut provider) {
+                        TwoFace::Rendered => fallback_rendered += 1,
+                        TwoFace::StillMissing(character) => {
+                            fallback_missing += 1;
+                            fallback_lines.push(format!(
+                                "  {corpus} / {font_id}: {case_id}: still missing {}",
+                                character.map_or("an unnamed character".to_owned(), |c| format!(
+                                    "U+{:04X} {:?}",
+                                    c as u32, c
+                                ))
+                            ));
+                        }
+                        TwoFace::Other => fallback_other += 1,
+                    }
+                }
+            }
+        }
+    }
+
     let mut out = String::new();
     out.push_str(&format!(
         "\n=== MISSING_GLYPH audit: {named} of {refused} glyph refusals named a character\n\n"
@@ -230,6 +339,14 @@ fn missing_glyph_inventory() {
             out.push('\n');
         }
     }
+    out.push_str(&format!(
+        "=== Two-face fallback (the other grading face supplied beside the refused-from face): {fallback_rendered} of {named} named refusals render, {fallback_missing} still refuse MISSING_GLYPH, {fallback_other} refuse another way\n"
+    ));
+    for line in &fallback_lines {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.push('\n');
     out.push_str(&format!(
         "=== ISO 80000-2 symbols: {} of {} present in every grading face\n",
         ISO_80000_2_SYMBOLS.len() - iso_missing.len(),

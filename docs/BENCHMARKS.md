@@ -76,7 +76,8 @@ scoreboard stands at 16,837 pass, 1,317 typed refusals and 0 failures: 697
 grading-face `MISSING_GLYPH` and 620 plurimath conversion refusals (314
 parse errors, 298 incomplete XML translations and 4 invalid UTF-8 documents
 at the parse stage; 4 conversion parse errors over the pre-converted
-export).
+export). The ownership map for the refusal classes and the documented path
+to closing each is [docs/REFUSALS.md](REFUSALS.md) (rs#237).
 
 ## LaTeX: logifos against KaTeX (2026-12-20)
 
