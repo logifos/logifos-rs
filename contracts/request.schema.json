@@ -707,7 +707,10 @@
           "$ref": "#/$defs/options"
         },
         "format": {
-          "const": "mathml"
+          "enum": [
+            "mathml",
+            "latex"
+          ]
         },
         "source": {
           "type": "string"

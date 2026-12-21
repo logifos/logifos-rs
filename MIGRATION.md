@@ -101,8 +101,12 @@ key is `UNKNOWN_OPTION`.
 | `op` | Required fields | Result |
 | --- | --- | --- |
 | `negotiate` | none | capabilities: `kind: "capabilities"`, `abi_versions`, `schema_versions`, `implemented_operations` (`negotiate`, `parse`, `render`), `outputs` (`["svg"]`), the pinned `formula_contract` identity, `syntax_contract: null`, and the effective `limits` |
-| `parse` | `format: "mathml"`, `source` (string) | `model` (the Formula wire model: `{class, fields}`) and the `formula_contract` identity it was encoded against |
+| `parse` | `format: "mathml"` or `"latex"`, `source` (string) | `model` (the Formula wire model: `{class, fields}`) and the `formula_contract` identity it was encoded against |
 | `render` | `formula` (a Formula wire model), `formula_contract` (an identity), `output` (`"svg"` or `"png"`) | `svg` (string) |
+
+`parse`'s `format` names the notation plurimath's facade converts: `"mathml"`
+or `"latex"`. Any other value refuses `INVALID_REQUEST` at `/format`; a source
+the conversion refuses is `INVALID_SOURCE` at `/source`.
 
 A contract identity is `{origin, revision, schema_path, sha256}`: a non-empty
 origin and schema path, a 40-hex-digit revision and a 64-hex-digit SHA-256.

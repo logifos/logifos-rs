@@ -55,7 +55,7 @@ def pins():
     if not compiler.startswith("rustc 1.95.0 "):
         raise ValueError("WASM compiler mismatch")
     return {"rust": "1.95.0", "wasm_bindgen": match[1], "target": "wasm32-unknown-unknown",
-            "memory_maximum_bytes": 67_108_864, "profile": "release"}
+            "memory_maximum_bytes": 268_435_456, "profile": "release"}
 
 
 def dependency_notices():

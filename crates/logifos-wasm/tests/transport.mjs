@@ -105,7 +105,14 @@ test('refusal: parse refuses typed, render needs a font and the pinned contract,
     refuses({ ...render, options: withFont(Buffer.from('fresh identity-only bytes')).options }, 'UNSUPPORTED_CONTRACT');
     refuses({ ...render, output: 'png' }, 'UNSUPPORTED_OUTPUT');
     refuses({ ...parse, source: 1 }, 'INVALID_REQUEST');
-    refuses({ ...parse, format: 'latex' }, 'INVALID_REQUEST');
+    // LaTeX converts through plurimath's facade beside MathML: a valid
+    // source parses to the Formula model, a refused conversion and an
+    // unknown notation stay typed.
+    const latex = reply({ ...parse, format: 'latex', source: 'x + 1' });
+    assert.equal(latex.ok, true);
+    assert.equal(latex.result.model.class, 'Math::Formula');
+    refuses({ ...parse, format: 'latex', source: '\\frac{a}{' }, 'INVALID_SOURCE');
+    refuses({ ...parse, format: 'asciimath' }, 'INVALID_REQUEST');
     refuses(transform, 'UNPINNED_CONTRACT');
 });
 
@@ -209,7 +216,7 @@ test('reuse: response ownership, repeated refusal/recovery and bounded memory gr
     const before = webMemory.buffer.byteLength;
     for (let index = 0; index < 64; index++) run(web);
     const after = webMemory.buffer.byteLength;
-    assert(after <= 67_108_864);
+    assert(after <= 268_435_456);
     assert.equal(after, before, 'warm repeated calls must not grow linear memory');
     assert.deepEqual(retained, saved, 'returned bytes must survive later calls');
     assert.throws(() => node.request_json('not bytes'), TypeError);
@@ -251,7 +258,7 @@ test('artifacts: exports, declarations, private packages and encoded memory maxi
                 const minimum = read();
                 const maximum = read();
                 assert(minimum <= maximum);
-                assert.equal(maximum * 65536, 67_108_864);
+                assert.equal(maximum * 65536, 268_435_456);
                 found = true;
             }
             offset = end;
@@ -306,7 +313,7 @@ test('receipt: rejects changed glue, WASM, versions, missing files and unlisted 
     }
 });
 
-// A request within the byte limit whose decoded JSON would outgrow the 64 MiB
+// A request within the byte limit whose decoded JSON would outgrow the 256 MiB
 // linear memory refuses with a typed limit inside the decoder, before the
 // allocation (logifos-rs#163), and the instance keeps answering.
 test('limit: a huge flat JSON array refuses instead of trapping the instance', () => {
