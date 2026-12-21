@@ -45,7 +45,7 @@ int main(void) {
     CHECK(first.ptr != NULL && second.ptr != NULL && first.ptr != second.ptr);
     memset(input, ' ', sizeof(input));
     CHECK(contains(first, "\"ok\":true"));
-    CHECK(contains(first, "\"implemented_operations\":[\"negotiate\",\"parse\",\"render\"]"));
+    CHECK(contains(first, "\"implemented_operations\":[\"negotiate\",\"parse\",\"render\",\"batch\"]"));
     CHECK(contains(first, "\"outputs\":[\"svg\"]"));
     logifos_buffer_free_v1(first);
     CHECK(contains(second, "\"kind\":\"capabilities\""));
