@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+Accessibility (rs#236): alternative text makes the emitted `<svg>` an
+accessible image — the root carries `role="img"` and `aria-label` with the
+same text as the `<desc>` element (absent `alt_text` emits neither, so the
+default emission is unchanged). `design.alt_text` accepts `speech`: a
+narration derived from the typed Formula model (`logifos_model::speech`),
+reading operators as words (`plus`, `equals`, `is less than`), fractions as
+"numerator over denominator", roots ("the square root of ...", "the root of
+... with index 3"), scripts ("x squared", "x cubed", "x to the power of n",
+"a sub n", subscript-and-superscript pairs), limits ("... with n below"),
+tables ("a matrix with 2 rows and 2 columns: row 1: ..."), stacks, string
+literals ("quote ... quote") and enclosures ("boxed ..."), with invisible
+operators silent and phantoms and spaces unspoken; a reading with no audible
+content refuses `UNSUPPORTED_ALT_TEXT`. The contract schema, checker and
+`docs/CONFIG.adoc`/`MIGRATION.md` follow.
+
 The `batch` op (rs#235) runs many `parse`/`render` items in one request under
 one shared options block: the font resources are decoded and hash-verified
 once and the resolved faces are kept for every render item, each item

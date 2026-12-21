@@ -493,7 +493,8 @@
           "enum": [
             "none",
             "mathml",
-            "latex"
+            "latex",
+            "speech"
           ]
         },
         "structures": {

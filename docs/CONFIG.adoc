@@ -182,10 +182,17 @@ same advance serves a number's digit grouping.
 
 === `alt_text`
 
-`none` (default), `mathml` or `latex`: the formula's MathML or canonical
-LaTeX spelling is written into the SVG `<desc>` as escaped character data.
-A formula the chosen writer refuses fails the whole render as
-`UNSUPPORTED_ALT_TEXT` — alternative text is never silently dropped.
+`none` (default), `mathml`, `latex` or `speech`: the formula's MathML or
+canonical LaTeX spelling, or its spoken narration, is written into the SVG
+`<desc>` as escaped character data, and the root `<svg>` becomes an accessible
+image — `role="img"` with the same text as `aria-label` (rs#236; absent
+`alt_text` emits neither attribute). The speech narration is derived from the
+typed model: operators read as words (`plus`, `equals`, `is less than`),
+fractions as "numerator over denominator", roots, scripts (`x squared`,
+`a sub n`), limits, tables ("a matrix with 2 rows and 2 columns: row 1: ...")
+and stacks, with invisible operators silent. A formula the chosen writer
+refuses — or a speech reading with no audible content — fails the whole render
+as `UNSUPPORTED_ALT_TEXT`; alternative text is never silently dropped.
 
 == Defaults, precedence and determinism
 

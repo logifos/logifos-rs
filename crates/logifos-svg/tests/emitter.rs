@@ -126,7 +126,7 @@ fn parse_xml(document: &str) -> Parsed {
                 let name = &element.name;
                 let key = local.as_str();
                 let allowed = match name.as_str() {
-                    "svg" => &["xmlns", "width", "height", "viewBox"][..],
+                    "svg" => &["xmlns", "width", "height", "viewBox", "role", "aria-label"][..],
                     "g" => &["id", "transform", "fill"][..],
                     "rect" => &["x", "y", "width", "height", "fill"][..],
                     "ellipse" => &["cx", "cy", "rx", "ry", "fill", "stroke", "stroke-width"][..],
@@ -1056,6 +1056,36 @@ fn desc_carries_alternative_text_as_character_data() {
     assert_eq!(names, ["svg", "title", "desc", "g", "g", "rect"]);
     assert_eq!(parsed.desc.as_deref(), Some(desc));
     assert!(document.as_str().contains("&lt;/desc&gt;"));
+}
+
+#[test]
+fn desc_makes_the_root_an_accessible_image() {
+    let desc = "line one\n\t\"quoted\" <mfrac>x</mfrac>";
+    let options = SvgOptions {
+        desc: Some(desc.into()),
+        ..SvgOptions::default()
+    };
+    let document = emit(&rule(1.0, 1.0, 0.0), &[], &options).unwrap();
+    let parsed = parse(&document);
+    assert_eq!(
+        parsed.elements[0]
+            .attributes
+            .get("role")
+            .map(String::as_str),
+        Some("img")
+    );
+    assert_eq!(
+        parsed.elements[0]
+            .attributes
+            .get("aria-label")
+            .map(String::as_str),
+        Some(desc)
+    );
+    assert_eq!(parsed.desc.as_deref(), Some(desc));
+    // Without alternative text the root carries no accessible attributes.
+    let plain = emit(&rule(1.0, 1.0, 0.0), &[], &SvgOptions::default()).unwrap();
+    assert!(!plain.as_str().contains("aria-label"));
+    assert!(!plain.as_str().contains("role="));
 }
 
 #[test]
