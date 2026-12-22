@@ -74,9 +74,11 @@ crates.io trusted publishing (`id-token: write`, no registry token).
 `logifos-layout`'s fontisan dependency carries the registry
 `version = "=0.1.0"` beside its git pin at the 0.1.0 release commit
 (fontisan is on crates.io; fontist/fontisan-rs#25), so the published
-manifest depends on the registry crate. The publish is gated on the first
-publish of each crate and the trusted-publisher registration; CI's publish
-check dry-runs `logifos-json`.
+manifest depends on the registry crate. The five crates are published on
+crates.io at 0.1.1 (`cargo add logifos`; 2026-12-22) and each carries a
+crates.io Trusted Publishing configuration (repository `logifos/logifos-rs`,
+workflow `release.yml`), so pushes to main release through release-plz. CI's
+publish check dry-runs `logifos-json`.
 
 The head-to-head timing harness adds a logifos column to the LaTeX corpus
 and a 2026-12-20 receipt (`benchmarks/sota/results/2026-12-20-render.md`).
