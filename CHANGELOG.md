@@ -904,7 +904,7 @@ queries (`abi_version`, `schema_version`, `features`, `engine_version`) and
 the v1 request, returning the response bytes or `None` when the transport
 refuses the arguments; request semantics stay in the facade. The
 `python-extension` feature adds `pyo3/extension-module` for the interpreter
-build. `logifos-python` builds its native extension from these, the way
+build. `logifos-py` builds its native extension from these, the way
 `logifos-ruby` builds its MRI extension from the magnus tier. CI checks the
 extension feature and tests the transport queries.
 
