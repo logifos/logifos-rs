@@ -88,7 +88,7 @@ Options map:
 ## The wire contract as implemented (ABI 1, schema 1)
 
 The normative statement is `crates/logifos/src/wire.rs`; every
-runtime (the Ruby gem, logifos-ts over WASM, logifos-python, the raw FFI)
+runtime (the Ruby gem, logifos-ts over WASM, logifos-py, the raw FFI)
 enters through it. Messages are length-delimited UTF-8 JSON.
 
 ### Requests
@@ -297,7 +297,7 @@ subclasses:
 
 The same wire schemas (ABI 1, schema 1) serve every runtime: the Ruby gem
 `logifos`, the npm package `logifos` (logifos-ts, WASM through the facade),
-the PyPI package `logifos` (logifos-python), and the raw FFI for other hosts.
+the PyPI package `logifos` (logifos-py), and the raw FFI for other hosts.
 Migrate once; the surface is shared.
 
 ## Releases

@@ -109,7 +109,7 @@ contract (`docs/CONTRACT.md`, `contracts/`); the syntax layer belongs to
   `logifos-ffi`, with a vendored portable C ABI cdylib tier.
 * logifos-ts — WASM transport over an externally built, receipt-pinned
   artifact, with Node and browser entries.
-* logifos-python — the maturin-built PyO3 extension, with a ctypes tier for
+* logifos-py — the maturin-built PyO3 extension, with a ctypes tier for
   an external `logifos_ffi` cdylib.
 
 == Conformance and operations (family discipline from day one)
@@ -149,7 +149,7 @@ contract (`docs/CONTRACT.md`, `contracts/`); the syntax layer belongs to
 | released and audited
 
 | P5
-| logifos-ts (WASM) and logifos-python
+| logifos-ts (WASM) and logifos-py
 | released and audited
 
 | P6
