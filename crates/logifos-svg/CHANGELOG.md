@@ -7,4 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.2
+- Refresh the facade README, stale limit comments and crate metadata
 - Refresh the facade README, stale limit comments and crate metadata
