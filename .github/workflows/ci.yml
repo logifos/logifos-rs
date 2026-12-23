@@ -430,9 +430,14 @@ jobs:
   ci-success:
     name: CI Success
     runs-on: ubuntu-latest
-    needs: [typos, security, lint, machete, publish-check, test, workspace, coverage, benchmarks, docs]
-    if: always() && !contains(needs.*.result, 'failure')
+    needs: [typos, preflight, security, lint, c-abi, python-extension, machete, publish-check, test, workspace, coverage, benchmarks, docs, semver]
+    if: always()
     steps:
+      - name: Check the required jobs
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "::error::A required CI job failed or was cancelled"
+          exit 1
       - name: Report success
         run: |
           echo "## CI Summary" >> $GITHUB_STEP_SUMMARY
@@ -442,8 +447,11 @@ jobs:
           echo "| Check | Status |" >> $GITHUB_STEP_SUMMARY
           echo "|-------|--------|" >> $GITHUB_STEP_SUMMARY
           echo "| Spell Check | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| Pre-flight Checks | ✅ |" >> $GITHUB_STEP_SUMMARY
           echo "| Security Audit | ✅ |" >> $GITHUB_STEP_SUMMARY
           echo "| Format & Lint | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| C ABI Smoke | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| Python Extension | ✅ |" >> $GITHUB_STEP_SUMMARY
           echo "| Unused Dependencies | ✅ |" >> $GITHUB_STEP_SUMMARY
           echo "| Publish Check | ✅ |" >> $GITHUB_STEP_SUMMARY
           echo "| Tests | ✅ |" >> $GITHUB_STEP_SUMMARY
@@ -452,3 +460,4 @@ jobs:
           echo "| Coverage | ✅ |" >> $GITHUB_STEP_SUMMARY
           echo "| Benchmarks | ✅ |" >> $GITHUB_STEP_SUMMARY
           echo "| Documentation | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| Semver Compatibility | ✅ |" >> $GITHUB_STEP_SUMMARY
