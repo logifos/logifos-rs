@@ -39,8 +39,9 @@ def run():
     request('nonfinite', b'{"x":NaN}', 'INVALID_JSON')
     request('numeric-overflow', b'{"x":1e999}', 'INVALID_JSON')
     request('trailing-data', raw(parse) + b'x', 'INVALID_JSON')
-    request('json-depth', b'['*65+b'0'+b']'*65, 'RESOURCE_LIMIT')
+    request('json-depth', b'['*33+b'0'+b']'*33, 'RESOURCE_LIMIT')
     request('size-limit', b' ' * (check.LIMITS['request_bytes']+1), 'RESOURCE_LIMIT')
+    request('source-ceiling', {**parse,'source':'a'*65537}, 'RESOURCE_LIMIT')
     request('source-utf8-bytes', {**parse,'source':'α','options':{'limits':{'source_bytes':1}}}, 'RESOURCE_LIMIT')
     request('reduced-request-bytes', {**parse,'options':{'limits':{'request_bytes':1}}}, 'RESOURCE_LIMIT')
     request('reduced-json-depth', {**parse,'options':{'limits':{'json_depth':1}}}, 'RESOURCE_LIMIT')
@@ -114,6 +115,13 @@ def run():
     render={'schema_version':1,'abi_version':1,'op':'render','formula':{},'formula_contract':identity,'output':'png'}
     request('core-png-refusal', render, 'UNSUPPORTED_OUTPUT')
     request('render-missing-font', {**render,'output':'svg'}, 'MISSING_FONT')
+    pinned=json.loads((ROOT/'pins.json').read_text())['formula']
+    pinned_identity={key:pinned[key] for key in ('origin','revision','schema_path','sha256')}
+    fonts=[font]
+    fonts_option={'fonts':fonts,'fallback_order':['fresh']}
+    request('render-unpinned-contract', {**render,'output':'svg','options':fonts_option}, 'UNSUPPORTED_CONTRACT')
+    request('render-pinned-contract', {**render,'output':'svg','options':fonts_option,
+                                       'formula_contract':pinned_identity})
     batch={'schema_version':1,'abi_version':1,'op':'batch','items':[
         {'op':'parse','format':'mathml','source':'<math/>'},
         {'op':'parse','format':'latex','source':'x + 1'}]}
@@ -134,17 +142,37 @@ def run():
     cases.append(('structured-refusal',check.validate_response,response,None))
     value=json.loads(response);value['result']={}
     cases.append(('ambiguous-response',check.validate_response,raw(value),'INVALID_REQUEST'))
-    # Geometry is a stand-alone authored value, never a claimed renderer output.
-    response_schema=json.loads((ROOT/'response.schema.json').read_text())
-    metric=response_schema['$defs']['metrics']
-    geometry={'unit':'css_px','width':1,'height':2,'depth':3,'baseline':2,'ink_bounds':{'x':-1,'y':0,'width':2,'height':5}}
-    def metrics(data):
-        return check.matches(check.decode(data,4096),metric,response_schema)
-    cases.append(('metrics-huge-integer',metrics,raw({**geometry,'width':10**400}),'INVALID_REQUEST'))
-    cases.append(('metrics-css-pixels',metrics,raw(geometry),None))
-    cases.append(('metrics-wrong-units',metrics,raw({**geometry,'unit':'em'}),'INVALID_REQUEST'))
-    cases.append(('metrics-negative-ink-width',metrics,raw({**geometry,'ink_bounds':{**geometry['ink_bounds'],'width':-1}}),'INVALID_REQUEST'))
-    cases.append(('metrics-negative-height',metrics,raw({**geometry,'height':-1}),'INVALID_REQUEST'))
+    # The response shapes as the wire emits them, authored (never an engine run).
+    geometry_model={'class':'Math::Formula','fields':{}}
+    parsed_result={'model':geometry_model,'formula_contract':pinned_identity}
+    svg_result={'svg':'<svg xmlns="http://www.w3.org/2000/svg"/>'}
+    capabilities={'kind':'capabilities','abi_versions':[1],'schema_versions':[1],
+                  'implemented_operations':['negotiate','parse','render','batch'],'outputs':['svg'],
+                  'formula_contract':pinned_identity,'syntax_contract':None,
+                  'limits':{key:check.LIMITS[key] for key in check.LIMITS}}
+    def result_case(name, result, code=None):
+        envelope={'abi_version':1,'schema_version':1,'ok':True,'result':result}
+        cases.append((name,check.validate_response,raw(envelope),code))
+    def refusal_case(name, error, code=None):
+        envelope={'abi_version':1,'schema_version':1,'ok':False,'error':error}
+        cases.append((name,check.validate_response,raw(envelope),code))
+    refusal={'code':'INVALID_SOURCE','message':'parse failed','path':'/source','stage':'contract'}
+    result_case('capabilities-result',capabilities)
+    result_case('parse-result',parsed_result)
+    result_case('svg-result',svg_result)
+    result_case('batch-result',{'items':[{'ok':True,'result':parsed_result},{'ok':False,'error':refusal},
+                                         {'ok':True,'result':svg_result}]})
+    result_case('capabilities-missing-limits',{k:v for k,v in capabilities.items() if k!='limits'},'INVALID_REQUEST')
+    result_case('capabilities-transform-advertised',{**capabilities,'implemented_operations':['transform']},'INVALID_REQUEST')
+    result_case('svg-with-metrics',{**svg_result,'metrics':{}},'INVALID_REQUEST')
+    wrong_identity={'origin':'x','revision':'0'*40,'schema_path':'x','sha256':'0'*64}
+    result_case('parse-result-foreign-contract',{'model':geometry_model,'formula_contract':wrong_identity},'UNSUPPORTED_CONTRACT')
+    result_case('batch-item-missing-result',{'items':[{'ok':True}]},'INVALID_REQUEST')
+    result_case('batch-item-foreign-contract',{'items':[{'ok':True,'result':{'model':geometry_model,'formula_contract':wrong_identity}}]},'UNSUPPORTED_CONTRACT')
+    result_case('legacy-svg-result',{'kind':'svg','media_type':'image/svg+xml','encoding':'utf-8','svg':'<svg/>','metrics':{},'fonts_used':[]},'INVALID_REQUEST')
+    refusal_case('refusal-result',refusal)
+    refusal_case('refusal-contract-mismatch',{**refusal,'code':'CONTRACT_MISMATCH'},'INVALID_REQUEST')
+    refusal_case('refusal-layout-stage',{**refusal,'stage':'layout'},'INVALID_REQUEST')
     passed=0
     for name,fn,data,code in cases:
         try:
@@ -156,7 +184,7 @@ def run():
             print(json.dumps({'case':name,'expected':code,'actual':actual}))
         else:
             passed += 1
-    print(json.dumps({'checks':len(cases),'passed':passed,'failed':len(cases)-passed,'scope':'authored envelope/refusal and standalone metric constraints; no engine execution'}))
+    print(json.dumps({'checks':len(cases),'passed':passed,'failed':len(cases)-passed,'scope':'authored wire envelope and response-shape constraints; no engine execution'}))
     return int(passed != len(cases))
 
 

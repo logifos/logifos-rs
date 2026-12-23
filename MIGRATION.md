@@ -207,32 +207,17 @@ a message that never became JSON and `contract` for every later refusal.
 The `parse` refusals point at `/source`; a `render` refusal from the layout
 points at the whole message and carries `layout failed: ...`.
 
-### Where the target documents differ
+### Target documents
 
-`docs/CONTRACT.md`, `contracts/*.schema.json` and `contracts/check.py` state
-the envelope design the facade was built against (card 09), and they have not
-followed the implementation. A runtime must follow the implementation above;
-the known differences are:
-
-* The target's `parse` returns `kind: "syntax"` with an opaque value and
-  leaves the Formula to `transform`; the implementation returns the Formula
-  wire model and `formula_contract` from `parse`, and `transform` refuses.
-* The target's results carry a `kind` (`syntax`, `formula`, `svg` or
-  `capabilities`), and its svg result has `metrics` and `fonts_used` fields;
-  the implementation's results are the three shapes in the table above.
-* The target's limits are `json_depth` 64 and `source_bytes` 1,048,576; the
-  implementation enforces 32 and 65,536, and adds `batch_items` 1,024 (the
-  others agree).
-* The target's `stage` enum names `parse`, `transform`, `font`, `layout`,
-  `svg` and `transport`; the implementation emits `decode` or `contract`.
-  Its codes `INVALID_SOURCE`, `TRANSFORM_FAILED`, `WIRE_FAILED`,
-  `INVALID_FORMULA`, `UNSUPPORTED_CONTRACT`, `RENDER_FAILED`,
-  `MISSING_METRICS` and `INVALID_GEOMETRY` are not in the schema's enum,
-  which in turn lists `CONTRACT_MISMATCH`, `INVALID_MODEL`,
-  `UNSUPPORTED_SYNTAX`, `ALLOCATION_FAILED` and `INTERNAL_ERROR`, codes the
-  facade never emits.
-* `contracts/pins.json` keeps the formula pin null; the engine pins the
-  formula contract in `logifos-model` (`FORMULA_CONTRACT`) and asserts it.
+`docs/CONTRACT.md`, `contracts/*.schema.json`, `contracts/pins.json` and
+`contracts/check.py` describe this implementation. The envelope documents that
+preceded it (card 09) were brought in line with the wire in rs#246: the result
+shapes are the capabilities, parse, svg and batch shapes above; the error code
+and stage enums list exactly what the engine emits (`decode` and `contract`);
+the limits are 32 JSON depth, 65,536 source bytes and 1,024 batch items;
+`pins.json` records the `FORMULA_CONTRACT` identity `logifos-model` asserts;
+and `check.py` refuses a foreign contract with `UNSUPPORTED_CONTRACT` and a
+`transform` with `UNPINNED_CONTRACT`.
 
 ### Evolution
 

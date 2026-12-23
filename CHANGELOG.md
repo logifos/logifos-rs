@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+Contract documents (rs#246): `contracts/response.schema.json`,
+`contracts/request.schema.json`, `contracts/pins.json`, `contracts/check.py`
+and `docs/CONTRACT.md` now describe the wire the engine implements — the
+capabilities, parse, svg and batch result shapes; the emitted error-code and
+`decode`/`contract` stage enums; the 32 JSON depth, 65,536 source byte and
+1,024 batch item ceilings; and the `FORMULA_CONTRACT` identity `logifos-model`
+pins (no syntax contract: `syntax_contract` is null and `transform` refuses
+`UNPINNED_CONTRACT`). `MIGRATION.md`'s target-difference section is replaced.
+The contracts files are hashed into the WASM receipt, so the receipt digest
+changes.
+
 Refusal coverage (rs#237): `docs/REFUSALS.md` maps the remaining 1,317 typed
 refusals to their owners and paths — the 697 `MISSING_GLYPH` refusals belong
 to the supplied font set (the engine refuses by naming the character; a

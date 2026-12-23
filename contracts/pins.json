@@ -2,17 +2,11 @@
   "pin_format": 1,
   "formula": {
     "origin": "https://github.com/plurimath/plurimath-rs",
-    "revision": null,
-    "schema_path": null,
-    "sha256": null,
-    "status": "unresolved-card-12"
+    "revision": "1b814417eca56434b3b47762617217d9a6b80475",
+    "schema_path": "plurimath-facade/src/model.rs",
+    "sha256": "6fc084ad002863b5910b556b8a18b3ebf666b147b8a4d700202460fa3402e7e1",
+    "status": "pinned-in-logifos-model"
   },
-  "mathml_syntax": {
-    "origin": "logifos-syntax-mathml",
-    "revision": null,
-    "schema_path": null,
-    "sha256": null,
-    "status": "unresolved-card-13"
-  },
-  "policy": "Null pins prohibit model validation or successful parse/transform/render qualification. Card 09 defines envelopes only; it does not define or alter Formula."
+  "mathml_syntax": null,
+  "policy": "The formula pin is logifos-model's FORMULA_CONTRACT: the identity the engine returns in `formula_contract` and accepts on render. The engine has no syntax contract: syntax conversion belongs to plurimath, `syntax_contract` is null, and `transform` refuses UNPINNED_CONTRACT."
 }
