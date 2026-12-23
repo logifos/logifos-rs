@@ -13,6 +13,11 @@ pins (no syntax contract: `syntax_contract` is null and `transform` refuses
 The contracts files are hashed into the WASM receipt, so the receipt digest
 changes.
 
+The `logifos` crate drops its dead C-ABI leftovers (rs#248): the uncompiled
+`src/ffi.rs`, its `include/logifos.h` and `examples/render.c` are removed —
+the real C ABI is `logifos-ffi` — and the crate builds `rlib` only instead of
+an export-less `cdylib`.
+
 Refusal coverage (rs#237): `docs/REFUSALS.md` maps the remaining 1,317 typed
 refusals to their owners and paths — the 697 `MISSING_GLYPH` refusals belong
 to the supplied font set (the engine refuses by naming the character; a
