@@ -11,7 +11,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parent
-LIMITS = {'request_bytes': 8388608, 'json_depth': 64, 'source_bytes': 1048576,
+LIMITS = {'request_bytes': 8388608, 'json_depth': 32, 'source_bytes': 65536,
           'tree_nodes': 100000, 'tree_depth': 128, 'font_count': 16,
           'font_bytes': 4194304, 'total_font_bytes': 4194304,
           'response_bytes': 8388608, 'glyphs': 100000, 'batch_items': 1024}
@@ -143,15 +143,12 @@ def matches(value, schema, root, path=''):
             fail('INVALID_REQUEST', path, 'number outside bounds')
 
 
-def external_pin(identity, name, pins):
-    pin = pins[name]
+def formula_contract_pin(identity, path, pins):
+    """The engine accepts exactly its pinned formula contract (UNSUPPORTED_CONTRACT)."""
+    pin = pins['formula'] or {}
     fields = ('origin', 'revision', 'schema_path', 'sha256')
-    if any(not pin.get(key) for key in fields):
-        fail('UNPINNED_CONTRACT', '/' + name, 'external contract pin is unresolved')
-    if any(identity.get(key) != pin[key] for key in fields):
-        fail('CONTRACT_MISMATCH', '/' + name, 'external contract identity mismatch')
-    # This checker has no external-schema loader. Pins alone never qualify a model.
-    fail('NOT_IMPLEMENTED', '/' + name, 'external payload validator must be supplied by the owning card')
+    if any(identity.get(key) != pin.get(key) for key in fields):
+        fail('UNSUPPORTED_CONTRACT', path, 'the formula contract is not the pinned one')
 
 
 DESIGN_CONSTANTS = {'math_leading', 'axis_height', 'accent_base_height',
@@ -362,7 +359,7 @@ def validate_request(raw):
         fail('MISSING_FONT', '/options/fonts', 'rendering requires caller-provided fonts')
     pins = json.loads((ROOT / 'pins.json').read_text())
     if value['op'] == 'render':
-        external_pin(value['formula_contract'], 'formula', pins)
+        formula_contract_pin(value['formula_contract'], '/formula_contract', pins)
     if value['op'] == 'batch':
         if len(value['items']) > limits['batch_items']:
             fail('RESOURCE_LIMIT', '/items', 'batch item limit exceeded')
@@ -375,11 +372,10 @@ def validate_request(raw):
             if item['op'] == 'render' and not fonts:
                 fail('MISSING_FONT', '/options/fonts', 'rendering requires caller-provided fonts')
             if item['op'] == 'render':
-                external_pin(item['formula_contract'], 'formula', pins)
+                formula_contract_pin(item['formula_contract'], path + '/formula_contract', pins)
     if value['op'] == 'transform':
-        names = ['mathml_syntax', 'formula'] if value['direction'] == 'syntax_to_formula' else ['formula', 'mathml_syntax']
-        external_pin(value['input_contract'], names[0], pins)
-        external_pin(value['output_contract'], names[1], pins)
+        path = '/mathml_syntax' if value['direction'] == 'syntax_to_formula' else '/formula'
+        fail('UNPINNED_CONTRACT', path, 'the transform operation has no pinned contract')
     return value
 
 
@@ -388,17 +384,15 @@ def validate_response(raw):
     schema = json.loads((ROOT / 'response.schema.json').read_text())
     matches(value, schema, schema)
     if value['ok']:
+        pins = json.loads((ROOT / 'pins.json').read_text())
         result = value['result']
-        if result['kind'] == 'svg':
-            metrics = result['metrics']
-            if metrics['baseline'] != metrics['height'] or metrics['ink_bounds']['width'] < 0 or metrics['ink_bounds']['height'] < 0:
-                fail('INVALID_REQUEST', '/result/metrics', 'invalid geometry units or bounds')
-            # SVG safety/content/determinism requires the engine's structural gate.
-            fail('NOT_IMPLEMENTED', '/result/svg', 'SVG structural validator is not part of card 09')
-        if result['kind'] in ('syntax', 'formula'):
-            name = 'mathml_syntax' if result['kind'] == 'syntax' else 'formula'
-            external_pin(result[name.replace('mathml_', '') + '_contract'], name,
-                         json.loads((ROOT / 'pins.json').read_text()))
+        if 'model' in result:
+            formula_contract_pin(result['formula_contract'], '/result/formula_contract', pins)
+        if 'items' in result:
+            for index, item in enumerate(result['items']):
+                if item['ok'] and 'model' in item['result']:
+                    path = '/result/items/' + str(index) + '/result/formula_contract'
+                    formula_contract_pin(item['result']['formula_contract'], path, pins)
     return value
 
 

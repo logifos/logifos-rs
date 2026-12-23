@@ -84,12 +84,12 @@
         "json_depth": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 64
+          "maximum": 32
         },
         "source_bytes": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1048576
+          "maximum": 65536
         },
         "tree_nodes": {
           "type": "integer",
