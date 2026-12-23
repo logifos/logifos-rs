@@ -75,7 +75,7 @@ and configured limit refusals return JSON and allow immediate reuse.
 
 Transport limits as `negotiate` reports them: 8 MiB complete request, 64 KiB
 UTF-8 source, 32 JSON container levels, 4 MiB decoded font bytes per font and
-in total, 16 font resources and 1 MiB complete response. Native uses the same
+in total, 16 font resources and 8 MiB complete response. Native uses the same
 ceilings. Callers may lower limits, never raise them. A response too small to
 hold an envelope returns a minimal `RESOURCE_LIMIT` envelope bounded by the hard
 response ceiling; no partial success is emitted. Tree and glyph ceilings keep

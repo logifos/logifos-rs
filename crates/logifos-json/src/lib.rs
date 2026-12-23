@@ -14,7 +14,7 @@ pub const MAX_DEPTH: usize = 64;
 /// worst-case materialized allocation (250k boxed values plus the Vec's
 /// doubling overshoot, ~28 MB at the 72-byte serde_json::Value the
 /// arbitrary_precision feature carries) stays inside the WASM artifact's
-/// 64 MiB linear memory with the request riding along, and the refusal
+/// 256 MiB linear memory with the request riding along, and the refusal
 /// is a typed limit instead of a trap that invalidates the instance.
 pub const MAX_VALUES: usize = 250_000;
 

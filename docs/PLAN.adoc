@@ -161,8 +161,9 @@ contract (`docs/CONTRACT.md`, `contracts/`); the syntax layer belongs to
 
 * Fonts: multi-font, first-class; metrics/glyphs through Fontisan (its Rust
   library in the core). No bundled font constant.
-* Runtimes: Ruby, TypeScript and Python release in lockstep, each shipping
-  the engine revision of the release train.
+* Runtimes: Ruby, TypeScript and Python release from the same engine
+  revision at each release train; their package versions follow their own
+  patch lines.
 * Naming and lineage: we ship `logifos`. No Lasem relation, no Lasem code,
   no Lasem API compatibility.
 * Syntax belongs to plurimath (rs#211): logifos mirrors the Formula model,

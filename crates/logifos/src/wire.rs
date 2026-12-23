@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 /// How many parsed faces the boundary retains at most: one. A real math face
 /// parses into several megabytes of decoded outlines and tables, and the
-/// cache lives inside the WASM artifact's 64 MiB linear memory beside the
+/// cache lives inside the WASM artifact's 256 MiB linear memory beside the
 /// request's own allocations - retaining more risks the allocation trap a
 /// typed limit cannot recover from. The dominant batch shape (one grading
 /// face for every request) is exactly what one entry serves; inserting a

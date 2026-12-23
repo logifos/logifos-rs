@@ -1,9 +1,9 @@
 //! The typed Formula tree: logifos's rendering model, converted at one
 //! boundary from the plurimath common model (`{class: "Math::*", fields}`).
 //!
-//! Formula is the model; syntax models transform into it and back. The
-//! layout and rendering stages consume only this tree, so adding a syntax
-//! never touches them.
+//! Formula is the model; sources convert into it at plurimath's boundary.
+//! The layout and rendering stages consume only this tree, so adding a
+//! notation never touches them.
 
 pub mod operator;
 pub mod speech;

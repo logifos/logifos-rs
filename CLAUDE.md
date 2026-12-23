@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What logifos-rs is
 
-A Rust workspace rendering math formulas to deterministic SVG. The central model is the Plurimath Formula model (the `{class, fields}` source contract of plurimath-rs), mirrored as a typed Rust tree in `logifos-model`. **The engine never handles math syntax (rs#211)**: parsing and writing MathML/LaTeX/AsciiMath belong to plurimath — `logifos` converts through `plurimath-facade` and consumes its Formula model. `logifos-layout` lowers Formula into a box tree; `logifos-svg` emits deterministic SVG. Fonts and the OpenType MATH table come through Fontisan; PNG is delegated to claricle/svgpng. Clean-room: no Lasem code and no Lasem relation. Read `docs/PLAN.adoc` for the phased architecture and the recorded decisions; the workspace `../CLAUDE.md` carries the cross-repo lockstep rules.
+A Rust workspace rendering math formulas to deterministic SVG. The central model is the Plurimath Formula model (the `{class, fields}` source contract of plurimath-rs), mirrored as a typed Rust tree in `logifos-model`. **The engine never handles math syntax (rs#211)**: parsing and writing MathML/LaTeX/AsciiMath belong to plurimath — `logifos` converts through `plurimath-facade` and consumes its Formula model. `logifos-layout` lowers Formula into a box tree; `logifos-svg` emits deterministic SVG. Fonts and the OpenType MATH table come through Fontisan; PNG is out of scope (a PNG request refuses UNSUPPORTED_OUTPUT). Clean-room: no Lasem code and no Lasem relation. Read `docs/PLAN.adoc` for the phased architecture and the recorded decisions; the workspace `../CLAUDE.md` carries the cross-repo lockstep rules.
 
 ## Commands
 
