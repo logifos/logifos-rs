@@ -26,6 +26,7 @@ logifos-svg = { path = "../logifos-svg", version = "0.1.1" }
 # .cargo_vcs_info.json names the same revision); publishing uses the
 # registry version.
 plurimath-facade = { version = "=0.1.1", git = "https://github.com/plurimath/plurimath-rs", rev = "1b814417eca56434b3b47762617217d9a6b80475" }
+serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 base64 = "=0.22.1"
 sha2 = "=0.10.8"

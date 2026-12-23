@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Typed Rust API (rs#252): `logifos::api` wraps the same request envelope for
+Rust callers — `negotiate`, `parse` (`Format`), `render` (`Output`),
+`render_mathml`, `render_latex` and `batch` (`BatchItem`) answer typed
+`Capabilities`, `ParsedFormula`, `SvgResult` and `BatchResult` values or an
+`ApiError` that carries the engine's typed `Failure` (`ErrorCode`, `Stage`,
+message, path) or a reply that did not match the wire contract.
+`ContractIdentity::formula()` names the pinned contract. The raw
+`request_json`/`request_bytes` boundary is unchanged and remains the single
+wire implementation.
+
 Contract documents (rs#246): `contracts/response.schema.json`,
 `contracts/request.schema.json`, `contracts/pins.json`, `contracts/check.py`
 and `docs/CONTRACT.md` now describe the wire the engine implements — the

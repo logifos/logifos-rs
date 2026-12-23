@@ -1,5 +1,6 @@
 //! Shared versioned JSON boundary for native and WASM transports.
 
+pub mod api;
 mod wire;
 
 use serde_json::{json, Value};

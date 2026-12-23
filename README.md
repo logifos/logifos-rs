@@ -54,6 +54,25 @@ effective limits and the pinned `formula_contract`. `batch` runs a list of
 The boundary never panics; every refusal is typed with a code, a JSON path
 and a stage. JSON decoding is bounded by `logifos-json` before allocation.
 
+`logifos::api` wraps the same envelope for Rust callers who want typed
+results: `negotiate`, `parse`, `render`, `render_mathml`, `render_latex` and
+`batch` answer a `Capabilities`, `ParsedFormula`, `SvgResult` or `BatchResult`,
+or an `ApiError` — the engine's typed `Failure` (code, message, path, stage)
+or a reply that did not match the wire contract. `options` stays the wire's
+per-call options object.
+
+```rust
+use logifos::api::{self, BatchItem, ContractIdentity, Format, Output};
+use serde_json::json;
+
+let parsed = api::parse("<math><mi>x</mi><mo>+</mo><mn>1</mn></math>", Format::Mathml, None)?;
+let items = [
+    BatchItem::parse(Format::Latex, "x + 1"),
+    BatchItem::render(json!({}), ContractIdentity::formula(), Output::Svg),
+];
+let outcomes = api::batch(&items, Some(&render_options))?;
+```
+
 ## Documentation
 
 - [docs/CONTRACT.md](docs/CONTRACT.md): the wire contract and refusal vocabulary
