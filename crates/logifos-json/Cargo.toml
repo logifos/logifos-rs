@@ -8,6 +8,9 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/logifos-json"
+homepage = "https://www.logifos.org"
+keywords = ["json", "decoder", "limits", "serde"]
+categories = ["parser-implementations", "encoding"]
 
 [dependencies]
 serde = "1.0"

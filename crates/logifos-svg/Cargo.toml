@@ -8,6 +8,9 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/logifos-svg"
+homepage = "https://www.logifos.org"
+keywords = ["svg", "math", "rendering", "typesetting"]
+categories = ["rendering", "text-processing"]
 
 [dependencies]
 logifos-layout = { path = "../logifos-layout", version = "0.1.1" }

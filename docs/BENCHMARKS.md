@@ -115,6 +115,19 @@ per-request decode and hash the wire's shape requires). The 2026-12-20
 receipt measures the cached facade: 13.1 to 18.8 ms per document for the
 parse and render requests together (shared means, on the loaded host).
 
+## The batch op (rs#235)
+
+The `batch` op runs many `parse` and `render` items in one request under one
+shared options block: the font resources are decoded and hash-verified once
+and the resolved faces serve every render item. The `throughput` example's
+batch leg measures a 1-in-20 sample of the SOTA MathML corpora (442
+documents, 411 boundary-rendered; chunks of at most 64 items, one font set
+per chunk; loaded host, load average ~82): **4.95 ms per document** (parse
+0.37 ms, render 4.58 ms) against **132.8 ms per document** for the
+single-request parse and render legs of the same run — 26.8x lower. The
+loaded host inflates both columns about tenfold against the 2026-12-20
+receipt's 13.1-18.8 ms.
+
 ## The pipeline bench
 
 `cargo bench -p logifos --bench pipeline` times each stage over six

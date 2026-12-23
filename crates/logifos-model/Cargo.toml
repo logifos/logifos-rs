@@ -8,6 +8,9 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/logifos-model"
+homepage = "https://www.logifos.org"
+keywords = ["math", "formula", "mathml", "wire", "model"]
+categories = ["mathematics", "text-processing"]
 
 # Reserved bounded-JSON boundary until model input is wired through the facade.
 [package.metadata.cargo-machete]
