@@ -184,10 +184,13 @@ def validate_design(design):
     if not isinstance(design, dict):
         fail('INVALID_REQUEST', '/options/design', 'design must be an object')
     if set(design) - {'version', 'math_constants', 'typography', 'script_scale_percent',
-                     'script_script_scale_percent', 'spacing', 'canvas', 'alt_text', 'structures'}:
+                     'script_script_scale_percent', 'spacing', 'canvas', 'alt_text', 'structures',
+                     'explorer'}:
         fail('UNKNOWN_OPTION', '/options/design', 'unknown design field')
     if design.get('version') != 1:
         fail('INVALID_REQUEST', '/options/design/version', 'unsupported design version')
+    if 'explorer' in design and not isinstance(design['explorer'], bool):
+        fail('INVALID_REQUEST', '/options/design/explorer', 'explorer must be a boolean')
     for name, em in design.get('math_constants', {}).items():
         path = '/options/design/math_constants/' + name
         if name not in DESIGN_CONSTANTS:

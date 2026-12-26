@@ -432,8 +432,16 @@ fn number(value: f64) -> String {
 
 /// One `<path>` per placed glyph with contours, in glyph order. Font contour
 /// decoding is separate from command serialization and final placement.
+///
+/// The explorer's node groups (rs#266): a glyph carrying a node path is
+/// wrapped in `<g data-logifos-node="...">` groups named by the path's
+/// prefixes — the root `n` around every glyph, each child's group inside its
+/// parent's — so a subtree's glyphs are one element to address. With the
+/// explorer off every glyph carries no node and the layer is the flat list
+/// of paths, byte-identical to before.
 fn glyph_layer(glyphs: &[PlacedGlyph]) -> Result<String, SvgError> {
     let mut layer = String::new();
+    let mut open: Vec<String> = Vec::new();
     for glyph in glyphs {
         let Some(outline) = &glyph.glyph.outline_px else {
             continue;
@@ -442,19 +450,61 @@ fn glyph_layer(glyphs: &[PlacedGlyph]) -> Result<String, SvgError> {
         let data = outline
             .to_svg_path(glyph.origin)
             .map_err(SvgError::Outline)?;
-        if !data.is_empty() {
-            let fill = match glyph.color {
-                Some(MathColor::Red) => " fill=\"#ff0000\"",
-                Some(MathColor::Blue) => " fill=\"#0000ff\"",
-                Some(MathColor::Hex(value)) => {
-                    format!(" fill=\"#{value:06x}\"").leak() as &'static str
-                }
-                None => "",
-            };
-            layer.push_str(&format!("<path{fill} d=\"{data}\"/>"));
+        if data.is_empty() {
+            continue;
         }
+        match glyph.node.as_deref() {
+            None => {
+                while open.pop().is_some() {
+                    layer.push_str("</g>");
+                }
+            }
+            Some(path) => {
+                let prefixes = path_prefixes(path);
+                let common = open
+                    .iter()
+                    .zip(&prefixes)
+                    .take_while(|(open, prefix)| open == prefix)
+                    .count();
+                for _ in common..open.len() {
+                    layer.push_str("</g>");
+                }
+                open.truncate(common);
+                for prefix in prefixes.into_iter().skip(common) {
+                    layer.push_str("<g data-logifos-node=\"");
+                    escape_attribute(&prefix, &mut layer);
+                    layer.push_str("\">");
+                    open.push(prefix);
+                }
+            }
+        }
+        let fill = match glyph.color {
+            Some(MathColor::Red) => " fill=\"#ff0000\"",
+            Some(MathColor::Blue) => " fill=\"#0000ff\"",
+            Some(MathColor::Hex(value)) => format!(" fill=\"#{value:06x}\"").leak() as &'static str,
+            None => "",
+        };
+        layer.push_str(&format!("<path{fill} d=\"{data}\"/>"));
+    }
+    for _ in 0..open.len() {
+        layer.push_str("</g>");
     }
     Ok(layer)
+}
+
+/// The node path's prefixes in order: `n/0/1` opens `n`, then `n/0`, then
+/// `n/0/1`.
+fn path_prefixes(path: &str) -> Vec<String> {
+    let mut prefixes = Vec::new();
+    let mut current = String::new();
+    for segment in path.split('/') {
+        if !current.is_empty() {
+            current.push('/');
+        }
+        current.push_str(segment);
+        prefixes.push(current.clone());
+    }
+    prefixes
 }
 
 fn is_xml_character(value: char) -> bool {

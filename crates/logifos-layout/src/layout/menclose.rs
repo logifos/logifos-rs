@@ -5,7 +5,7 @@
 //! the msqrt layout. An empty notation draws nothing (the MathML 4
 //! default), and an unknown spelling is ignored as MathML 3 allows.
 
-use super::{build, radical, LayoutError, Node, ResolvedStyle};
+use super::{build, child_path, radical, LayoutError, Node, ResolvedStyle};
 use crate::font::math::MathConstant;
 use crate::font::FontProvider;
 use crate::{ArcCorner, BoxKind, BoxTree, Metrics, Point, PositionedBox};
@@ -18,6 +18,7 @@ pub(super) fn enclose<'a>(
     style: ResolvedStyle,
     budget: &mut Budget,
     depth: usize,
+    path: &str,
 ) -> Result<Node<'a>, LayoutError> {
     let draws: Vec<Enclosure> = notation
         .split_whitespace()
@@ -31,17 +32,31 @@ pub(super) fn enclose<'a>(
         .filter(|draw| *draw != Enclosure::Radical)
         .collect();
     if draws.is_empty() && !radical {
-        return build(content, fonts, style, budget, depth);
+        return build(content, fonts, style, budget, depth, &child_path(path, 0));
     }
     let inner = if radical {
         let cramped = ResolvedStyle {
             cramped: true,
             ..style
         };
-        let radicand = build(content, fonts, cramped, budget, depth + 1)?;
-        radical::sqrt(radicand, fonts, cramped)?
+        let radicand = build(
+            content,
+            fonts,
+            cramped,
+            budget,
+            depth + 1,
+            &child_path(path, 0),
+        )?;
+        radical::sqrt(radicand, fonts, cramped, path)?
     } else {
-        build(content, fonts, style, budget, depth + 1)?
+        build(
+            content,
+            fonts,
+            style,
+            budget,
+            depth + 1,
+            &child_path(path, 0),
+        )?
     };
     if draws.is_empty() {
         return Ok(inner);

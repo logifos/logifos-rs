@@ -154,6 +154,16 @@ makes the root an accessible image (`role="img"` with the same text as
 Deterministic output requires equal pins, bytes, resource order, options and
 engine artifact, not merely equal source strings.
 
+With `design.explorer: true` the trailing `<g id="glyphs">` groups its glyphs
+per Formula node: each glyph is wrapped in `<g data-logifos-node="...">`
+groups named by the node's path — the root is `n`, a child is its parent's
+path and its index over that node's children (the path scheme the speech
+marks use, rs#265). A glyph belongs to the node that laid it out: a stretched
+surd, stretched fence or the bevelled solidus to the construct itself. The
+groups nest by path prefix, so a subtree's glyphs are one group to address.
+With the flag absent or `false` the glyph layer is the flat list of `<path>`
+elements and the document is byte-identical to a render without it.
+
 ## Structured failures and ABI ownership
 
 A failure is `{schema_version, abi_version, ok: false, error: {code, message,

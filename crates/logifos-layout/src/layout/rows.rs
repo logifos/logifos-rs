@@ -1,5 +1,5 @@
 use super::radical;
-use super::{build, operator, Budget, LayoutError, Node, ResolvedStyle};
+use super::{build, child_path, operator, Budget, LayoutError, Node, ResolvedStyle};
 use crate::font::math::Direction;
 use crate::font::FontProvider;
 use crate::geometry::add;
@@ -51,6 +51,7 @@ pub(super) fn lined<'a>(
     style: ResolvedStyle,
     budget: &mut Budget,
     depth: usize,
+    path: &str,
 ) -> Result<Option<Node<'a>>, LayoutError> {
     if !formulas
         .iter()
@@ -59,7 +60,8 @@ pub(super) fn lined<'a>(
         return Ok(None);
     }
     let mut lines: Vec<Vec<Node>> = vec![Vec::new()];
-    for formula in formulas {
+    for (index, formula) in formulas.iter().enumerate() {
+        let at = child_path(path, index);
         match formula {
             Formula::LineBreak {
                 content,
@@ -67,7 +69,7 @@ pub(super) fn lined<'a>(
             } => {
                 let content = content
                     .as_ref()
-                    .map(|child| build(child, fonts, style, budget, depth + 1))
+                    .map(|child| build(child, fonts, style, budget, depth + 1, &at))
                     .transpose()?;
                 if let (Some(operator), LineBreakStyle::After) = (&content, placement) {
                     if let Some(line) = lines.last_mut() {
@@ -82,7 +84,7 @@ pub(super) fn lined<'a>(
                 }
             }
             formula => {
-                let child = build(formula, fonts, style, budget, depth + 1)?;
+                let child = build(formula, fonts, style, budget, depth + 1, &at)?;
                 if let Some(line) = lines.last_mut() {
                     line.push(child);
                 }
@@ -170,6 +172,7 @@ pub(super) fn row<'a>(
             {
                 Some(text) => {
                     let color = node.glyphs.first().and_then(|glyph| glyph.color);
+                    let node_name = node.glyphs.first().and_then(|glyph| glyph.node.clone());
                     let size = node.operator_font_size_px.unwrap_or(style.font_size_px);
                     // Core 3.2.4: maxsize caps the stretch as a fraction of
                     // the operator's natural extent.
@@ -192,6 +195,7 @@ pub(super) fn row<'a>(
                         color,
                         cap,
                         symmetric_extent,
+                        node_name.as_deref(),
                     )?;
                     // Invisible embellished operators still stretch and space,
                     // but re-layout must not restore their painted output.
@@ -345,6 +349,7 @@ fn stretched_fence<'a>(
     color: Option<crate::layout::MathColor>,
     cap: Option<f64>,
     symmetric: bool,
+    node: Option<&str>,
 ) -> Result<Node<'a>, LayoutError> {
     let ch = text.chars().next().unwrap_or('(');
     // Symmetric extent: the fence extends equally above and below the
@@ -364,7 +369,7 @@ fn stretched_fence<'a>(
         Metrics::new(stretched.advance_px, ascent.max(0.0), descent.max(0.0))?,
         None,
     );
-    let glyphs = radical::stretched_pieces(&stretched, ch, 0.0, font_size_px, color)?;
+    let glyphs = radical::stretched_pieces(&stretched, ch, 0.0, font_size_px, color, node)?;
     Ok(Node {
         tree,
         glyphs,

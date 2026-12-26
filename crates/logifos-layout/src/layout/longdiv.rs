@@ -3,7 +3,7 @@
 //! bracket draws as filled rules around it. The two corpus styles compose
 //! deterministically; other spellings refuse typed at the transform.
 
-use super::{build, Budget, LayoutError, Node, ResolvedStyle};
+use super::{build, child_path, Budget, LayoutError, Node, ResolvedStyle};
 use crate::font::math::MathConstant;
 use crate::font::FontProvider;
 use crate::geometry::{add, subtract};
@@ -16,6 +16,7 @@ pub(super) fn long_division<'a>(
     style: ResolvedStyle,
     budget: &mut Budget,
     depth: usize,
+    path: &str,
 ) -> Result<Node<'a>, LayoutError> {
     let mut children = division.children.iter();
     let Some(divisor) = children.next() else {
@@ -27,11 +28,39 @@ pub(super) fn long_division<'a>(
     let Some(result) = children.next() else {
         return Ok(empty());
     };
-    let divisor = build(divisor, fonts, style, budget, depth + 1)?;
-    let dividend = build(dividend, fonts, style, budget, depth + 1)?;
-    let result = build(result, fonts, style, budget, depth + 1)?;
+    let divisor = build(
+        divisor,
+        fonts,
+        style,
+        budget,
+        depth + 1,
+        &child_path(path, 0),
+    )?;
+    let dividend = build(
+        dividend,
+        fonts,
+        style,
+        budget,
+        depth + 1,
+        &child_path(path, 1),
+    )?;
+    let result = build(
+        result,
+        fonts,
+        style,
+        budget,
+        depth + 1,
+        &child_path(path, 2),
+    )?;
     let working = match children.next() {
-        Some(stack) => Some(build(stack, fonts, style, budget, depth + 1)?),
+        Some(stack) => Some(build(
+            stack,
+            fonts,
+            style,
+            budget,
+            depth + 1,
+            &child_path(path, 3),
+        )?),
         None => None,
     };
 

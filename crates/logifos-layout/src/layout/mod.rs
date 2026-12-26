@@ -34,6 +34,11 @@ pub struct PlacedGlyph {
     pub font_size_px: f64,
     /// Explicit mathcolor in effect for this glyph; `None` inherits the paint.
     pub color: Option<logifos_model::MathColor>,
+    /// The Formula node path this glyph belongs to (rs#266), in the scheme
+    /// the speech marks use (rs#265): the root is `n`, a child is its
+    /// parent's path and its index. `None` unless `design.explorer` asked
+    /// for the node groups, so the default layout is unchanged.
+    pub node: Option<String>,
 }
 
 /// Geometry plus the font and glyph information needed by a later painter.
@@ -57,7 +62,10 @@ pub fn layout(
         nodes: 0,
         glyphs: 0,
     };
-    let node = build(formula, fonts, style, &mut budget, 1)?;
+    // The explorer's node groups (rs#266): the root path is `n`; with the
+    // groups off every path is empty and no glyph carries a node.
+    let root_path = if fonts.design().explorer() { "n" } else { "" };
+    let node = build(formula, fonts, style, &mut budget, 1, root_path)?;
     let style = if let Formula::Styled { style: hints, .. } = formula {
         style.presentation(*hints, fonts)?
     } else {
@@ -146,6 +154,21 @@ struct Budget {
     glyphs: usize,
 }
 
+/// The node path a glyph carries, or `None` while the explorer groups are off.
+fn node_path(path: &str) -> Option<String> {
+    (!path.is_empty()).then(|| path.to_owned())
+}
+
+/// The path of the child at `index`: the parent's path and the index — the
+/// scheme the speech marks use (rs#265). Empty while the explorer is off.
+fn child_path(parent: &str, index: usize) -> String {
+    if parent.is_empty() {
+        String::new()
+    } else {
+        format!("{parent}/{index}")
+    }
+}
+
 impl Budget {
     fn glyph(&mut self) -> Result<(), LayoutError> {
         self.glyphs += 1;
@@ -179,10 +202,21 @@ fn padded_box<'a>(
     style: ResolvedStyle,
     budget: &mut Budget,
     depth_index: usize,
+    path: &str,
 ) -> Result<Node<'a>, LayoutError> {
     let children = content
         .iter()
-        .map(|child| build(child, fonts, style, budget, depth_index + 1))
+        .enumerate()
+        .map(|(index, child)| {
+            build(
+                child,
+                fonts,
+                style,
+                budget,
+                depth_index + 1,
+                &child_path(path, index),
+            )
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let mut node = rows::row(children, fonts, style)?;
     let size = style.font_size_px;
@@ -257,6 +291,7 @@ fn build<'a>(
     style: ResolvedStyle,
     budget: &mut Budget,
     depth: usize,
+    path: &str,
 ) -> Result<Node<'a>, LayoutError> {
     budget.nodes += 1;
     if depth > MAX_DEPTH || budget.nodes > MAX_NODES {
@@ -293,6 +328,7 @@ fn build<'a>(
                 depth,
                 false,
                 FractionAlign::default(),
+                path,
             )?;
             let size = node.operator_font_size_px.unwrap_or(style.font_size_px);
             if let Some(right) = hints.right_space {
@@ -314,6 +350,7 @@ fn build<'a>(
                 depth,
                 false,
                 FractionAlign::default(),
+                path,
             )?;
             node.stretchy_fixed = true;
             node.movable_limits = movable_limits;
@@ -330,13 +367,13 @@ fn build<'a>(
     };
     if let Formula::Menclose { notation, content } = formula {
         let inner: &Formula = content;
-        return menclose::enclose(notation, inner, fonts, style, budget, depth);
+        return menclose::enclose(notation, inner, fonts, style, budget, depth, path);
     }
     if let Formula::Stack(align, rows) = formula {
-        return stack::stack(*align, rows, fonts, style, budget, depth);
+        return stack::stack(*align, rows, fonts, style, budget, depth, path);
     }
     if let Formula::LongDivision(division) = formula {
-        return longdiv::long_division(division, fonts, style, budget, depth);
+        return longdiv::long_division(division, fonts, style, budget, depth, path);
     }
     if let Formula::PaddedBox {
         content,
@@ -360,6 +397,7 @@ fn build<'a>(
             style,
             budget,
             depth,
+            path,
         )?;
         return match background {
             Some(color) => backgrounded(node, color),
@@ -385,7 +423,7 @@ fn build<'a>(
             } else {
                 text
             };
-            return build(chosen, fonts, style, budget, depth + 1);
+            return build(chosen, fonts, style, budget, depth + 1, path);
         }
         Formula::Sequence(children)
         | Formula::Style(children)
@@ -393,7 +431,7 @@ fn build<'a>(
         | Formula::Padded(children)
         | Formula::Phantom(children) => {
             // An explicit line break splits the row into stacked lines.
-            if let Some(node) = rows::lined(children, fonts, style, budget, depth)? {
+            if let Some(node) = rows::lined(children, fonts, style, budget, depth, path)? {
                 return match background {
                     Some(color) => backgrounded(node, color),
                     None => Ok(node),
@@ -401,7 +439,17 @@ fn build<'a>(
             }
             let children = children
                 .iter()
-                .map(|child| build(child, fonts, style, budget, depth + 1))
+                .enumerate()
+                .map(|(index, child)| {
+                    build(
+                        child,
+                        fonts,
+                        style,
+                        budget,
+                        depth + 1,
+                        &child_path(path, index),
+                    )
+                })
                 .collect::<Result<Vec<_>, _>>()?;
             let mut node = rows::row(children, fonts, style)?;
             if matches!(formula, Formula::Phantom(_)) {
@@ -419,8 +467,16 @@ fn build<'a>(
                 numerator: numerator_align.or_else(|| design.fraction_numerator_alignment()),
                 denominator: denominator_align.or_else(|| design.fraction_denominator_alignment()),
             };
-            let mut node =
-                build_construct(formula, fonts, style, budget, depth, accent, fraction_align)?;
+            let mut node = build_construct(
+                formula,
+                fonts,
+                style,
+                budget,
+                depth,
+                accent,
+                fraction_align,
+                path,
+            )?;
             node.max_size_percent = max_size_percent;
             Ok(node)
         }
@@ -480,6 +536,7 @@ fn movable(base: &Node<'_>, style: ResolvedStyle, fonts: &mut FontProvider) -> b
     !style.display && base.operator.is_some_and(operator::movable_limits)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn scripted_pair<'a>(
     base: Node<'a>,
     sub: Option<&'a Formula>,
@@ -488,13 +545,32 @@ fn scripted_pair<'a>(
     style: ResolvedStyle,
     budget: &mut Budget,
     depth: usize,
+    path: &str,
 ) -> Result<Node<'a>, LayoutError> {
     let (lowered, raised) = script_styles(fonts, style)?;
     let sub = sub
-        .map(|child| build(child, fonts, lowered, budget, depth + 1))
+        .map(|child| {
+            build(
+                child,
+                fonts,
+                lowered,
+                budget,
+                depth + 1,
+                &child_path(path, 1),
+            )
+        })
         .transpose()?;
     let sup = sup
-        .map(|child| build(child, fonts, raised, budget, depth + 1))
+        .map(|child| {
+            build(
+                child,
+                fonts,
+                raised,
+                budget,
+                depth + 1,
+                &child_path(path, 2),
+            )
+        })
         .transpose()?;
     scripts::multi(
         base,
@@ -512,6 +588,7 @@ struct FractionAlign {
     denominator: Option<logifos_model::ColumnAlign>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_construct<'a>(
     formula: &'a Formula,
     fonts: &mut FontProvider,
@@ -520,6 +597,7 @@ fn build_construct<'a>(
     depth: usize,
     accent: bool,
     fraction_align: FractionAlign,
+    path: &str,
 ) -> Result<Node<'a>, LayoutError> {
     match formula {
         Formula::Styled { .. }
@@ -576,9 +654,9 @@ fn build_construct<'a>(
                 variant: Some(style.variant.unwrap_or(logifos_model::MathVariant::Normal)),
                 ..style
             };
-            token::token(&rendered, None, fonts, style, budget)
+            token::token(&rendered, None, fonts, style, budget, path)
         }
-        Formula::Symbol(text) => token::token(text, None, fonts, style, budget),
+        Formula::Symbol(text) => token::token(text, None, fonts, style, budget, path),
         Formula::Operator(text) => {
             operator::validate(text)?;
             // Core 3.2.4: the dictionary tunes an operator's spacing, it
@@ -587,9 +665,9 @@ fn build_construct<'a>(
             // it as such; the native stages lay it out the same way, so the
             // two paths give one render.
             if operator::is_symbol_text(text) {
-                token::token(text, None, fonts, style, budget)
+                token::token(text, None, fonts, style, budget, path)
             } else {
-                token::token(text, Some(text), fonts, style, budget)
+                token::token(text, Some(text), fonts, style, budget, path)
             }
         }
         // A break outside a row carries no ink; only a row's children
@@ -599,7 +677,14 @@ fn build_construct<'a>(
             // Core 3.3.2: compact children, auto-add depth only when the
             // fraction is already compact, and a cramped denominator.
             let child_style = style.raise(fonts, u8::from(!style.display), style.cramped)?;
-            let numerator = build(numerator, fonts, child_style, budget, depth + 1)?;
+            let numerator = build(
+                numerator,
+                fonts,
+                child_style,
+                budget,
+                depth + 1,
+                &child_path(path, 0),
+            )?;
             let denominator = build(
                 denominator,
                 fonts,
@@ -609,6 +694,7 @@ fn build_construct<'a>(
                 },
                 budget,
                 depth + 1,
+                &child_path(path, 1),
             )?;
             // The design's bar default applies to the plain shape; the
             // barless shape below keeps its own unconditional statement.
@@ -634,7 +720,14 @@ fn build_construct<'a>(
         }
         Formula::FractionNoBar(numerator, denominator) => {
             let child_style = style.raise(fonts, u8::from(!style.display), style.cramped)?;
-            let numerator = build(numerator, fonts, child_style, budget, depth + 1)?;
+            let numerator = build(
+                numerator,
+                fonts,
+                child_style,
+                budget,
+                depth + 1,
+                &child_path(path, 0),
+            )?;
             let denominator = build(
                 denominator,
                 fonts,
@@ -644,6 +737,7 @@ fn build_construct<'a>(
                 },
                 budget,
                 depth + 1,
+                &child_path(path, 1),
             )?;
             fraction::fraction_with_bar(
                 numerator,
@@ -657,24 +751,52 @@ fn build_construct<'a>(
         }
         Formula::Bevelled(numerator, denominator) => {
             let child_style = style.raise(fonts, u8::from(!style.display), style.cramped)?;
-            let numerator = build(numerator, fonts, child_style, budget, depth + 1)?;
-            let denominator = build(denominator, fonts, child_style, budget, depth + 1)?;
-            fraction::bevelled(numerator, denominator, fonts, style)
+            let numerator = build(
+                numerator,
+                fonts,
+                child_style,
+                budget,
+                depth + 1,
+                &child_path(path, 0),
+            )?;
+            let denominator = build(
+                denominator,
+                fonts,
+                child_style,
+                budget,
+                depth + 1,
+                &child_path(path, 1),
+            )?;
+            fraction::bevelled(numerator, denominator, fonts, style, path)
         }
         Formula::Superscript(base, script) => {
-            let base = build(base, fonts, style, budget, depth + 1)?;
+            let base = build(base, fonts, style, budget, depth + 1, &child_path(path, 0))?;
             let raised = style.raise(fonts, 1, style.cramped)?;
-            let script = build(script, fonts, raised, budget, depth + 1)?;
+            let script = build(
+                script,
+                fonts,
+                raised,
+                budget,
+                depth + 1,
+                &child_path(path, 1),
+            )?;
             scripts::superscript(base, script, fonts, style)
         }
         Formula::Subscript(base, script) => {
-            let base = build(base, fonts, style, budget, depth + 1)?;
+            let base = build(base, fonts, style, budget, depth + 1, &child_path(path, 0))?;
             let lowered = style.raise(fonts, 1, true)?;
-            let script = build(script, fonts, lowered, budget, depth + 1)?;
+            let script = build(
+                script,
+                fonts,
+                lowered,
+                budget,
+                depth + 1,
+                &child_path(path, 1),
+            )?;
             scripts::subscript(base, script, fonts, style)
         }
         Formula::SubSup(base, sub, sup) => {
-            let base = build(base, fonts, style, budget, depth + 1)?;
+            let base = build(base, fonts, style, budget, depth + 1, &child_path(path, 0))?;
             scripted_pair(
                 base,
                 Some(sub.as_ref()),
@@ -683,6 +805,7 @@ fn build_construct<'a>(
                 style,
                 budget,
                 depth,
+                path,
             )
         }
         Formula::MultiScripts {
@@ -690,38 +813,66 @@ fn build_construct<'a>(
             postscripts,
             prescripts,
         } => {
-            let base = build(base, fonts, style, budget, depth + 1)?;
-            let mut script = |pairs: &'a [logifos_model::ScriptPair]| {
+            let base = build(base, fonts, style, budget, depth + 1, &child_path(path, 0))?;
+            // After the base come the post-script pairs, then the pre-script
+            // pairs; a pair's subscript is child 0 and its superscript 1.
+            let prescript_offset = 1 + postscripts.len();
+            let mut script = |pairs: &'a [logifos_model::ScriptPair], offset: usize| {
                 pairs
                     .iter()
-                    .map(|pair| {
+                    .enumerate()
+                    .map(|(index, pair)| {
                         let (lowered, raised) = script_styles(fonts, style)?;
-                        let mut one = |child: &'a Option<Box<Formula>>, at| {
+                        let pair_path = child_path(path, offset + index);
+                        let mut one = |child: &'a Option<Box<Formula>>, at: usize, style| {
                             child
                                 .as_deref()
-                                .map(|child| build(child, fonts, at, budget, depth + 1))
+                                .map(|child| {
+                                    build(
+                                        child,
+                                        fonts,
+                                        style,
+                                        budget,
+                                        depth + 1,
+                                        &child_path(&pair_path, at),
+                                    )
+                                })
                                 .transpose()
                         };
                         Ok(scripts::Pair {
-                            sub: one(&pair.subscript, lowered)?,
-                            sup: one(&pair.superscript, raised)?,
+                            sub: one(&pair.subscript, 0, lowered)?,
+                            sup: one(&pair.superscript, 1, raised)?,
                         })
                     })
                     .collect::<Result<Vec<_>, LayoutError>>()
             };
-            let post = script(postscripts)?;
-            let pre = script(prescripts.as_deref().unwrap_or(&[]))?;
+            let post = script(postscripts, 1)?;
+            let pre = script(prescripts.as_deref().unwrap_or(&[]), prescript_offset)?;
             scripts::multi(base, post, pre, fonts, style)
         }
         Formula::Under(base, under) => {
-            let base = build(base, fonts, style, budget, depth + 1)?;
+            let base = build(base, fonts, style, budget, depth + 1, &child_path(path, 0))?;
             if movable(&base, style, fonts) {
                 let lowered = style.raise(fonts, 1, true)?;
-                let under = build(under, fonts, lowered, budget, depth + 1)?;
+                let under = build(
+                    under,
+                    fonts,
+                    lowered,
+                    budget,
+                    depth + 1,
+                    &child_path(path, 1),
+                )?;
                 return scripts::subscript(base, under, fonts, style);
             }
             let raised = style.raise(fonts, 1, style.cramped)?;
-            let under = build(under, fonts, raised, budget, depth + 1)?;
+            let under = build(
+                under,
+                fonts,
+                raised,
+                budget,
+                depth + 1,
+                &child_path(path, 1),
+            )?;
             limits::limits(base, Some(under), None, false, fonts, style)
         }
         Formula::Over(base, over) => {
@@ -729,14 +880,28 @@ fn build_construct<'a>(
                 cramped: style.cramped || accent,
                 ..style
             };
-            let base = build(base, fonts, base_style, budget, depth + 1)?;
+            let base = build(
+                base,
+                fonts,
+                base_style,
+                budget,
+                depth + 1,
+                &child_path(path, 0),
+            )?;
             if movable(&base, style, fonts) {
                 let raised = style.raise(fonts, 1, style.cramped)?;
-                let over = build(over, fonts, raised, budget, depth + 1)?;
+                let over = build(over, fonts, raised, budget, depth + 1, &child_path(path, 1))?;
                 return scripts::superscript(base, over, fonts, style);
             }
             let over_at = over_style(fonts, style, accent)?;
-            let over = build(over, fonts, over_at, budget, depth + 1)?;
+            let over = build(
+                over,
+                fonts,
+                over_at,
+                budget,
+                depth + 1,
+                &child_path(path, 1),
+            )?;
             limits::limits(base, None, Some(over), accent, fonts, style)
         }
         Formula::UnderOver(base, under, over) => {
@@ -744,7 +909,14 @@ fn build_construct<'a>(
                 cramped: style.cramped || accent,
                 ..style
             };
-            let base = build(base, fonts, base_style, budget, depth + 1)?;
+            let base = build(
+                base,
+                fonts,
+                base_style,
+                budget,
+                depth + 1,
+                &child_path(path, 0),
+            )?;
             if movable(&base, style, fonts) {
                 return scripted_pair(
                     base,
@@ -754,12 +926,27 @@ fn build_construct<'a>(
                     style,
                     budget,
                     depth,
+                    path,
                 );
             }
             let raised = style.raise(fonts, 1, style.cramped)?;
-            let under = build(under, fonts, raised, budget, depth + 1)?;
+            let under = build(
+                under,
+                fonts,
+                raised,
+                budget,
+                depth + 1,
+                &child_path(path, 1),
+            )?;
             let over_at = over_style(fonts, style, accent)?;
-            let over = build(over, fonts, over_at, budget, depth + 1)?;
+            let over = build(
+                over,
+                fonts,
+                over_at,
+                budget,
+                depth + 1,
+                &child_path(path, 2),
+            )?;
             limits::limits(base, Some(under), Some(over), accent, fonts, style)
         }
         Formula::Sqrt(radicand) => {
@@ -769,19 +956,40 @@ fn build_construct<'a>(
                 cramped: true,
                 ..style
             };
-            let radicand = build(radicand, fonts, style, budget, depth + 1)?;
-            radical::sqrt(radicand, fonts, style)
+            let radicand = build(
+                radicand,
+                fonts,
+                style,
+                budget,
+                depth + 1,
+                &child_path(path, 0),
+            )?;
+            radical::sqrt(radicand, fonts, style, path)
         }
         Formula::Root(radicand, index) => {
             let style = ResolvedStyle {
                 cramped: true,
                 ..style
             };
-            let radicand = build(radicand, fonts, style, budget, depth + 1)?;
+            let radicand = build(
+                radicand,
+                fonts,
+                style,
+                budget,
+                depth + 1,
+                &child_path(path, 0),
+            )?;
             // The index gains two levels (Core 3.3.3 stylesheet rules).
             let raised = style.raise(fonts, 2, true)?;
-            let index = build(index, fonts, raised, budget, depth + 1)?;
-            radical::root(radicand, index, fonts, style)
+            let index = build(
+                index,
+                fonts,
+                raised,
+                budget,
+                depth + 1,
+                &child_path(path, 1),
+            )?;
+            radical::root(radicand, index, fonts, style, path)
         }
         Formula::Table(rows, table_style) => {
             // mtable sets math-style compact (Core 3.5 stylesheet rules).
@@ -790,9 +998,10 @@ fn build_construct<'a>(
                 ..style
             };
             let mut built = Vec::with_capacity(rows.len());
-            for row in rows {
+            for (row_index, row) in rows.iter().enumerate() {
+                let row_path = child_path(path, row_index);
                 let mut cells = Vec::with_capacity(row.len());
-                for cell in row {
+                for (column_index, cell) in row.iter().enumerate() {
                     let (content, column, vertical) = match cell {
                         Formula::Styled {
                             style: hints,
@@ -805,7 +1014,14 @@ fn build_construct<'a>(
                         }
                         _ => (cell, None, None),
                     };
-                    let node = build(content, fonts, style, budget, depth + 1)?;
+                    let node = build(
+                        content,
+                        fonts,
+                        style,
+                        budget,
+                        depth + 1,
+                        &child_path(&row_path, column_index),
+                    )?;
                     // The cell's own alignments ride beside its node.
                     cells.push(table::Cell {
                         node,
