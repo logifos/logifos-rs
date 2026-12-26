@@ -2,7 +2,7 @@
 //! MathML Core section 3.3.3 with the OpenType MATH constants.
 
 use super::baseline::{ink_ascent, ink_descent, raised};
-use super::{LayoutError, Node, PlacedGlyph, ResolvedStyle};
+use super::{node_path, LayoutError, Node, PlacedGlyph, ResolvedStyle};
 use crate::font::math::{Direction, MathConstant};
 use crate::font::{FontProvider, StretchedGlyph};
 use crate::geometry::{add, subtract};
@@ -15,8 +15,9 @@ pub(super) fn sqrt<'a>(
     radicand: Node<'a>,
     fonts: &mut FontProvider,
     style: ResolvedStyle,
+    path: &str,
 ) -> Result<Node<'a>, LayoutError> {
-    surd_row(radicand, fonts, style).map(|(row, _, _)| row)
+    surd_row(radicand, fonts, style, path).map(|(row, _, _)| row)
 }
 
 pub(super) fn root<'a>(
@@ -24,8 +25,9 @@ pub(super) fn root<'a>(
     index: Node<'a>,
     fonts: &mut FontProvider,
     style: ResolvedStyle,
+    path: &str,
 ) -> Result<Node<'a>, LayoutError> {
-    let (b, _, _) = surd_row(radicand, fonts, style)?;
+    let (b, _, _) = surd_row(radicand, fonts, style, path)?;
     let Node {
         tree: index_tree,
         glyphs: index_glyphs,
@@ -118,6 +120,7 @@ fn surd_row<'a>(
     radicand: Node<'a>,
     fonts: &mut FontProvider,
     style: ResolvedStyle,
+    path: &str,
 ) -> Result<(Node<'a>, f64, f64), LayoutError> {
     let gap = fonts.math_constant_px(
         if style.display {
@@ -163,7 +166,14 @@ fn surd_row<'a>(
         StackItem::Box(radicand.tree),
     ])?;
 
-    let mut glyphs = stretched_pieces(&surd, '√', extra, style.font_size_px, style.color)?;
+    let mut glyphs = stretched_pieces(
+        &surd,
+        '√',
+        extra,
+        style.font_size_px,
+        style.color,
+        node_path(path).as_deref(),
+    )?;
     let leaf_offset = tree.children()[0].offset();
     for glyph in &mut glyphs {
         glyph.origin = glyph.origin.translated(leaf_offset)?;
@@ -200,6 +210,7 @@ pub(super) fn stretched_pieces(
     extra: f64,
     font_size_px: f64,
     color: Option<logifos_model::MathColor>,
+    node: Option<&str>,
 ) -> Result<Vec<PlacedGlyph>, LayoutError> {
     let mut glyphs = Vec::with_capacity(surd.pieces.len());
     let mut slot = 0.0;
@@ -211,6 +222,7 @@ pub(super) fn stretched_pieces(
             origin: Point::new(0.0, y)?,
             font_size_px,
             color,
+            node: node.map(str::to_owned),
         });
         slot = add(add(slot, *extent)?, -surd.overlap_px)?;
     }

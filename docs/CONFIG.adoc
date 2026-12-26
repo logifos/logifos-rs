@@ -49,6 +49,17 @@ alt_text: mathml                    # none | mathml — the SVG <desc> channel
 Const `1`. A configuration without it, or with another value, refuses
 `INVALID_REQUEST` at `/options/design/version`.
 
+=== `explorer`
+
+`false` (default) or `true` (rs#266): with `true` the emission groups the
+glyph layer per Formula node — `<g data-logifos-node="...">` for each node
+path (root `n`; a child is its parent's path and its index, the speech
+marks' scheme) — for a keyboard-driven explorer over the rendered formula.
+The groups nest by path prefix, so a subtree's glyphs are one group to
+address; a stretched surd, stretched fence or bevelled solidus belongs to
+the construct's own node. With the flag absent or `false` the emission is
+byte-identical to a render without it.
+
 === `math_constants`
 
 Named replacements for the face's OpenType MATH `MathValueRecord`s, in em at

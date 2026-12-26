@@ -177,6 +177,7 @@ fn design(options: &Value) -> Result<DesignOptions> {
             "canvas",
             "alt_text",
             "structures",
+            "explorer",
         ],
         "/options/design",
         "UNKNOWN_OPTION",
@@ -187,6 +188,13 @@ fn design(options: &Value) -> Result<DesignOptions> {
         .is_none_or(|version| version != 1.0)
     {
         return Err(invalid("/options/design/version"));
+    }
+    if let Some(explorer) = map.get("explorer") {
+        let path = "/options/design/explorer";
+        let explorer = explorer.as_bool().ok_or_else(|| invalid(path))?;
+        // The explorer's node groups (rs#266): glyphs emit inside
+        // `<g data-logifos-node="...">` per Formula node path.
+        result.design.set_explorer(explorer);
     }
     let mut axis_named = false;
     if let Some(constants) = map.get("math_constants") {

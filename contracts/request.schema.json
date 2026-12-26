@@ -172,6 +172,10 @@
         "version": {
           "const": 1
         },
+        "explorer": {
+          "type": "boolean",
+          "description": "Node-scoped groups (rs#266): when true, glyphs emit in <g data-logifos-node=\"...\"> per Formula node path (root n, child {path}/{index} — the speech marks' scheme). Default false: the emission is unchanged."
+        },
         "math_constants": {
           "type": "object",
           "description": "Replaces the face's MATH MathValueRecords; values in em at the call's size.",
