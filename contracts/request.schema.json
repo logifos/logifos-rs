@@ -497,6 +497,10 @@
             "speech"
           ]
         },
+        "explorer": {
+          "type": "boolean",
+          "description": "Node-scoped groups (rs#266): when true, glyphs emit in <g data-logifos-node=\"...\"> per Formula node path (root n, child {path}/{index} — the speech marks' scheme). Default false: the emission is unchanged."
+        },
         "structures": {
           "type": "object",
           "description": "Behavior defaults for structures without an authored hint.",

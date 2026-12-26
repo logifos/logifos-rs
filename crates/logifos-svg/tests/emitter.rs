@@ -127,7 +127,7 @@ fn parse_xml(document: &str) -> Parsed {
                 let key = local.as_str();
                 let allowed = match name.as_str() {
                     "svg" => &["xmlns", "width", "height", "viewBox", "role", "aria-label"][..],
-                    "g" => &["id", "transform", "fill"][..],
+                    "g" => &["id", "transform", "fill", "data-logifos-node"][..],
                     "rect" => &["x", "y", "width", "height", "fill"][..],
                     "ellipse" => &["cx", "cy", "rx", "ry", "fill", "stroke", "stroke-width"][..],
                     "path" => &["d", "fill", "stroke", "stroke-width"][..],
@@ -677,6 +677,7 @@ fn placed_glyph(
         origin,
         font_size_px: 16.0,
         color: None,
+        node: None,
     }
 }
 
@@ -1097,5 +1098,79 @@ fn invalid_xml_characters_in_desc_refuse() {
     assert_eq!(
         emit(&rule(1.0, 1.0, 0.0), &[], &options),
         Err(SvgError::InvalidXmlCharacter)
+    );
+}
+
+#[test]
+fn node_groups_wrap_glyphs_by_node_path() {
+    let tree = BoxTree::leaf(Metrics::new(24.0, 2.0, 0.0).unwrap(), None);
+    let outline = Some(font_outline_px(vec![vec![
+        point_px(0.0, 0.0, true),
+        point_px(4.0, 0.0, true),
+        point_px(0.0, 4.0, true),
+    ]]));
+    let sample = placed_glyph(Point::new(0.0, 0.0).unwrap(), outline);
+    let at = |x: f64, node: Option<&str>| PlacedGlyph {
+        origin: Point::new(x, 0.0).unwrap(),
+        node: node.map(str::to_owned),
+        ..sample.clone()
+    };
+    let glyphs = vec![
+        at(0.0, Some("n")),
+        at(4.0, Some("n/0")),
+        at(8.0, Some("n/1")),
+        at(12.0, Some("n/1/0")),
+        at(16.0, Some("n/1")),
+        at(20.0, Some("n/2")),
+    ];
+    let document = emit(&tree, &glyphs, &SvgOptions::default()).unwrap();
+    // The groups are valid elements and attributes of the emitted vocabulary.
+    parse(&document);
+    let svg = document.as_str();
+    let layer = &svg[svg.find("<g id=\"glyphs\">").unwrap() + "<g id=\"glyphs\">".len()..];
+    // Each path opens its prefixes: `n` wraps everything, `n/1/0` sits
+    // inside `n/1`, and returning to `n/1` keeps its group open.
+    assert!(
+        layer.starts_with("<g data-logifos-node=\"n\"><path"),
+        "layer = {layer}"
+    );
+    assert_eq!(
+        layer.matches("<g data-logifos-node=").count(),
+        5,
+        "layer = {layer}"
+    );
+    let open = |path: &str| format!("data-logifos-node=\"{path}\"");
+    assert_eq!(layer.matches(&open("n")).count(), 1, "layer = {layer}");
+    assert_eq!(
+        layer.matches(&open("n/1")).count(),
+        1,
+        "n/1 stays open across its child: {layer}"
+    );
+    let order: Vec<usize> = ["n", "n/0", "n/1", "n/1/0", "n/2"]
+        .iter()
+        .map(|path| layer.find(&open(path)).unwrap())
+        .collect();
+    assert!(
+        order.windows(2).all(|pair| pair[0] < pair[1]),
+        "order = {order:?}"
+    );
+    // Without a node the layer stays the flat list of paths.
+    let flat = emit(
+        &tree,
+        &[at(0.0, None), at(4.0, None)],
+        &SvgOptions::default(),
+    )
+    .unwrap();
+    let flat_svg = flat.as_str();
+    let flat_layer =
+        &flat_svg[flat_svg.find("<g id=\"glyphs\">").unwrap() + "<g id=\"glyphs\">".len()..];
+    assert!(
+        !flat_layer.contains("data-logifos-node"),
+        "layer = {flat_layer}"
+    );
+    assert_eq!(
+        flat_layer.matches("<path").count(),
+        2,
+        "layer = {flat_layer}"
     );
 }

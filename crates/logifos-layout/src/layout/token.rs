@@ -1,4 +1,4 @@
-use super::{operator, Budget, LayoutError, Node, PlacedGlyph, ResolvedStyle};
+use super::{node_path, operator, Budget, LayoutError, Node, PlacedGlyph, ResolvedStyle};
 use crate::font::math::{Direction, MathConstant};
 use crate::font::FontProvider;
 use crate::{BoxTree, Metrics, Point};
@@ -44,6 +44,7 @@ pub(super) fn token<'a>(
     fonts: &mut FontProvider,
     style: ResolvedStyle,
     budget: &mut Budget,
+    path: &str,
 ) -> Result<Node<'a>, LayoutError> {
     if operator.is_some_and(|text| text.is_empty()) {
         // An empty operator has no ink, spacing or embellishment.
@@ -59,7 +60,7 @@ pub(super) fn token<'a>(
     // authored stretchy/maxsize hints attach to the fence re-lay instead.
     let grow = fonts.design().big_operator_grow().unwrap_or(true);
     if style.display && grow && operator.is_some_and(operator::large) {
-        return display_operator(text, operator, fonts, style);
+        return display_operator(text, operator, fonts, style, path);
     }
     let display = logifos_model::collapse_token_text(text);
     // Core 3.2.1: a single-character identifier takes the italic variant by
@@ -117,6 +118,7 @@ pub(super) fn token<'a>(
                     origin: Point::new(0.0, metrics.baseline())?,
                     font_size_px: style.font_size_px,
                     color: style.color,
+                    node: node_path(path),
                 }],
                 operator: None,
                 operator_font_size_px: None,
@@ -146,6 +148,7 @@ fn display_operator<'a>(
     operator: Option<&'a str>,
     fonts: &mut FontProvider,
     style: ResolvedStyle,
+    path: &str,
 ) -> Result<Node<'a>, LayoutError> {
     let mut chars = text.chars();
     let (Some(character), None) = (chars.next(), chars.next()) else {
@@ -167,6 +170,7 @@ fn display_operator<'a>(
         ascent + descent - extent,
         style.font_size_px,
         style.color,
+        node_path(path).as_deref(),
     )?;
     Ok(Node {
         tree,
