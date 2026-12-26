@@ -1,10 +1,12 @@
-# Render timing, head to head
+# Render timing and visual conformance, head to head
 
 Dated receipts of logifos's render time against the reference renderers,
-over the fetched reference corpora, with one methodology. The receipts
-publish losses with the same prominence as wins: a table that only shows
-victories is marketing, not measurement. `docs/BENCHMARKS.md` carries the
-current tables; `results/` carries every receipt.
+over the fetched reference corpora, with one methodology, and of its
+pixel-agreement against MathJax 4. The receipts publish losses with the same
+prominence as wins: a table that only shows victories is marketing, not
+measurement. `docs/BENCHMARKS.md` carries the current timing tables,
+`docs/CONFORMANCE.md` the conformance tables; `results/` carries every
+receipt.
 
 ## Methodology
 
@@ -41,6 +43,40 @@ current tables; `results/` carries every receipt.
 - **Receipts are dated and immutable.** New hardware or engine versions
   produce new receipts; old ones are never overwritten.
 
+## Visual conformance
+
+`conformance.mjs` publishes the pixel-agreement receipt against MathJax 4: of
+the MathML documents both engines rendered, how many produce the same ink
+(rs#263). It pairs the canon artifacts the structural comparison uses —
+logifos's renders under `corpus/canon/logifos/<font>/`, MathJax's under
+`corpus/canon/mathjax/` (`render-canon-mathjax.mjs`; an `.error` file is
+MathJax's refusal) — with each case's input hash checked against its
+manifest.
+
+- **One rasterizer, one scale.** Both SVGs are rasterized with the pinned
+  `@resvg/resvg-js` at 72 px/em: logifos's corpus layout is 18 px/em (its
+  viewBox is in CSS pixels), MathJax's viewBox is 1000 units/em.
+- **Aligned at the viewBox origin.** Each SVG is sized from its viewBox with
+  the viewBox origin at the bitmap's (0, 0), so the two bounding boxes are
+  compared from their top-left corners.
+- **Ink agreement.** Ink is an alpha above 8. A pixel of one mask with no ink
+  in the other's 1 px dilation is a disagreement, so sub-pixel placement
+  does not count; agreement = 1 − disagreeing / union ink. The bands are
+  documents at or above 99 % and 95 % agreement and below.
+- **Both engines' refusals stay in the denominator**, and the byte-size,
+  width and height ratios (logifos / MathJax) are reported beside the
+  agreement.
+- **Two MathJax renders.** MathJax is rendered with its own fonts
+  (`mathjax-newcm`, `corpus/canon/mathjax/`) beside every logifos face, and
+  with the STIX Two Math font package (`--font mathjax-stix2`,
+  `corpus/canon/mathjax-stix2/`) beside the `stix-two-math` face — the same
+  outlines as logifos's face, which isolates the layout from the glyph
+  design. The own-font rows compare different faces, so their agreement is a
+  floor.
+
+`results/<date>-conformance.{json,md}` is the receipt; `docs/CONFORMANCE.md`
+carries the current tables.
+
 ## Layout
 
 - `bench.mjs` - the driver: selects the cases, builds and runs the logifos
@@ -48,9 +84,12 @@ current tables; `results/` carries every receipt.
 - `receipt.mjs` - the receipt's Markdown from its JSON (the driver uses it;
   `node benchmarks/sota/receipt.mjs results/<name>.json` renders a kept
   receipt again).
-- `package.json` - the driver's own pins (`katex`, `yaml`); MathJax comes
-  from the canon environment `corpus/canon/mathjax-env` at the version
-  `corpus/canon/mathjax.json` pins.
+- `conformance.mjs` - the visual conformance driver: pairs the canon
+  artifacts, rasterizes both engines' SVGs, writes the receipt.
+- `package.json` - the drivers' own pins (`@resvg/resvg-js`, `katex`,
+  `yaml`); MathJax comes from the canon environment
+  `corpus/canon/mathjax-env` at the version `corpus/canon/mathjax.json`
+  pins.
 - `../../crates/logifos/examples/throughput.rs` - the logifos timer:
   one JSON line per case, a refusal where the boundary refuses one.
 - `results/` - dated receipts, JSON and Markdown.
@@ -61,7 +100,7 @@ current tables; `results/` carries every receipt.
 # once: the corpora, the fonts and MathJax's environment
 ./scripts/fetch-reference-corpus.sh
 ./scripts/fetch-canon-mathjax.sh
-# once: the driver's dependencies
+# once: the drivers' dependencies
 (cd benchmarks/sota && npm ci)
 
 # every corpus, MathJax and KaTeX, a dated receipt
@@ -69,6 +108,12 @@ node benchmarks/sota/bench.mjs
 
 # one corpus, fewer runs, a named receipt
 node benchmarks/sota/bench.mjs --only lasem --runs 5 --out results/trial
+
+# the visual conformance receipt: the canon artifacts first
+cargo run --release -p logifos-corpus -- --canon mathjax
+node scripts/render-canon-mathjax.mjs
+node scripts/render-canon-mathjax.mjs --font mathjax-stix2
+node benchmarks/sota/conformance.mjs
 ```
 
 The logifos timer builds in release (`cargo build --release -p logifos

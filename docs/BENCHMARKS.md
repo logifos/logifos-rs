@@ -5,7 +5,10 @@ the shared reference corpora, and the pipeline's own criterion target. The
 harness, its pins and every dated receipt live in
 [`benchmarks/sota/`](../benchmarks/sota/); this page publishes the current
 tables. Losses are published with the same prominence as wins: a table that
-only shows victories is marketing, not measurement.
+only shows victories is marketing, not measurement. Visual conformance —
+pixel agreement of the rendered SVGs against MathJax 4 — has its own page,
+[`docs/CONFORMANCE.md`](CONFORMANCE.md), from the same harness
+(`benchmarks/sota/conformance.mjs`).
 
 ## Methodology
 
