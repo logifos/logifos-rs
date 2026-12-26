@@ -350,6 +350,7 @@ pub fn replay_reference(reference: &Path) -> Result<Value, String> {
     let listed = listed_corpora(reference)?;
     let mut grading = grading_fonts(reference)?;
     let mut reports = Vec::new();
+    let mut refusals = Vec::new();
     let mut totals = json!({"pass":0,"refusal":0,"failure":0});
     for (id, revision) in &listed {
         let dir = reference.join(id);
@@ -369,6 +370,33 @@ pub fn replay_reference(reference: &Path) -> Result<Value, String> {
                 let n = totals[key].as_u64().unwrap_or(0);
                 totals[key] = json!(n + report["counts"][key].as_u64().unwrap_or(0));
             }
+            // Every refused document, one row per corpus per font: the
+            // refusing stage, its category and its detail (the wire's JSON
+            // pointer, the converter's message, the missing character),
+            // so a refusal class can be worked as a list, not a count.
+            let font_id = font.as_ref().map(|f| json!(f.id)).unwrap_or(Value::Null);
+            for case in report["cases"].as_array().into_iter().flatten() {
+                if case["outcome"] != "refusal" {
+                    continue;
+                }
+                let mut row = json!({
+                    "corpus": id,
+                    "font": font_id,
+                    "path": case["path"],
+                    "input_kind": case["input_kind"],
+                    "stage": case["stage"],
+                    "code": case["category"],
+                });
+                let detail = case["stages"]
+                    .as_array()
+                    .and_then(|stages| stages.last())
+                    .and_then(|last| last.get("detail"))
+                    .and_then(Value::as_str);
+                if let Some(detail) = detail {
+                    row["detail"] = json!(detail);
+                }
+                refusals.push(row);
+            }
             reports.push(json!({
                 "id": id,
                 "revision": revision,
@@ -381,8 +409,9 @@ pub fn replay_reference(reference: &Path) -> Result<Value, String> {
         }
     }
     Ok(json!({
-        "format_version": 1,
+        "format_version": 2,
         "totals": totals,
+        "refusals": refusals,
         "sources": reports,
     }))
 }

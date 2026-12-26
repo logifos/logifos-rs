@@ -191,7 +191,7 @@ fn grade_inner(
                 ),
             );
         }
-        reports.push(json!({"id":id,"input_kind":kind,"input_sha256":case["sha256"],"outcome":last.outcome.as_str(),"stage":last.stage,"category":last.category,"stages":observations.iter().map(Observation::value).collect::<Vec<_>>()}));
+        reports.push(json!({"id":id,"input_kind":kind,"path":case["path"],"input_sha256":case["sha256"],"outcome":last.outcome.as_str(),"stage":last.stage,"category":last.category,"stages":observations.iter().map(Observation::value).collect::<Vec<_>>()}));
     }
     let font = fonts.map(|f| {
         let identity = f.primary().identity.clone();

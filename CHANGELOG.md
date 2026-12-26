@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Refusal lists (rs#264): `logifos-corpus --reference` now lists every refused
+document under `refusals` in the report (format version 2) — corpus, font,
+path, input kind, refusing stage, code and, where the refusal names one,
+`detail`: the missing character (`U+XXXX 'c'`), the converter's message
+(bounded to 1,024 UTF-16 units as on the wire), the wire's pointer — one
+row per corpus per grading font; passes are counted, not listed.
+`scripts/refusal-list.py` publishes the same list as `docs/REFUSALS.json`
+and rewrites the per-corpus table in `docs/REFUSALS.md`.
+
 Typed Rust API (rs#252): `logifos::api` wraps the same request envelope for
 Rust callers — `negotiate`, `parse` (`Format`), `render` (`Output`),
 `render_mathml`, `render_latex` and `batch` (`BatchItem`) answer typed
