@@ -15,6 +15,9 @@ pub const MAX_REQUEST_BYTES: usize = 8 << 20;
 pub const ABI_VERSION: u32 = 1;
 /// JSON envelope version, independent of the package version.
 pub const SCHEMA_VERSION: u32 = 1;
+/// The engine's version, as every render receipt names it: the crate's
+/// version, which is the workspace version `logifos-ffi` reports too.
+pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Encoded response hard ceiling shared by both transports. Real formula
 /// SVGs run 10-50KB escaped (a display large operator with limits crosses
 /// 16KB routinely); 8MB matches the request ceiling and the shipped envelope

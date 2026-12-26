@@ -55,7 +55,7 @@ message. Unknown envelope fields are `INVALID_REQUEST`; unknown option keys are
 | --- | --- | --- |
 | `negotiate` | none | `kind: capabilities`: versions, `implemented_operations`, `outputs`, `formula_contract`, `syntax_contract: null`, `limits` |
 | `parse` | `format: mathml` or `latex`, `source: string` | `model` (the Formula wire model: `{class, fields}`) and `formula_contract` |
-| `render` | `formula`, `formula_contract`, `output: svg` or `png` | `svg`: the SVG document string |
+| `render` | `formula`, `formula_contract`, `output: svg` or `png` | `svg`: the SVG document string; `receipt`: `svg_sha256`, `engine_version`, `fonts`, `formula_contract` |
 | `batch` | `items`: a list of `parse` and `render` item envelopes (each item omits the version fields and options) | `items`: one `{ok: true, result}` or `{ok: false, error}` per item, in request order |
 | `transform` | `format: mathml`, `direction: syntax_to_formula` or `formula_to_syntax`, `input`, `input_contract`, `output_contract` | always refuses `UNPINNED_CONTRACT`; not advertised |
 
@@ -142,14 +142,24 @@ validation.
 
 ## The SVG result
 
-A successful render result is `{"svg": "<svg ...>"}`: the document string
-alone, the only field of the closed result. The core returns no layout metrics
-or font-use lists over the wire. The root `<svg>` states its `width` and
-`height` in CSS pixels equal to the viewBox extents, preserving one user unit
-per pixel; the viewBox origin records any viewport padding. Alternative text
-(`design.alt_text`) travels in the document as `<desc>` and, when present,
-makes the root an accessible image (`role="img"` with the same text as
-`aria-label`).
+A successful render result is `{"svg": "<svg ...>", "receipt": {...}}`: the
+document string and the render receipt, the two fields of the closed result.
+The root `<svg>` states its `width` and `height` in CSS pixels equal to the
+viewBox extents, preserving one user unit per pixel; the viewBox origin
+records any viewport padding. Alternative text (`design.alt_text`) travels
+in the document as `<desc>` and, when present, makes the root an accessible
+image (`role="img"` with the same text as `aria-label`).
+
+The receipt (rs#267) records what produced the document, so a consumer can
+verify it without trusting the producer: `svg_sha256` is the SHA-256 of the
+SVG document's UTF-8 bytes; `engine_version` is the engine's version
+(`logifos::ENGINE_VERSION`); `fonts` lists the faces the layout drew on, in
+`fallback_order`, each with the resource `id` the request supplied, the
+`sha256` the request proved its bytes against, and the `face_index` within
+it; and `formula_contract` is the identity the Formula was encoded against.
+The receipt is deterministic with the document: equal inputs give equal
+receipts. `contracts/check.py` refuses a receipt whose `formula_contract`
+is not the pin, as it does for `parse`.
 
 Deterministic output requires equal pins, bytes, resource order, options and
 engine artifact, not merely equal source strings.

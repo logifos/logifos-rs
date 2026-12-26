@@ -325,12 +325,42 @@ pub struct ParsedFormula {
     pub formula_contract: ContractIdentity,
 }
 
-/// The `render` result: the SVG document.
+/// The `render` result: the SVG document and its receipt.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SvgResult {
     /// The SVG document.
     pub svg: String,
+    /// What produced the document: its hash, the engine version, the faces
+    /// the layout drew on and the contract identity.
+    pub receipt: Receipt,
+}
+
+/// One face a render drew on, as the receipt names it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReceiptFont {
+    /// The font resource id the request supplied.
+    pub id: String,
+    /// The SHA-256 the request proved the font bytes against.
+    pub sha256: String,
+    /// The face within the font the layout used.
+    pub face_index: u16,
+}
+
+/// The `render` receipt (rs#267): a consumer verifies which engine, fonts
+/// and contract produced a document from these four fields alone.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Receipt {
+    /// SHA-256 of the SVG document's UTF-8 bytes.
+    pub svg_sha256: String,
+    /// The engine version (`logifos::ENGINE_VERSION`).
+    pub engine_version: String,
+    /// The faces the layout drew on, in `fallback_order`.
+    pub fonts: Vec<ReceiptFont>,
+    /// The contract the Formula was encoded against.
+    pub formula_contract: ContractIdentity,
 }
 
 impl AsRef<str> for SvgResult {

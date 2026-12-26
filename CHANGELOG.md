@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+Render receipts (rs#267): every `render` result carries `receipt` beside
+`svg` — `svg_sha256` (the SHA-256 of the SVG document's UTF-8 bytes),
+`engine_version` (the new `logifos::ENGINE_VERSION` constant), `fonts` (the
+faces the layout drew on in `fallback_order`: the request's `id`, the
+`sha256` it proved and the `face_index`) and `formula_contract` (the pinned
+identity) — so a consumer can verify which engine, fonts and contract
+produced a document; equal inputs give equal receipts. The typed
+`logifos::api` exposes it as `SvgResult::receipt` (`Receipt`,
+`ReceiptFont`). `contracts/response.schema.json` (`svgResult.receipt` with
+the `renderReceipt` and `receiptFont` definitions), `check.py` (which pins
+the receipt's contract identity as it does the parse's, for single and
+batch results) and its authored cases, `docs/CONTRACT.md` and the WASM
+transport test follow. The contract files are hashed into the WASM receipt,
+so the artifact receipt digest changes.
+
 Typed Rust API (rs#252): `logifos::api` wraps the same request envelope for
 Rust callers — `negotiate`, `parse` (`Format`), `render` (`Output`),
 `render_mathml`, `render_latex` and `batch` (`BatchItem`) answer typed
