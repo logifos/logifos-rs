@@ -703,6 +703,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "logifos-cli"
+version = "0.1.2"
+dependencies = [
+ "base64",
+ "logifos",
+ "serde_json",
+ "sha2 0.10.8",
+]
+
+[[package]]
 name = "logifos-corpus"
 version = "0.1.2"
 dependencies = [
