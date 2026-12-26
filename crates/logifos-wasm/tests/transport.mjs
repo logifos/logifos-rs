@@ -24,7 +24,7 @@ const transform = { ...negotiate, op: 'transform', format: 'mathml', direction: 
 // The result shapes as the facade implements them (MIGRATION.md, "The wire
 // contract as implemented"): capabilities carry a kind; parse and render do not.
 const RESULTS = ['abi_versions,formula_contract,implemented_operations,kind,limits,outputs,schema_versions,syntax_contract',
-    'formula_contract,model', 'svg', 'items'];
+    'formula_contract,model', 'receipt,svg', 'items'];
 const wire = value => value instanceof Uint8Array ? value : encoder.encode(typeof value === 'string' ? value : JSON.stringify(value));
 function reply(value, runtime = node) {
     const input = wire(value);
@@ -139,6 +139,11 @@ test('render: a parsed model renders to an SVG through a real face', { skip: !pr
     assert.equal(rendered.ok, true, JSON.stringify(rendered.error));
     assert.match(rendered.result.svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
     assert(rendered.result.svg.includes('<path'));
+    const receipt = rendered.result.receipt;
+    assert.equal(receipt.svg_sha256, createHash('sha256').update(rendered.result.svg, 'utf8').digest('hex'), 'the receipt hashes the SVG bytes');
+    assert(receipt.engine_version.length > 0, 'the receipt names the engine version');
+    assert.deepEqual(receipt.fonts, [{ id: 'test', sha256: font(bytes).sha256, face_index: 0 }], 'the receipt names the face with the proven hash');
+    assert.deepEqual(receipt.formula_contract, parsed.formula_contract, 'the receipt carries the contract identity');
 });
 
 test('limit: exact request-byte boundary and refusal before copying huge caller input', () => {

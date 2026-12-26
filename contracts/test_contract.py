@@ -145,7 +145,12 @@ def run():
     # The response shapes as the wire emits them, authored (never an engine run).
     geometry_model={'class':'Math::Formula','fields':{}}
     parsed_result={'model':geometry_model,'formula_contract':pinned_identity}
-    svg_result={'svg':'<svg xmlns="http://www.w3.org/2000/svg"/>'}
+    # The render receipt names the SVG's hash, the engine, the faces drawn on
+    # (the request's own id and proven hash) and the pinned contract.
+    receipt={'svg_sha256':hashlib.sha256(b'<svg xmlns="http://www.w3.org/2000/svg"/>').hexdigest(),
+             'engine_version':'0.0.0-authored','fonts':[{'id':'fresh','sha256':font['sha256'],'face_index':0}],
+             'formula_contract':pinned_identity}
+    svg_result={'svg':'<svg xmlns="http://www.w3.org/2000/svg"/>','receipt':receipt}
     capabilities={'kind':'capabilities','abi_versions':[1],'schema_versions':[1],
                   'implemented_operations':['negotiate','parse','render','batch'],'outputs':['svg'],
                   'formula_contract':pinned_identity,'syntax_contract':None,
@@ -165,8 +170,15 @@ def run():
     result_case('capabilities-missing-limits',{k:v for k,v in capabilities.items() if k!='limits'},'INVALID_REQUEST')
     result_case('capabilities-transform-advertised',{**capabilities,'implemented_operations':['transform']},'INVALID_REQUEST')
     result_case('svg-with-metrics',{**svg_result,'metrics':{}},'INVALID_REQUEST')
+    result_case('svg-without-receipt',{'svg':'<svg xmlns="http://www.w3.org/2000/svg"/>'},'INVALID_REQUEST')
+    result_case('svg-receipt-uppercase-hash',{**svg_result,'receipt':{**receipt,'svg_sha256':receipt['svg_sha256'].upper()}},'INVALID_REQUEST')
+    result_case('svg-receipt-no-fonts',{**svg_result,'receipt':{**receipt,'fonts':[]}},'INVALID_REQUEST')
+    result_case('svg-receipt-font-with-bytes',{**svg_result,'receipt':{**receipt,'fonts':[{**receipt['fonts'][0],'bytes_base64':'AA=='}]}},'INVALID_REQUEST')
+    result_case('svg-receipt-unknown-field',{**svg_result,'receipt':{**receipt,'hash':'0'*64}},'INVALID_REQUEST')
     wrong_identity={'origin':'x','revision':'0'*40,'schema_path':'x','sha256':'0'*64}
     result_case('parse-result-foreign-contract',{'model':geometry_model,'formula_contract':wrong_identity},'UNSUPPORTED_CONTRACT')
+    result_case('svg-receipt-foreign-contract',{**svg_result,'receipt':{**receipt,'formula_contract':wrong_identity}},'UNSUPPORTED_CONTRACT')
+    result_case('batch-item-receipt-foreign-contract',{'items':[{'ok':True,'result':{**svg_result,'receipt':{**receipt,'formula_contract':wrong_identity}}}]},'UNSUPPORTED_CONTRACT')
     result_case('batch-item-missing-result',{'items':[{'ok':True}]},'INVALID_REQUEST')
     result_case('batch-item-foreign-contract',{'items':[{'ok':True,'result':{'model':geometry_model,'formula_contract':wrong_identity}}]},'UNSUPPORTED_CONTRACT')
     result_case('legacy-svg-result',{'kind':'svg','media_type':'image/svg+xml','encoding':'utf-8','svg':'<svg/>','metrics':{},'fonts_used':[]},'INVALID_REQUEST')
