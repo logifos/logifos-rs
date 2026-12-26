@@ -143,14 +143,15 @@ struct DesignOptions {
 
 /// The syntax written to the SVG `<desc>` for alternative text: plurimath's
 /// MathML or LaTeX spelling, or the speech narration derived from the typed
-/// model (rs#236). A formula the chosen writer refuses fails the whole render:
-/// alternative text is never silently dropped.
+/// model (rs#236), plain or as SSML (rs#265). A formula the chosen writer
+/// refuses fails the whole render: alternative text is never silently dropped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AltText {
     None,
     Mathml,
     Latex,
     Speech,
+    SpeechSsml,
 }
 
 fn design(options: &Value) -> Result<DesignOptions> {
@@ -337,6 +338,7 @@ fn design(options: &Value) -> Result<DesignOptions> {
             Some("mathml") => AltText::Mathml,
             Some("latex") => AltText::Latex,
             Some("speech") => AltText::Speech,
+            Some("speech-ssml") => AltText::SpeechSsml,
             _ => return Err(invalid("/options/design/alt_text")),
         };
     }
@@ -1006,6 +1008,10 @@ fn render_formula(
         ),
         AltText::Speech => Some(
             logifos_model::speech::narrate(&formula)
+                .ok_or_else(|| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
+        ),
+        AltText::SpeechSsml => Some(
+            logifos_model::speech::ssml(&formula)
                 .ok_or_else(|| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
         ),
     };

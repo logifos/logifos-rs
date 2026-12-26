@@ -1,175 +1,450 @@
 //! The spoken narration of a formula: a deterministic English reading derived
-//! from the typed model, for the SVG accessibility label (rs#236).
+//! from the typed model, for the SVG accessibility label (rs#236), and its
+//! SSML rendition with pauses and node marks (rs#265).
 //!
 //! The narration names the structures and operations the way a reader says
 //! them aloud: fraction, roots, scripts, tables, stacks, operator words. It
 //! reads the typed tree only — no notation is reconstructed or parsed — and
 //! it never fails: a node without audible content (a phantom placeholder, a
-//! space, an empty row) contributes nothing.
+//! space, an empty row) contributes nothing. One reading serves both
+//! renderings: the words with the byte offsets where a node opens (a mark)
+//! and a relation or binary-operator word ends (a pause).
 
 use crate::{Formula, ScriptPair, StackRow};
 
+/// The root node's path; a child's path is its parent's path and its index.
+const ROOT: &str = "n";
+/// The SSML pause after a relation or binary-operator word.
+const PAUSE: &str = "200ms";
+
 /// The spoken reading of a formula, or `None` when it has no audible content.
 pub fn narrate(formula: &Formula) -> Option<String> {
+    Some(read(formula, ROOT)?.words)
+}
+
+/// The SSML rendition of the narration (rs#265): the same words inside
+/// `<speak>`, a `<break>` after every relation and binary-operator word, and
+/// a `<mark>` at every node's first word named by the node's path (the root
+/// is `n`; a child is its parent's path and its index — the ids the SVG
+/// explorer's node groups use). Rate and pitch stay caller-side: no
+/// `<prosody>` is emitted. The text is byte-deterministic for a formula;
+/// `None` when it has no audible content.
+pub fn ssml(formula: &Formula) -> Option<String> {
+    let reading = read(formula, ROOT)?;
+    let mut annotations = reading.annotations.clone();
+    // Stable: at one offset the pause closes what precedes and the mark
+    // opens what follows.
+    annotations
+        .sort_by_key(|(offset, annotation)| (*offset, matches!(annotation, Annotation::Mark(_))));
+    let mut out = String::from(
+        "<speak xmlns=\"http://www.w3.org/2001/10/synthesis\" version=\"1.1\" xml:lang=\"en\">",
+    );
+    let mut cursor = 0;
+    for (offset, annotation) in &annotations {
+        escape_into(&mut out, &reading.words[cursor..*offset]);
+        match annotation {
+            Annotation::Mark(path) => {
+                out.push_str("<mark name=\"");
+                escape_into(&mut out, path);
+                out.push_str("\"/>");
+            }
+            Annotation::Pause => {
+                out.push_str("<break time=\"");
+                out.push_str(PAUSE);
+                out.push_str("\"/>");
+            }
+        }
+        cursor = *offset;
+    }
+    escape_into(&mut out, &reading.words[cursor..]);
+    out.push_str("</speak>");
+    Some(out)
+}
+
+/// A reading under construction: its words and, as byte offsets into them,
+/// where a node opens or the narration pauses.
+#[derive(Default)]
+struct Reading {
+    words: String,
+    annotations: Vec<(usize, Annotation)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Annotation {
+    /// The words of the node at this path begin here.
+    Mark(String),
+    /// A relation or binary-operator word ends here.
+    Pause,
+}
+
+impl Reading {
+    fn words(text: &str) -> Self {
+        Self {
+            words: text.to_owned(),
+            annotations: Vec::new(),
+        }
+    }
+    fn push_str(&mut self, text: &str) {
+        self.words.push_str(text);
+    }
+    fn pause(&mut self) {
+        self.annotations.push((self.words.len(), Annotation::Pause));
+    }
+    fn mark(&mut self, path: &str) {
+        self.annotations
+            .push((self.words.len(), Annotation::Mark(path.to_owned())));
+    }
+    /// Appends another reading after this one, its annotations remapped.
+    fn append(&mut self, other: Reading) {
+        let shift = self.words.len();
+        self.words.push_str(&other.words);
+        self.annotations.extend(
+            other
+                .annotations
+                .into_iter()
+                .map(|(offset, annotation)| (offset + shift, annotation)),
+        );
+    }
+}
+
+fn escape_into(out: &mut String, text: &str) {
+    for character in text.chars() {
+        match character {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            other => out.push(other),
+        }
+    }
+}
+
+fn child(path: &str, index: usize) -> String {
+    format!("{path}/{index}")
+}
+
+/// One node's reading: its words open with the node's mark.
+fn read(formula: &Formula, path: &str) -> Option<Reading> {
+    let mut reading = narrated(formula, path)?;
+    reading
+        .annotations
+        .insert(0, (0, Annotation::Mark(path.to_owned())));
+    Some(reading)
+}
+
+/// The words of one node. A wrapper that is one node with its content
+/// (`Styled`, `MathChoice`, `LineBreak`) reads the content in place, so the
+/// content's own mark is not duplicated.
+fn narrated(formula: &Formula, path: &str) -> Option<Reading> {
     match formula {
         Formula::Sequence(children)
         | Formula::Style(children)
         | Formula::ErrorGroup(children)
-        | Formula::Padded(children) => join(children),
-        Formula::Styled { content, .. } => narrate(content),
-        Formula::PaddedBox { content, .. } => join(content),
+        | Formula::Padded(children) => join(children, path),
+        Formula::Styled { content, .. } => narrated(content, path),
+        Formula::PaddedBox { content, .. } => join(content, path),
         // A phantom row is invisible scaffolding; a space is silence.
         Formula::Phantom(_) | Formula::Space(..) => None,
         Formula::Fraction(numerator, denominator)
         | Formula::FractionNoBar(numerator, denominator)
         | Formula::Bevelled(numerator, denominator) => {
-            let numerator = narrate(numerator)?;
-            let denominator = narrate(denominator)?;
-            Some(format!("{numerator} over {denominator}"))
+            let mut reading = read(numerator, &child(path, 0))?;
+            reading.push_str(" over ");
+            reading.append(read(denominator, &child(path, 1))?);
+            Some(reading)
         }
         Formula::Superscript(base, exponent) => {
-            let base = narrate(base)?;
-            let exponent = narrate(exponent)?;
-            Some(match exponent.as_str() {
-                "2" => format!("{base} squared"),
-                "3" => format!("{base} cubed"),
-                _ => format!("{base} to the power of {exponent}"),
-            })
+            let exponent_path = child(path, 1);
+            let mut reading = read(base, &child(path, 0))?;
+            let exponent = read(exponent, &exponent_path)?;
+            match exponent.words.as_str() {
+                // The exponent's word is the node's own: it opens with its mark.
+                "2" => {
+                    reading.mark(&exponent_path);
+                    reading.push_str(" squared");
+                }
+                "3" => {
+                    reading.mark(&exponent_path);
+                    reading.push_str(" cubed");
+                }
+                _ => {
+                    reading.push_str(" to the power of ");
+                    reading.append(exponent);
+                }
+            }
+            Some(reading)
         }
         Formula::Subscript(base, subscript) => {
-            let base = narrate(base)?;
-            let subscript = narrate(subscript)?;
-            Some(format!("{base} sub {subscript}"))
+            let mut reading = read(base, &child(path, 0))?;
+            reading.push_str(" sub ");
+            reading.append(read(subscript, &child(path, 1))?);
+            Some(reading)
         }
         Formula::SubSup(base, subscript, superscript) => {
-            let base = narrate(base)?;
-            let subscript = narrate(subscript)?;
-            let superscript = narrate(superscript)?;
-            Some(format!(
-                "{base} with subscript {subscript} and superscript {superscript}"
-            ))
+            let mut reading = read(base, &child(path, 0))?;
+            reading.push_str(" with subscript ");
+            reading.append(read(subscript, &child(path, 1))?);
+            reading.push_str(" and superscript ");
+            reading.append(read(superscript, &child(path, 2))?);
+            Some(reading)
         }
         Formula::MultiScripts {
             base,
             postscripts,
             prescripts,
         } => {
-            let mut reading = narrate(base)?;
+            let mut reading = read(base, &child(path, 0))?;
+            // After the base come the post-script pairs, then the pre-script pairs.
+            let prescript_offset = 1 + postscripts.len();
             if let Some(prescripts) = prescripts {
-                for pair in prescripts {
-                    if let Some(words) = pair_words(pair, "prescript", "superscript") {
-                        reading = format!("{words} before {reading}");
+                for (index, pair) in prescripts.iter().enumerate() {
+                    if let Some(words) = pair_words(
+                        pair,
+                        "prescript",
+                        "superscript",
+                        &child(path, prescript_offset + index),
+                    ) {
+                        let mut combined = words;
+                        combined.push_str(" before ");
+                        combined.append(reading);
+                        reading = combined;
                     }
                 }
             }
-            for pair in postscripts {
-                if let Some(words) = pair_words(pair, "subscript", "superscript") {
-                    reading = format!("{reading} {words}");
+            for (index, pair) in postscripts.iter().enumerate() {
+                if let Some(words) =
+                    pair_words(pair, "subscript", "superscript", &child(path, 1 + index))
+                {
+                    reading.push_str(" ");
+                    reading.append(words);
                 }
             }
             Some(reading)
         }
         Formula::Under(base, under) => {
-            let base = narrate(base)?;
-            let under = narrate(under)?;
-            Some(format!("{base} with {under} below"))
+            let mut reading = read(base, &child(path, 0))?;
+            reading.push_str(" with ");
+            reading.append(read(under, &child(path, 1))?);
+            reading.push_str(" below");
+            Some(reading)
         }
         Formula::Over(base, over) => {
-            let base = narrate(base)?;
-            let over = narrate(over)?;
-            Some(format!("{base} with {over} above"))
+            let mut reading = read(base, &child(path, 0))?;
+            reading.push_str(" with ");
+            reading.append(read(over, &child(path, 1))?);
+            reading.push_str(" above");
+            Some(reading)
         }
         Formula::UnderOver(base, under, over) => {
-            let base = narrate(base)?;
-            let under = narrate(under)?;
-            let over = narrate(over)?;
-            Some(format!("{base} with {under} below and {over} above"))
+            let mut reading = read(base, &child(path, 0))?;
+            reading.push_str(" with ");
+            reading.append(read(under, &child(path, 1))?);
+            reading.push_str(" below and ");
+            reading.append(read(over, &child(path, 2))?);
+            reading.push_str(" above");
+            Some(reading)
         }
         Formula::Sqrt(radicand) => {
-            let radicand = narrate(radicand)?;
-            Some(format!("the square root of {radicand}"))
+            let mut reading = Reading::words("the square root of ");
+            reading.append(read(radicand, &child(path, 0))?);
+            Some(reading)
         }
         Formula::Root(radicand, index) => {
-            let radicand = narrate(radicand)?;
-            let index = narrate(index)?;
-            Some(format!("the root of {radicand} with index {index}"))
+            let mut reading = Reading::words("the root of ");
+            reading.append(read(radicand, &child(path, 0))?);
+            reading.push_str(" with index ");
+            reading.append(read(index, &child(path, 1))?);
+            Some(reading)
         }
         Formula::Table(rows, _) => {
             if rows.is_empty() || rows.iter().all(|row| row.is_empty()) {
-                return Some("an empty matrix".into());
+                return Some(Reading::words("an empty matrix"));
             }
             let columns = rows.iter().map(|row| row.len()).max().unwrap_or(0);
-            let mut reading = format!(
+            let mut reading = Reading::words(&format!(
                 "a matrix with {} {} and {columns} {}",
                 rows.len(),
                 plural(rows.len(), "row", "rows"),
                 plural(columns, "column", "columns"),
-            );
+            ));
             let mut row_readings = Vec::new();
             for (index, row) in rows.iter().enumerate() {
-                let cells: Vec<String> = row.iter().filter_map(narrate).collect();
-                row_readings.push(format!("row {}: {}", index + 1, cells.join(", ")));
+                let row_path = child(path, index);
+                let mut reading = Reading::default();
+                let mut audible = false;
+                for (column, cell) in row.iter().enumerate() {
+                    if let Some(part) = read(cell, &child(&row_path, column)) {
+                        if audible {
+                            reading.push_str(", ");
+                        }
+                        reading.append(part);
+                        audible = true;
+                    }
+                }
+                let mut row_reading = Reading::words(&format!("row {}: ", index + 1));
+                row_reading.append(reading);
+                row_readings.push(row_reading);
             }
             reading.push_str(": ");
-            reading.push_str(&row_readings.join("; "));
+            for (index, row_reading) in row_readings.into_iter().enumerate() {
+                if index > 0 {
+                    reading.push_str("; ");
+                }
+                reading.append(row_reading);
+            }
             Some(reading)
         }
         Formula::Stack(_, rows) => {
-            let parts: Vec<String> = rows.iter().filter_map(stack_row).collect();
-            if parts.is_empty() {
-                None
-            } else {
-                Some(format!("a stack: {}", parts.join("; ")))
+            let mut reading = Reading::words("a stack: ");
+            let mut audible = false;
+            for (index, row) in rows.iter().enumerate() {
+                if let Some(part) = stack_row(row, &child(path, index)) {
+                    if audible {
+                        reading.push_str("; ");
+                    }
+                    reading.append(part);
+                    audible = true;
+                }
             }
+            audible.then_some(reading)
         }
         Formula::LongDivision(division) => {
-            let parts: Vec<String> = division.children.iter().filter_map(narrate).collect();
-            if parts.is_empty() {
-                Some("a long division".into())
-            } else {
-                Some(format!("a long division: {}", parts.join(", ")))
+            let mut reading = Reading::words("a long division");
+            let mut parts = Vec::new();
+            for (index, node) in division.children.iter().enumerate() {
+                if let Some(part) = read(node, &child(path, index)) {
+                    parts.push(part);
+                }
             }
+            if parts.is_empty() {
+                return Some(reading);
+            }
+            reading.push_str(": ");
+            for (index, part) in parts.into_iter().enumerate() {
+                if index > 0 {
+                    reading.push_str(", ");
+                }
+                reading.append(part);
+            }
+            Some(reading)
         }
-        Formula::MathChoice { display, .. } => narrate(display),
-        Formula::LineBreak { content, .. } => content.as_deref().and_then(narrate),
+        Formula::MathChoice { display, .. } => narrated(display, path),
+        Formula::LineBreak { content, .. } => content
+            .as_deref()
+            .and_then(|content| narrated(content, path)),
         Formula::StringLiteral { text, .. } => {
             let text = text.trim();
             if text.is_empty() {
                 None
             } else {
-                Some(format!("quote {text} quote"))
+                Some(Reading::words(&format!("quote {text} quote")))
             }
         }
         Formula::Menclose { notation, content } => {
-            let content = narrate(content)?;
-            Some(match notation.as_ref() {
-                "box" => format!("boxed {content}"),
-                "circle" => format!("circled {content}"),
-                "radical" => format!("the square root of {content}"),
-                "longdiv" => format!("long division of {content}"),
-                other => format!("{content} enclosed with {other}"),
-            })
+            let content = read(content, &child(path, 0))?;
+            let mut reading = Reading::default();
+            match notation.as_ref() {
+                "box" => {
+                    reading.push_str("boxed ");
+                    reading.append(content);
+                }
+                "circle" => {
+                    reading.push_str("circled ");
+                    reading.append(content);
+                }
+                "radical" => {
+                    reading.push_str("the square root of ");
+                    reading.append(content);
+                }
+                "longdiv" => {
+                    reading.push_str("long division of ");
+                    reading.append(content);
+                }
+                other => {
+                    reading.append(content);
+                    reading.push_str(" enclosed with ");
+                    reading.push_str(other);
+                }
+            }
+            Some(reading)
         }
-        Formula::Operator(symbol) => non_empty(spoken_operator(symbol)),
-        Formula::Symbol(symbol) => non_empty(symbol.trim().to_owned()),
+        Formula::Operator(symbol) => operator_reading(symbol),
+        Formula::Symbol(symbol) => non_empty(symbol.trim()),
     }
 }
 
-fn join(children: &[Formula]) -> Option<String> {
-    let parts: Vec<String> = children.iter().filter_map(narrate).collect();
-    if parts.is_empty() {
-        None
-    } else {
-        Some(parts.join(" "))
+fn join(children: &[Formula], path: &str) -> Option<Reading> {
+    let mut reading = Reading::default();
+    let mut audible = false;
+    for (index, node) in children.iter().enumerate() {
+        if let Some(part) = read(node, &child(path, index)) {
+            if audible {
+                reading.push_str(" ");
+            }
+            reading.append(part);
+            audible = true;
+        }
     }
+    audible.then_some(reading)
 }
 
-fn non_empty(text: String) -> Option<String> {
+fn non_empty(text: &str) -> Option<Reading> {
     if text.is_empty() {
         None
     } else {
-        Some(text)
+        Some(Reading::words(text))
     }
+}
+
+/// An operator's word, with a pause after a relation or a binary operator.
+fn operator_reading(symbol: &str) -> Option<Reading> {
+    let word = spoken_operator(symbol);
+    if word.is_empty() {
+        return None;
+    }
+    let mut reading = Reading::words(&word);
+    if pauses_after(symbol) {
+        reading.pause();
+    }
+    Some(reading)
+}
+
+/// Where a reader breathes: after a relation word (equals, is less than,
+/// implies) and after a binary operator word (plus, times, divided by).
+fn pauses_after(symbol: &str) -> bool {
+    matches!(
+        symbol,
+        "=" | "\u{2260}"
+            | "\u{2248}"
+            | "\u{2261}"
+            | "<"
+            | ">"
+            | "\u{2264}"
+            | "\u{2265}"
+            | "\u{2208}"
+            | "\u{2209}"
+            | "\u{2282}"
+            | "\u{2286}"
+            | "\u{2283}"
+            | "\u{2287}"
+            | "\u{2192}"
+            | "\u{2190}"
+            | "\u{21d2}"
+            | "\u{21d4}"
+            | "+"
+            | "-"
+            | "\u{2212}"
+            | "\u{00b1}"
+            | "\u{2213}"
+            | "\u{00d7}"
+            | "\u{00b7}"
+            | "\u{22c5}"
+            | "\u{2219}"
+            | "\u{00f7}"
+            | "/"
+            | "\u{222a}"
+            | "\u{2229}"
+    )
 }
 
 fn plural(count: usize, one: &str, many: &str) -> String {
@@ -181,39 +456,78 @@ fn plural(count: usize, one: &str, many: &str) -> String {
 }
 
 /// One multi-script pair read as words; `None` for a pair with neither side.
-fn pair_words(pair: &ScriptPair, sub_word: &str, sup_word: &str) -> Option<String> {
+fn pair_words(pair: &ScriptPair, sub_word: &str, sup_word: &str, path: &str) -> Option<Reading> {
     match (
-        pair.subscript.as_deref().and_then(narrate),
-        pair.superscript.as_deref().and_then(narrate),
+        pair.subscript
+            .as_deref()
+            .and_then(|side| read(side, &child(path, 0))),
+        pair.superscript
+            .as_deref()
+            .and_then(|side| read(side, &child(path, 1))),
     ) {
-        (Some(sub), Some(sup)) => Some(format!("with {sub_word} {sub} and {sup_word} {sup}")),
-        (Some(sub), None) => Some(format!("with {sub_word} {sub}")),
-        (None, Some(sup)) => Some(format!("with {sup_word} {sup}")),
+        (Some(sub), Some(sup)) => {
+            let mut reading = Reading::words("with ");
+            reading.push_str(sub_word);
+            reading.push_str(" ");
+            reading.append(sub);
+            reading.push_str(" and ");
+            reading.push_str(sup_word);
+            reading.push_str(" ");
+            reading.append(sup);
+            Some(reading)
+        }
+        (Some(sub), None) => {
+            let mut reading = Reading::words("with ");
+            reading.push_str(sub_word);
+            reading.push_str(" ");
+            reading.append(sub);
+            Some(reading)
+        }
+        (None, Some(sup)) => {
+            let mut reading = Reading::words("with ");
+            reading.push_str(sup_word);
+            reading.push_str(" ");
+            reading.append(sup);
+            Some(reading)
+        }
         (None, None) => None,
     }
 }
 
-fn stack_row(row: &StackRow) -> Option<String> {
+fn stack_row(row: &StackRow, path: &str) -> Option<Reading> {
     match row {
-        StackRow::Cells { cells, .. } => join(cells),
+        StackRow::Cells { cells, .. } => join(cells, path),
         StackRow::Group { rows, .. } => {
-            let parts: Vec<String> = rows.iter().filter_map(stack_row).collect();
-            if parts.is_empty() {
-                None
-            } else {
-                Some(parts.join("; "))
+            let mut reading = Reading::default();
+            let mut audible = false;
+            for (index, row) in rows.iter().enumerate() {
+                if let Some(part) = stack_row(row, &child(path, index)) {
+                    if audible {
+                        reading.push_str("; ");
+                    }
+                    reading.append(part);
+                    audible = true;
+                }
             }
+            audible.then_some(reading)
         }
         StackRow::Carries { cells, .. } => {
-            let parts: Vec<String> = cells
-                .iter()
-                .filter_map(|cell| cell.content.as_ref().and_then(narrate))
-                .collect();
-            if parts.is_empty() {
-                None
-            } else {
-                Some(parts.join(" "))
+            let mut reading = Reading::default();
+            let mut audible = false;
+            for (index, cell) in cells.iter().enumerate() {
+                if let Some(part) = cell
+                    .content
+                    .as_ref()
+                    .and_then(|content| read(content, &child(path, index)))
+                {
+                    if audible {
+                        reading.push_str(" ");
+                    }
+                    reading.append(part);
+                    audible = true;
+                }
             }
+            audible.then_some(reading)
         }
         StackRow::Line { .. } => None,
     }
@@ -282,7 +596,7 @@ fn spoken_operator(symbol: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::narrate;
+    use super::{narrate, ssml};
     use crate::{Formula, ScriptPair, StackAlign, StackRow, TableStyle};
 
     fn text(value: &str) -> Box<Formula> {
@@ -478,5 +792,77 @@ mod tests {
             ],
         );
         assert_eq!(narrate(&stack).as_deref(), Some("a stack: 12; plus 3; 15"));
+    }
+
+    #[test]
+    fn ssml_wraps_the_words_with_pauses_at_operators_and_marks_per_node() {
+        let row = Formula::Sequence(vec![
+            symbol("x"),
+            operator("+"),
+            symbol("1"),
+            operator("="),
+            symbol("2"),
+        ]);
+        assert_eq!(
+            ssml(&row).as_deref(),
+            Some(concat!(
+                "<speak xmlns=\"http://www.w3.org/2001/10/synthesis\" version=\"1.1\" xml:lang=\"en\">",
+                "<mark name=\"n\"/><mark name=\"n/0\"/>x <mark name=\"n/1\"/>plus<break time=\"200ms\"/> ",
+                "<mark name=\"n/2\"/>1 <mark name=\"n/3\"/>equals<break time=\"200ms\"/> <mark name=\"n/4\"/>2",
+                "</speak>",
+            ))
+        );
+        // The words inside the markup are the plain narration.
+        let mut stripped = String::new();
+        let mut inside_tag = false;
+        for character in ssml(&row).unwrap().chars() {
+            match character {
+                '<' => inside_tag = true,
+                '>' => inside_tag = false,
+                _ if !inside_tag => stripped.push(character),
+                _ => {}
+            }
+        }
+        assert_eq!(stripped, narrate(&row).unwrap());
+        assert_eq!(ssml(&row), ssml(&row), "deterministic");
+    }
+
+    #[test]
+    fn ssml_marks_the_words_a_node_absorbs_and_escapes_its_text() {
+        assert_eq!(
+            ssml(&Formula::Superscript(text("x"), text("2"))).as_deref(),
+            Some(concat!(
+                "<speak xmlns=\"http://www.w3.org/2001/10/synthesis\" version=\"1.1\" xml:lang=\"en\">",
+                "<mark name=\"n\"/><mark name=\"n/0\"/>x<mark name=\"n/1\"/> squared",
+                "</speak>",
+            ))
+        );
+        assert_eq!(
+            ssml(&operator("<")).as_deref(),
+            Some(concat!(
+                "<speak xmlns=\"http://www.w3.org/2001/10/synthesis\" version=\"1.1\" xml:lang=\"en\">",
+                "<mark name=\"n\"/>is less than<break time=\"200ms\"/>",
+                "</speak>",
+            )),
+            "a relation pauses; the word itself needs no escape"
+        );
+        assert_eq!(
+            ssml(&operator("*")).as_deref(),
+            Some(concat!(
+                "<speak xmlns=\"http://www.w3.org/2001/10/synthesis\" version=\"1.1\" xml:lang=\"en\">",
+                "<mark name=\"n\"/>*",
+                "</speak>",
+            )),
+            "an operator that is neither relation nor binary does not pause"
+        );
+        assert_eq!(
+            ssml(&symbol("a&b")).as_deref(),
+            Some(concat!(
+                "<speak xmlns=\"http://www.w3.org/2001/10/synthesis\" version=\"1.1\" xml:lang=\"en\">",
+                "<mark name=\"n\"/>a&amp;b",
+                "</speak>",
+            ))
+        );
+        assert_eq!(ssml(&Formula::Phantom(vec![symbol("x")])), None);
     }
 }
