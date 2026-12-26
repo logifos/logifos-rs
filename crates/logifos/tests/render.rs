@@ -742,3 +742,129 @@ fn render_advances_thin_space_tokens_and_digit_grouping_without_a_glyph() {
         "four digits, no thin-space glyph: {svg}"
     );
 }
+
+fn render_with_options(formula: &Value, options: &Value) -> Value {
+    let contract = json!({
+        "origin": FORMULA_CONTRACT.origin,
+        "revision": FORMULA_CONTRACT.revision,
+        "schema_path": FORMULA_CONTRACT.definition_path,
+        "sha256": FORMULA_CONTRACT.sha256,
+    });
+    let request = json!({
+        "abi_version": 1, "schema_version": 1,
+        "op": "render", "formula": formula,
+        "formula_contract": contract, "output": "svg",
+        "options": options,
+    });
+    request_json(request.to_string().as_bytes())
+}
+
+#[test]
+fn render_carries_a_verifiable_receipt() {
+    let model = parse_model();
+    let font = font();
+    let options = json!({"fonts": [font_entry(&font)], "fallback_order": ["main"]});
+    let reply = render_with_options(&model, &options);
+    assert_eq!(reply["ok"], true, "render failed: {reply}");
+    let svg = reply["result"]["svg"].as_str().expect("svg string");
+    let receipt = &reply["result"]["receipt"];
+    assert_eq!(
+        receipt["svg_sha256"],
+        json!(format!("{:x}", Sha256::digest(svg.as_bytes()))),
+        "the receipt hashes the SVG document's bytes"
+    );
+    assert_eq!(receipt["engine_version"], json!(logifos::ENGINE_VERSION));
+    assert_eq!(
+        receipt["fonts"],
+        json!([{"id": "main", "sha256": format!("{:x}", Sha256::digest(&font)), "face_index": 0}]),
+        "the receipt names the face the layout drew on with the hash the request proved"
+    );
+    assert_eq!(
+        receipt["formula_contract"],
+        json!({
+            "origin": FORMULA_CONTRACT.origin,
+            "revision": FORMULA_CONTRACT.revision,
+            "schema_path": FORMULA_CONTRACT.definition_path,
+            "sha256": FORMULA_CONTRACT.sha256,
+        })
+    );
+    let again = render_with_options(&model, &options);
+    assert_eq!(
+        again["result"]["receipt"], reply["result"]["receipt"],
+        "deterministic output, deterministic receipt"
+    );
+}
+
+#[test]
+fn the_receipt_lists_the_faces_in_fallback_order() {
+    let model = parse_model();
+    let font = font();
+    let sha = format!("{:x}", Sha256::digest(&font));
+    let encoded = STANDARD.encode(&font);
+    let options = |order: [&str; 2]| {
+        json!({
+            "fonts": [
+                {"id": "main", "sha256": sha, "bytes_base64": encoded, "face_index": 0},
+                {"id": "alt", "sha256": sha, "bytes_base64": encoded, "face_index": 0},
+            ],
+            "fallback_order": order,
+        })
+    };
+    let ids = |reply: &Value| -> Vec<String> {
+        reply["result"]["receipt"]["fonts"]
+            .as_array()
+            .expect("receipt fonts")
+            .iter()
+            .map(|font| font["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let first = render_with_options(&model, &options(["main", "alt"]));
+    assert_eq!(first["ok"], true, "render failed: {first}");
+    assert_eq!(ids(&first), ["main", "alt"]);
+    let second = render_with_options(&model, &options(["alt", "main"]));
+    assert_eq!(second["ok"], true, "render failed: {second}");
+    assert_eq!(
+        ids(&second),
+        ["alt", "main"],
+        "the receipt follows fallback_order"
+    );
+    assert_eq!(
+        second["result"]["receipt"]["fonts"][0]["sha256"],
+        json!(sha)
+    );
+}
+
+#[test]
+fn the_typed_api_carries_the_receipt() {
+    use logifos::api::{self, BatchItem, BatchOutcome, ContractIdentity, OperationResult};
+    let font = font();
+    let options = json!({"fonts": [font_entry(&font)], "fallback_order": ["main"]});
+    let rendered = api::render_mathml(MATHML, Some(&options)).expect("rendered");
+    assert_eq!(
+        rendered.receipt.svg_sha256,
+        format!("{:x}", Sha256::digest(rendered.svg.as_bytes()))
+    );
+    assert_eq!(rendered.receipt.engine_version, logifos::ENGINE_VERSION);
+    assert_eq!(rendered.receipt.fonts.len(), 1);
+    assert_eq!(rendered.receipt.fonts[0].id, "main");
+    assert_eq!(
+        rendered.receipt.formula_contract,
+        ContractIdentity::formula()
+    );
+    let parsed = api::parse(MATHML, api::Format::Mathml, Some(&options)).expect("parsed");
+    let items = [BatchItem::render(
+        parsed.model,
+        parsed.formula_contract,
+        api::Output::Svg,
+    )];
+    let batch = api::batch(&items, Some(&options)).expect("batch");
+    match &batch.items[0] {
+        BatchOutcome::Ok(OperationResult::Svg(result)) => {
+            assert_eq!(
+                result.receipt, rendered.receipt,
+                "the batch item carries the receipt"
+            )
+        }
+        other => panic!("expected a rendered batch item, got {other:?}"),
+    }
+}

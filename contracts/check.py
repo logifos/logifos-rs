@@ -385,14 +385,19 @@ def validate_response(raw):
     matches(value, schema, schema)
     if value['ok']:
         pins = json.loads((ROOT / 'pins.json').read_text())
-        result = value['result']
-        if 'model' in result:
-            formula_contract_pin(result['formula_contract'], '/result/formula_contract', pins)
-        if 'items' in result:
-            for index, item in enumerate(result['items']):
-                if item['ok'] and 'model' in item['result']:
-                    path = '/result/items/' + str(index) + '/result/formula_contract'
-                    formula_contract_pin(item['result']['formula_contract'], path, pins)
+
+        def check_identities(result, base):
+            # Every contract identity a result carries — the parse's and the
+            # render receipt's — must be the pin.
+            if 'model' in result:
+                formula_contract_pin(result['formula_contract'], base + '/formula_contract', pins)
+            if 'receipt' in result:
+                formula_contract_pin(result['receipt']['formula_contract'], base + '/receipt/formula_contract', pins)
+
+        check_identities(value['result'], '/result')
+        for index, item in enumerate(value['result'].get('items', [])):
+            if item['ok']:
+                check_identities(item['result'], '/result/items/' + str(index) + '/result')
     return value
 
 

@@ -1021,7 +1021,39 @@ fn render_formula(
         },
     )
     .map_err(|_| fail("RENDER_FAILED", ""))?;
-    Ok(json!({"svg": document.as_str()}))
+    Ok(json!({
+        "svg": document.as_str(),
+        "receipt": receipt(document.as_str(), formula_contract, faces, validated_fonts),
+    }))
+}
+
+/// What produced a render (rs#267): the SHA-256 of the SVG document, the
+/// engine version, the faces the layout drew on in fallback order with the
+/// hashes the request proved, and the contract identity — so a consumer
+/// can verify which engine, fonts and contract made a document.
+fn receipt(
+    svg: &str,
+    formula_contract: &Value,
+    faces: &[(String, Arc<FontFace>)],
+    owned: &[OwnedFont],
+) -> Value {
+    let fonts: Vec<Value> = faces
+        .iter()
+        .filter_map(|(id, _)| {
+            owned
+                .iter()
+                .find(|(resource_id, ..)| resource_id == id)
+                .map(|(_, sha256, _, face_index)| {
+                    json!({"id": id, "sha256": sha256, "face_index": face_index})
+                })
+        })
+        .collect();
+    json!({
+        "svg_sha256": format!("{:x}", Sha256::digest(svg.as_bytes())),
+        "engine_version": crate::ENGINE_VERSION,
+        "fonts": fonts,
+        "formula_contract": formula_contract,
+    })
 }
 
 // Envelope types precede limits and PNG refusal; byte identity follows them.
