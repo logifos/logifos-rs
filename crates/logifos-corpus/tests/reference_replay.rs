@@ -186,6 +186,12 @@ fn canon_compares_structural_records_on_shared_cases() {
         "<svg xmlns=\"http://www.w3.org/2000/svg\"><defs/><use/><path/></svg>",
     )
     .unwrap();
+    // A stale render left by an older run: the canon pass prunes it, so the
+    // artifact directory is exactly this run's renders.
+    let logifos_dir = canon.join("logifos").join("main");
+    std::fs::create_dir_all(&logifos_dir).unwrap();
+    let stale = logifos_dir.join("jeuclid__gone.mml.svg");
+    std::fs::write(&stale, "<svg/>").unwrap();
 
     let replayed = replay_reference(reference.path()).unwrap();
     assert_eq!(replayed["totals"]["pass"], json!(1));
@@ -200,6 +206,11 @@ fn canon_compares_structural_records_on_shared_cases() {
         report["cases"][0]["logifos"]["view_box"],
         json!(true),
         "logifos SVGs always carry a viewBox"
+    );
+    assert!(!stale.exists(), "a stale canon artifact is pruned");
+    assert!(
+        logifos_dir.join("jeuclid__contentmath.mml.svg").is_file(),
+        "the run's render is written"
     );
 }
 

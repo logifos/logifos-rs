@@ -1,0 +1,375 @@
+{
+  "format_version": 1,
+  "date": "2026-12-26T14:28:36.576Z",
+  "platform": {
+    "os": "darwin",
+    "arch": "arm64",
+    "node": "v24.14.0"
+  },
+  "engines": {
+    "logifos": "0.1.2",
+    "mathjax": "4.1.3"
+  },
+  "rasterizer": {
+    "package": "@resvg/resvg-js",
+    "version": "2.6.2"
+  },
+  "px_per_em": 72,
+  "logifos_layout_px": 18,
+  "dilation_px": 1,
+  "ink_alpha": 8,
+  "max_raster_pixels": 64000000,
+  "totals": {
+    "mathjax": {
+      "documents": 17642,
+      "both_rendered": 13850,
+      "mathjax_multiline": 690,
+      "raster_over_budget": 10,
+      "logifos_refused": 1285,
+      "mathjax_refused": 3232,
+      "agreement": {
+        "at_least_99": 0,
+        "at_least_95": 13,
+        "below_95": 13137
+      },
+      "median_ink_difference": 0.8424,
+      "median_size_ratio": 2.2363,
+      "median_width_ratio": 0.9302,
+      "median_height_ratio": 0.9266
+    },
+    "mathjax-stix2": {
+      "documents": 8821,
+      "both_rendered": 7162,
+      "mathjax_multiline": 354,
+      "raster_over_budget": 5,
+      "logifos_refused": 568,
+      "mathjax_refused": 1328,
+      "agreement": {
+        "at_least_99": 1145,
+        "at_least_95": 85,
+        "below_95": 5573
+      },
+      "median_ink_difference": 0.7903,
+      "median_size_ratio": 2.6394,
+      "median_width_ratio": 0.9917,
+      "median_height_ratio": 1
+    }
+  },
+  "corpora": [
+    {
+      "corpus": "jeuclid",
+      "font": "stix-two-math",
+      "mathjax_font": "mathjax",
+      "documents": 4,
+      "both_rendered": 1,
+      "logifos_refused": 3,
+      "mathjax_refused": 3,
+      "mathjax_errors": 3,
+      "mathjax_multiline": 0,
+      "raster_over_budget": 0,
+      "agreement": {
+        "at_least_99": 0,
+        "at_least_95": 0,
+        "below_95": 1
+      },
+      "median_ink_difference": 0.5172,
+      "median_size_ratio": 4.4249,
+      "median_width_ratio": 0.9709,
+      "median_height_ratio": 1.0462
+    },
+    {
+      "corpus": "jeuclid",
+      "font": "stix-two-math",
+      "mathjax_font": "mathjax-stix2",
+      "documents": 4,
+      "both_rendered": 1,
+      "logifos_refused": 3,
+      "mathjax_refused": 3,
+      "mathjax_errors": 3,
+      "mathjax_multiline": 0,
+      "raster_over_budget": 0,
+      "agreement": {
+        "at_least_99": 1,
+        "at_least_95": 0,
+        "below_95": 0
+      },
+      "median_ink_difference": 0,
+      "median_size_ratio": 5.6333,
+      "median_width_ratio": 1,
+      "median_height_ratio": 1
+    },
+    {
+      "corpus": "jeuclid",
+      "font": "cambria-math",
+      "mathjax_font": "mathjax",
+      "documents": 4,
+      "both_rendered": 1,
+      "logifos_refused": 3,
+      "mathjax_refused": 3,
+      "mathjax_errors": 3,
+      "mathjax_multiline": 0,
+      "raster_over_budget": 0,
+      "agreement": {
+        "at_least_99": 0,
+        "at_least_95": 0,
+        "below_95": 1
+      },
+      "median_ink_difference": 0.5578,
+      "median_size_ratio": 3.7411,
+      "median_width_ratio": 0.9888,
+      "median_height_ratio": 1.0154
+    },
+    {
+      "corpus": "lasem",
+      "font": "stix-two-math",
+      "mathjax_font": "mathjax",
+      "documents": 422,
+      "both_rendered": 380,
+      "logifos_refused": 15,
+      "mathjax_refused": 38,
+      "mathjax_errors": 38,
+      "mathjax_multiline": 67,
+      "raster_over_budget": 0,
+      "agreement": {
+        "at_least_99": 0,
+        "at_least_95": 0,
+        "below_95": 313
+      },
+      "median_ink_difference": 0.895,
+      "median_size_ratio": 3.0492,
+      "median_width_ratio": 0.9692,
+      "median_height_ratio": 0.9306
+    },
+    {
+      "corpus": "lasem",
+      "font": "stix-two-math",
+      "mathjax_font": "mathjax-stix2",
+      "documents": 422,
+      "both_rendered": 379,
+      "logifos_refused": 15,
+      "mathjax_refused": 39,
+      "mathjax_errors": 39,
+      "mathjax_multiline": 67,
+      "raster_over_budget": 0,
+      "agreement": {
+        "at_least_99": 17,
+        "at_least_95": 0,
+        "below_95": 295
+      },
+      "median_ink_difference": 0.8773,
+      "median_size_ratio": 3.9206,
+      "median_width_ratio": 1.0016,
+      "median_height_ratio": 0.9656
+    },
+    {
+      "corpus": "lasem",
+      "font": "cambria-math",
+      "mathjax_font": "mathjax",
+      "documents": 422,
+      "both_rendered": 380,
+      "logifos_refused": 19,
+      "mathjax_refused": 38,
+      "mathjax_errors": 38,
+      "mathjax_multiline": 67,
+      "raster_over_budget": 0,
+      "agreement": {
+        "at_least_99": 0,
+        "at_least_95": 0,
+        "below_95": 313
+      },
+      "median_ink_difference": 0.8932,
+      "median_size_ratio": 3.2424,
+      "median_width_ratio": 1,
+      "median_height_ratio": 0.9313
+    },
+    {
+      "corpus": "mathjax",
+      "font": "stix-two-math",
+      "mathjax_font": "mathjax",
+      "documents": 2254,
+      "both_rendered": 2069,
+      "logifos_refused": 89,
+      "mathjax_refused": 154,
+      "mathjax_errors": 154,
+      "mathjax_multiline": 128,
+      "raster_over_budget": 5,
+      "agreement": {
+        "at_least_99": 0,
+        "at_least_95": 4,
+        "below_95": 1932
+      },
+      "median_ink_difference": 0.9033,
+      "median_size_ratio": 2.0017,
+      "median_width_ratio": 0.9309,
+      "median_height_ratio": 0.7975
+    },
+    {
+      "corpus": "mathjax",
+      "font": "stix-two-math",
+      "mathjax_font": "mathjax-stix2",
+      "documents": 2254,
+      "both_rendered": 2073,
+      "logifos_refused": 89,
+      "mathjax_refused": 150,
+      "mathjax_errors": 150,
+      "mathjax_multiline": 129,
+      "raster_over_budget": 5,
+      "agreement": {
+        "at_least_99": 283,
+        "at_least_95": 13,
+        "below_95": 1643
+      },
+      "median_ink_difference": 0.8915,
+      "median_size_ratio": 2.4251,
+      "median_width_ratio": 0.97,
+      "median_height_ratio": 0.8171
+    },
+    {
+      "corpus": "mathjax",
+      "font": "cambria-math",
+      "mathjax_font": "mathjax",
+      "documents": 2254,
+      "both_rendered": 2017,
+      "logifos_refused": 166,
+      "mathjax_refused": 154,
+      "mathjax_errors": 154,
+      "mathjax_multiline": 126,
+      "raster_over_budget": 5,
+      "agreement": {
+        "at_least_99": 0,
+        "at_least_95": 0,
+        "below_95": 1886
+      },
+      "median_ink_difference": 0.9074,
+      "median_size_ratio": 2.2883,
+      "median_width_ratio": 0.9343,
+      "median_height_ratio": 0.7647
+    },
+    {
+      "corpus": "plurimath-testsuite",
+      "font": "stix-two-math",
+      "mathjax_font": "mathjax",
+      "documents": 2112,
+      "both_rendered": 1748,
+      "logifos_refused": 114,
+      "mathjax_refused": 322,
+      "mathjax_errors": 322,
+      "mathjax_multiline": 56,
+      "raster_over_budget": 0,
+      "agreement": {
+        "at_least_99": 0,
+        "at_least_95": 0,
+        "below_95": 1692
+      },
+      "median_ink_difference": 0.7164,
+      "median_size_ratio": 2.3342,
+      "median_width_ratio": 0.9415,
+      "median_height_ratio": 1
+    },
+    {
+      "corpus": "plurimath-testsuite",
+      "font": "stix-two-math",
+      "mathjax_font": "mathjax-stix2",
+      "documents": 2112,
+      "both_rendered": 1748,
+      "logifos_refused": 114,
+      "mathjax_refused": 322,
+      "mathjax_errors": 322,
+      "mathjax_multiline": 56,
+      "raster_over_budget": 0,
+      "agreement": {
+        "at_least_99": 287,
+        "at_least_95": 14,
+        "below_95": 1391
+      },
+      "median_ink_difference": 0.6191,
+      "median_size_ratio": 3.065,
+      "median_width_ratio": 1,
+      "median_height_ratio": 1
+    },
+    {
+      "corpus": "plurimath-testsuite",
+      "font": "cambria-math",
+      "mathjax_font": "mathjax",
+      "documents": 2112,
+      "both_rendered": 1741,
+      "logifos_refused": 121,
+      "mathjax_refused": 322,
+      "mathjax_errors": 322,
+      "mathjax_multiline": 56,
+      "raster_over_budget": 0,
+      "agreement": {
+        "at_least_99": 0,
+        "at_least_95": 0,
+        "below_95": 1685
+      },
+      "median_ink_difference": 0.7339,
+      "median_size_ratio": 2.4372,
+      "median_width_ratio": 0.9758,
+      "median_height_ratio": 0.9904
+    },
+    {
+      "corpus": "webkit-mathml",
+      "font": "stix-two-math",
+      "mathjax_font": "mathjax",
+      "documents": 4029,
+      "both_rendered": 2786,
+      "logifos_refused": 347,
+      "mathjax_refused": 1099,
+      "mathjax_errors": 1099,
+      "mathjax_multiline": 99,
+      "raster_over_budget": 0,
+      "agreement": {
+        "at_least_99": 0,
+        "at_least_95": 8,
+        "below_95": 2679
+      },
+      "median_ink_difference": 0.9252,
+      "median_size_ratio": 2.0507,
+      "median_width_ratio": 0.8776,
+      "median_height_ratio": 0.8198
+    },
+    {
+      "corpus": "webkit-mathml",
+      "font": "stix-two-math",
+      "mathjax_font": "mathjax-stix2",
+      "documents": 4029,
+      "both_rendered": 2961,
+      "logifos_refused": 347,
+      "mathjax_refused": 814,
+      "mathjax_errors": 814,
+      "mathjax_multiline": 102,
+      "raster_over_budget": 0,
+      "agreement": {
+        "at_least_99": 557,
+        "at_least_95": 58,
+        "below_95": 2244
+      },
+      "median_ink_difference": 0.6904,
+      "median_size_ratio": 2.3357,
+      "median_width_ratio": 0.9836,
+      "median_height_ratio": 1
+    },
+    {
+      "corpus": "webkit-mathml",
+      "font": "cambria-math",
+      "mathjax_font": "mathjax",
+      "documents": 4029,
+      "both_rendered": 2727,
+      "logifos_refused": 408,
+      "mathjax_refused": 1099,
+      "mathjax_errors": 1099,
+      "mathjax_multiline": 91,
+      "raster_over_budget": 0,
+      "agreement": {
+        "at_least_99": 0,
+        "at_least_95": 1,
+        "below_95": 2635
+      },
+      "median_ink_difference": 0.9055,
+      "median_size_ratio": 2.0734,
+      "median_width_ratio": 0.8837,
+      "median_height_ratio": 0.8889
+    }
+  ]
+}

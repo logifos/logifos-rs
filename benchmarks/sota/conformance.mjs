@@ -1,0 +1,370 @@
+#!/usr/bin/env node
+// Visual conformance receipts: logifos's SVG against MathJax's for the same
+// MathML, over the reference corpora (rs#263).
+//
+//   node benchmarks/sota/conformance.mjs [--only corpus] [--font id] [--limit n] [--out results/<name>]
+//
+// Pairs the canon artifacts the way the canon comparison does: for each
+// MathML case of a fetched corpus (its input hash checked against the
+// manifest), logifos's render from corpus/canon/logifos/<font>/ and MathJax's
+// from corpus/canon/mathjax/ (an .error file is MathJax's refusal; logifos
+// writes an artifact only for a case it rendered). Both SVGs are rasterized
+// with the pinned @resvg/resvg-js at a fixed 72 px/em (the corpus layout is
+// 18 px/em; a MathJax viewBox is 1000 units/em), aligned at their viewBox
+// origin, and compared as ink masks: a pixel of one mask without ink in the
+// other's 1 px dilation is a disagreement, so sub-pixel placement does not
+// count. Refusals of either engine stay in the denominator: a receipt is
+// losses as prominent as wins.
+//
+// The run writes results/<date>-conformance.{json,md}.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { Resvg } from '@resvg/resvg-js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..', '..');
+const corporaRoot = join(root, 'corpus/reference');
+const canonRoot = join(root, 'corpus/canon');
+const require = createRequire(import.meta.url);
+const args = Object.fromEntries(
+  process.argv.slice(2).flatMap((arg, index, all) =>
+    arg.startsWith('--') ? [[arg.slice(2), all[index + 1]?.startsWith('--') ? true : all[index + 1]]] : [],
+  ),
+);
+const only = args.only;
+const onlyFont = args.font;
+const limit = args.limit ? Number(args.limit) : Infinity;
+const out = args.out ?? `results/${new Date().toISOString().slice(0, 10)}-conformance`;
+
+const PX_PER_EM = 72;
+const LOGIFOS_LAYOUT_PX = 18; // the corpus pipeline's LayoutOptions font_size_px
+const MATHJAX_UNITS_PER_EM = 1000; // MathJax SVG viewBox units per em
+const DILATION_PX = 1;
+const INK_ALPHA = 8; // alpha above this is ink
+// A raster over this many pixels (an 8000×8000 bitmap) is not rendered: the
+// corpora carry pathological documents (a crashtest with a 179-million-unit
+// viewBox, the 1000-element torture test), counted as over budget, not compared.
+const MAX_RASTER_PIXELS = 64_000_000;
+
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const flat = (id) => id.replaceAll('/', '__');
+const median = (values) => {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+};
+const round = (value) => (value === null ? null : Number(value.toFixed(4)));
+
+const workspaceVersion = () => {
+  const cargo = readFileSync(join(root, 'Cargo.toml'), 'utf8');
+  return /\[workspace\.package\][^\[]*?\nversion = "([^"]+)"/.exec(cargo)?.[1] ?? 'unknown';
+};
+const mathjaxVersion = () => JSON.parse(readFileSync(join(canonRoot, 'mathjax.json'), 'utf8')).version;
+const resvgVersion = () => require('@resvg/resvg-js/package.json').version;
+
+function corpora() {
+  const listed = JSON.parse(readFileSync(join(corporaRoot, 'sources.json'), 'utf8')).sources.map((s) => s.id);
+  return listed.filter((id) => !only || id === only).sort();
+}
+
+function gradingFonts() {
+  const fonts = JSON.parse(readFileSync(join(root, 'corpus/fonts.json'), 'utf8')).fonts.map((f) => f.id);
+  return fonts.filter((id) => !onlyFont || id === onlyFont);
+}
+
+function mathmlCases(corpus) {
+  const manifestPath = join(corporaRoot, corpus, 'manifest.json');
+  if (!existsSync(manifestPath)) throw new Error(`${corpus}: no manifest; run the canon renderers first`);
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  return (manifest.cases ?? [])
+    .filter((item) => item.input_kind === 'mathml')
+    .slice(0, limit)
+    .map((item) => {
+      const bytes = readFileSync(join(corporaRoot, corpus, item.path));
+      if (sha256(bytes) !== item.sha256) throw new Error(`${corpus}/${item.id}: corpus hash mismatch`);
+      return { corpus, id: item.id, key: `${corpus}__${flat(item.id)}` };
+    });
+}
+
+// The top-level <svg> elements of the markup: a MathJax artifact wraps its
+// output in an <mjx-container>, a nested <svg> inside one (a stretched
+// operator) belongs to its segment, and a multi-line document carries one
+// top-level <svg> per line (between <mjx-break> spacers). A multi-segment
+// document is not compared: the segments' own viewBoxes do not compose into
+// one layout the engine's single SVG can be aligned against.
+function svgSegments(markup) {
+  const segments = [];
+  let depth = 0;
+  let start = -1;
+  for (const match of markup.matchAll(/<svg\b[^>]*>|<\/svg>/g)) {
+    if (match[0] === '</svg>') {
+      depth -= 1;
+      if (depth === 0 && start >= 0) {
+        segments.push(markup.slice(start, match.index + match[0].length));
+        start = -1;
+      }
+    } else {
+      if (depth === 0) start = match.index;
+      depth += 1;
+    }
+  }
+  return segments;
+}
+
+// One SVG rasterized at `scale` px per viewBox unit, sized from its viewBox
+// with the viewBox origin at the bitmap's (0, 0): the alignment. A
+// degenerate viewBox (a zero extent, which a layout may produce for an
+// empty box) rasterizes to an empty mask.
+function rasterize(svg, scale) {
+  const box = /viewBox="([^"]+)"/.exec(svg);
+  if (!box) throw new Error('no viewBox');
+  const [, , w, h] = box[1].trim().split(/[ ,]+/).map(Number);
+  if (!(w > 0) || !(h > 0)) return { width: 0, height: 0, mask: new Uint8Array(0) };
+  const width = Math.max(1, Math.round(w * scale));
+  const height = Math.max(1, Math.round(h * scale));
+  if (width * height > MAX_RASTER_PIXELS) return null;
+  const sized = svg.replace(/^<svg\b[^>]*>/, (tag) =>
+    tag.replace(/\swidth="[^"]*"/, ` width="${width}"`).replace(/\sheight="[^"]*"/, ` height="${height}"`));
+  // No text elements ride the rasters: skipping the system font scan (half a
+  // second per call) makes the run a few seconds instead of hours.
+  const rendered = new Resvg(sized, { fitTo: { mode: 'original' }, font: { loadSystemFonts: false } }).render();
+  const pixels = rendered.pixels;
+  const mask = new Uint8Array(rendered.width * rendered.height);
+  for (let i = 0; i < mask.length; i += 1) mask[i] = pixels[i * 4 + 3] > INK_ALPHA ? 1 : 0;
+  return { width: rendered.width, height: rendered.height, mask };
+}
+
+// A raster placed at the top-left of a width×height canvas.
+function place(raster, width, height) {
+  if (raster.width === width && raster.height === height) return raster.mask;
+  const out = new Uint8Array(width * height);
+  for (let y = 0; y < raster.height; y += 1) {
+    out.set(raster.mask.subarray(y * raster.width, (y + 1) * raster.width), y * width);
+  }
+  return out;
+}
+
+// Square dilation of a width×height mask by `radius` pixels.
+function dilate(mask, width, height, radius) {
+  const out = new Uint8Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      let hit = 0;
+      for (let dy = -radius; dy <= radius && !hit; dy += 1) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= height) continue;
+        for (let dx = -radius; dx <= radius; dx += 1) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= width) continue;
+          if (mask[yy * width + xx]) {
+            hit = 1;
+            break;
+          }
+        }
+      }
+      out[y * width + x] = hit;
+    }
+  }
+  return out;
+}
+
+// Ink agreement between logifos's SVG and MathJax's for one document.
+function compare(logifosSvg, mathjaxSvg) {
+  const ours = rasterize(logifosSvg, PX_PER_EM / LOGIFOS_LAYOUT_PX);
+  const theirs = rasterize(mathjaxSvg, PX_PER_EM / MATHJAX_UNITS_PER_EM);
+  if (ours === null || theirs === null) return { too_large: true };
+  const width = Math.max(ours.width, theirs.width);
+  const height = Math.max(ours.height, theirs.height);
+  const a = place(ours, width, height);
+  const b = place(theirs, width, height);
+  const nearA = dilate(a, width, height, DILATION_PX);
+  const nearB = dilate(b, width, height, DILATION_PX);
+  let union = 0;
+  let differing = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] || b[i]) union += 1;
+    if ((a[i] && !nearB[i]) || (b[i] && !nearA[i])) differing += 1;
+  }
+  const inkDifference = union === 0 ? 1 : differing / union;
+  const ratio = (ours_, theirs_) => (theirs_ === 0 ? null : ours_ / theirs_);
+  return {
+    ink_difference: inkDifference,
+    agreement: 1 - inkDifference,
+    width_ratio: ratio(ours.width, theirs.width),
+    height_ratio: ratio(ours.height, theirs.height),
+  };
+}
+
+const band = (agreement) => (agreement >= 0.99 ? 'at_least_99' : agreement >= 0.95 ? 'at_least_95' : 'below_95');
+
+// The MathJax render passes a logifos face is compared against: its own
+// fonts (corpus/canon/mathjax, mathjax-newcm) beside every face, and the
+// STIX Two font package (corpus/canon/mathjax-stix2) beside the
+// stix-two-math face, which isolates the layout from the glyph design.
+const mathjaxFontsFor = (font) => (font === 'stix-two-math' ? ['mathjax', 'mathjax-stix2'] : ['mathjax']);
+
+function rowFor(corpus, font, mathjaxFont, cases) {
+  const rows = [];
+  let logifosRendered = 0;
+  let mathjaxRendered = 0;
+  let bothRendered = 0;
+  let mathjaxErrors = 0;
+  let multiline = 0;
+  let overBudget = 0;
+  const bands = { at_least_99: 0, at_least_95: 0, below_95: 0 };
+  const inkDifferences = [];
+  const sizeRatios = [];
+  const widthRatios = [];
+  const heightRatios = [];
+  for (const item of cases) {
+    const logifosPath = join(canonRoot, 'logifos', font, `${item.key}.svg`);
+    const mathjaxPath = join(canonRoot, mathjaxFont, `${item.key}.svg`);
+    const mathjaxError = join(canonRoot, mathjaxFont, `${item.key}.error`);
+    const hasLogifos = existsSync(logifosPath);
+    const hasMathjax = existsSync(mathjaxPath);
+    if (hasLogifos) logifosRendered += 1;
+    if (hasMathjax) mathjaxRendered += 1;
+    if (existsSync(mathjaxError)) mathjaxErrors += 1;
+    if (!hasLogifos || !hasMathjax) continue;
+    bothRendered += 1;
+    const logifosArtifact = readFileSync(logifosPath, 'utf8');
+    const mathjaxArtifact = readFileSync(mathjaxPath, 'utf8');
+    const logifosSegments = svgSegments(logifosArtifact);
+    const mathjaxSegments = svgSegments(mathjaxArtifact);
+    if (logifosSegments.length !== 1) {
+      throw new Error(`${corpus}/${item.id}: the logifos artifact carries ${logifosSegments.length} svg elements`);
+    }
+    if (mathjaxSegments.length !== 1) {
+      // A multi-line MathJax document: counted as rendered, not compared.
+      multiline += 1;
+      continue;
+    }
+    const compared = compare(logifosSegments[0], mathjaxSegments[0]);
+    if (compared.too_large) {
+      overBudget += 1;
+      continue;
+    }
+    const sizeRatio = Buffer.byteLength(logifosArtifact) / Buffer.byteLength(mathjaxArtifact);
+    bands[band(compared.agreement)] += 1;
+    inkDifferences.push(compared.ink_difference);
+    sizeRatios.push(sizeRatio);
+    widthRatios.push(compared.width_ratio);
+    heightRatios.push(compared.height_ratio);
+    rows.push({ corpus, font, mathjax_font: mathjaxFont, id: item.id, size_ratio: sizeRatio, ...compared });
+  }
+  const numeric = (values) => values.filter((value) => value !== null);
+  return {
+    summary: {
+      corpus,
+      font,
+      mathjax_font: mathjaxFont,
+      documents: cases.length,
+      both_rendered: bothRendered,
+      logifos_refused: cases.length - logifosRendered,
+      mathjax_refused: cases.length - mathjaxRendered,
+      mathjax_errors: mathjaxErrors,
+      mathjax_multiline: multiline,
+      raster_over_budget: overBudget,
+      agreement: bands,
+      median_ink_difference: round(median(inkDifferences)),
+      median_size_ratio: round(median(sizeRatios)),
+      median_width_ratio: round(median(numeric(widthRatios))),
+      median_height_ratio: round(median(numeric(heightRatios))),
+    },
+    rows,
+  };
+}
+
+function markdown(receipt) {
+  const { engines, rasterizer, px_per_em, dilation_px, corpora: rows, totals } = receipt;
+  const label = (mathjaxFont) => (mathjaxFont === 'mathjax' ? 'own (NewCM)' : 'STIX Two (same face)');
+  const line = (row) =>
+    `| ${row.corpus} | ${row.font} | ${label(row.mathjax_font)} | ${row.documents} | ${row.both_rendered} | ${row.mathjax_multiline} | ${row.raster_over_budget} | ${row.agreement.at_least_99} | ${row.agreement.at_least_95} | ${row.agreement.below_95} | ${row.median_ink_difference} | ${row.median_size_ratio} | ${row.median_width_ratio} | ${row.median_height_ratio} | ${row.logifos_refused}, ${row.mathjax_refused} |`;
+  const totalLine = (variant, total) =>
+    `| **total, MathJax ${variant === 'mathjax' ? 'own fonts' : 'STIX Two'}** | | | ${total.documents} | ${total.both_rendered} | ${total.mathjax_multiline} | ${total.raster_over_budget} | ${total.agreement.at_least_99} | ${total.agreement.at_least_95} | ${total.agreement.below_95} | ${total.median_ink_difference} | ${total.median_size_ratio} | ${total.median_width_ratio} | ${total.median_height_ratio} | ${total.logifos_refused}, ${total.mathjax_refused} |`;
+  return [
+    `# Visual conformance receipt, ${receipt.date.slice(0, 10)}`,
+    '',
+    `Ink agreement of logifos's SVG against MathJax's for the same MathML, per corpus per grading font, rasterized at ${px_per_em} px/em with ${rasterizer.package} ${rasterizer.version}: each SVG from its viewBox, aligned at the viewBox origin, ink = alpha > ${receipt.ink_alpha}; a pixel of one mask without ink in the other's ${dilation_px} px dilation is a disagreement; agreement = 1 − disagreeing / union ink; the bands are documents at or above 99 % and 95 % agreement and below. A document MathJax lays out on several lines (one <svg> per line) or whose raster would exceed ${receipt.max_raster_pixels.toLocaleString('en-US')} pixels is counted as rendered and not compared. The size ratio is the SVG byte length (logifos / MathJax), the width and height ratios the rasters' pixel extents (logifos / MathJax). Refusals of either engine stay in the denominator: losses as prominent as wins.`,
+    '',
+    `logifos ${engines.logifos} (the corpus layout at ${receipt.logifos_layout_px} px/em, STIX Two Math and Cambria Math), MathJax ${engines.mathjax}. MathJax is rendered twice: with its own fonts (mathjax-newcm) beside every logifos face, and with the STIX Two Math font package (mathjax-stix2, the same design as logifos's stix-two-math grading face) beside the stix-two-math rows, which isolates the layout from the glyph design. The own-font rows compare different outlines and advances, so their agreement is a floor, not a layout verdict.`,
+    '',
+    '| corpus | logifos font | MathJax font | documents | both rendered | multi-line, not compared | over budget, not compared | ≥ 99 % | ≥ 95 % | < 95 % | median ink difference | median size ratio | median width ratio | median height ratio | refused: logifos, MathJax |',
+    '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
+    ...rows.map(line),
+    ...Object.entries(totals).map(([variant, total]) => totalLine(variant, total)),
+    '',
+    `Rasterizer: ${rasterizer.package} ${rasterizer.version}; platform ${receipt.platform.os} ${receipt.platform.arch}; node ${receipt.platform.node}.`,
+  ].join('\n');
+}
+
+const started = new Date();
+const summaries = [];
+const rowsByVariant = { mathjax: [], 'mathjax-stix2': [] };
+for (const corpus of corpora()) {
+  const cases = mathmlCases(corpus);
+  if (cases.length === 0) continue;
+  for (const font of gradingFonts()) {
+    for (const mathjaxFont of mathjaxFontsFor(font)) {
+      const { summary, rows } = rowFor(corpus, font, mathjaxFont, cases);
+      summaries.push(summary);
+      rowsByVariant[mathjaxFont].push(...rows);
+      console.error(
+        `${corpus} ${font} vs ${mathjaxFont}: ${summary.both_rendered}/${summary.documents} both rendered, median ink difference ${summary.median_ink_difference}`,
+      );
+    }
+  }
+}
+if (summaries.length === 0) throw new Error('no MathML cases found: fetch the corpora and run the canon renderers first');
+
+const numeric = (values) => values.filter((value) => value !== null);
+const totalFor = (variant) => {
+  const variantSummaries = summaries.filter((row) => row.mathjax_font === variant);
+  const variantRows = rowsByVariant[variant];
+  return {
+    documents: variantSummaries.reduce((n, row) => n + row.documents, 0),
+    both_rendered: variantSummaries.reduce((n, row) => n + row.both_rendered, 0),
+    mathjax_multiline: variantSummaries.reduce((n, row) => n + row.mathjax_multiline, 0),
+    raster_over_budget: variantSummaries.reduce((n, row) => n + row.raster_over_budget, 0),
+    logifos_refused: variantSummaries.reduce((n, row) => n + row.logifos_refused, 0),
+    mathjax_refused: variantSummaries.reduce((n, row) => n + row.mathjax_refused, 0),
+    agreement: {
+      at_least_99: variantSummaries.reduce((n, row) => n + row.agreement.at_least_99, 0),
+      at_least_95: variantSummaries.reduce((n, row) => n + row.agreement.at_least_95, 0),
+      below_95: variantSummaries.reduce((n, row) => n + row.agreement.below_95, 0),
+    },
+    median_ink_difference: round(median(variantRows.map((row) => row.ink_difference))),
+    median_size_ratio: round(median(variantRows.map((row) => row.size_ratio))),
+    median_width_ratio: round(median(numeric(variantRows.map((row) => row.width_ratio)))),
+    median_height_ratio: round(median(numeric(variantRows.map((row) => row.height_ratio)))),
+  };
+};
+const totals = Object.fromEntries(
+  Object.keys(rowsByVariant)
+    .filter((variant) => rowsByVariant[variant].length > 0)
+    .map((variant) => [variant, totalFor(variant)]),
+);
+const receipt = {
+  format_version: 1,
+  date: started.toISOString(),
+  platform: { os: process.platform, arch: process.arch, node: process.version },
+  engines: { logifos: workspaceVersion(), mathjax: mathjaxVersion() },
+  rasterizer: { package: '@resvg/resvg-js', version: resvgVersion() },
+  px_per_em: PX_PER_EM,
+  logifos_layout_px: LOGIFOS_LAYOUT_PX,
+  dilation_px: DILATION_PX,
+  ink_alpha: INK_ALPHA,
+  max_raster_pixels: MAX_RASTER_PIXELS,
+  totals,
+  corpora: summaries,
+};
+const outBase = join(here, out);
+mkdirSync(dirname(outBase), { recursive: true });
+writeFileSync(`${outBase}.json`, `${JSON.stringify(receipt, null, 2)}\n`);
+writeFileSync(`${outBase}.md`, `${markdown(receipt)}\n`);
+console.log(markdown(receipt));
+console.error(`wrote ${outBase}.json and ${outBase}.md`);
