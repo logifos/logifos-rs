@@ -32,7 +32,7 @@ CI checks: `gh api repos/logifos/logifos-rs/commits/<sha>/check-runs`. "Spell Ch
 
 ## Crates
 
-- `logifos-model`: the typed Formula tree, presentation hints (`PresentationStyle`), and the wire model (`wire.rs`: encode/decode against `FORMULA_CONTRACT`; nothing is dropped silently, unsupported shapes refuse typed).
+- `logifos-model`: the typed Formula tree, presentation hints (`PresentationStyle`), the speech narrator (`speech.rs`: one annotated reading rendered by `narrate` as plain words and by `ssml` with `<break>` at operator boundaries and `<mark>` per node path, rs#236/rs#265), and the wire model (`wire.rs`: encode/decode against `FORMULA_CONTRACT`; nothing is dropped silently, unsupported shapes refuse typed).
 - `logifos-json`: bounded JSON decoding (depth and size bounds in one place).
 - `logifos-layout`: Formula to a box tree (rows, scripts, fractions, radicals, tables, stacks, menclose, mpadded), with Fontisan metrics and the OpenType MATH table.
 - `logifos-svg`: byte-stable SVG emission (fixed ordering, no timestamps).

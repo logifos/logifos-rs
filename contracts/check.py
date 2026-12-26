@@ -230,7 +230,7 @@ def validate_design(design):
     if background is not None and (not isinstance(background, str)
                                    or re.fullmatch(r'#[0-9a-fA-F]{6}', background) is None):
         fail('INVALID_REQUEST', '/options/design/canvas/background', 'background must be #RRGGBB or null')
-    if design.get('alt_text', 'none') not in ('none', 'mathml', 'latex', 'speech'):
+    if design.get('alt_text', 'none') not in ('none', 'mathml', 'latex', 'speech', 'speech-ssml'):
         fail('INVALID_REQUEST', '/options/design/alt_text', 'unknown alternative text syntax')
     structures = design.get('structures', {})
     if not isinstance(structures, dict) or set(structures) - {'big_operator', 'fraction', 'scripts',
