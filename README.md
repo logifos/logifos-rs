@@ -76,6 +76,7 @@ let outcomes = api::batch(&items, Some(&render_options))?;
 ## Documentation
 
 - [docs/CONTRACT.md](docs/CONTRACT.md): the wire contract and refusal vocabulary
+- [docs/CLI.md](docs/CLI.md): the `logifos` command line (render and batch)
 - [docs/PLAN.adoc](docs/PLAN.adoc): architecture, crates and phased plan
 - [CHANGELOG.md](CHANGELOG.md): unreleased workspace status
 - [CONTRIBUTING.md](CONTRIBUTING.md): development setup and local hooks

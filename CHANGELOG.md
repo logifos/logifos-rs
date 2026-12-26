@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+The `logifos` command line (rs#268): a workspace-only crate
+`crates/logifos-cli` (`[[bin]] logifos`, `publish = false`) over
+`logifos::api`: `logifos render <input> [-o out.svg] --font face.ttf...
+[--latex] [--display inline|block] [--alt-text none|mathml|latex|speech]
+[--font-size-px] [--color]` and `logifos batch <dir> -o <outdir>` (every
+regular file in file-name order to `<outdir>/<stem>.svg`; one refused file
+never stops the rest). Refusals print the typed `CODE at /path (stage):
+message` on standard error; exit status 0 rendered, 3 refused, 1 usage or
+I/O. `docs/CLI.md` documents the flags and statuses; CI's `CLI Smoke` job
+renders, refuses and batches against the pinned grading face.
+
 Typed Rust API (rs#252): `logifos::api` wraps the same request envelope for
 Rust callers — `negotiate`, `parse` (`Format`), `render` (`Output`),
 `render_mathml`, `render_latex` and `batch` (`BatchItem`) answer typed

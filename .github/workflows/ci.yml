@@ -146,6 +146,55 @@ jobs:
           LD_LIBRARY_PATH=target/release /tmp/logifos_smoke_c
 
   # ============================================================================
+  # CLI Smoke (crates/logifos-cli: render, refusal and batch end to end)
+  # ============================================================================
+  cli:
+    name: CLI Smoke
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      # The engine's grading face, from the source its corpus/fonts.json pins.
+      - name: Fetch the grading font
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/STIXTwoMath-Regular.ttf" \
+            "https://raw.githubusercontent.com/google/fonts/823468bd7825152bce2b8fd2cf740432ad2fce8d/ofl/stixtwomath/STIXTwoMath-Regular.ttf"
+          echo "562551b15b836e6e01d1b7350909baf3c8c8d83260c1190fbf4544333e6936de  $RUNNER_TEMP/STIXTwoMath-Regular.ttf" | sha256sum -c -
+      - name: Build the CLI
+        run: cargo build --locked -p logifos-cli --release
+      - name: Render a formula
+        run: |
+          mkdir -p "$RUNNER_TEMP/cli"
+          printf '<math><mfrac><mi>a</mi><mi>b</mi></mfrac></math>' > "$RUNNER_TEMP/cli/formula.mathml"
+          target/release/logifos render "$RUNNER_TEMP/cli/formula.mathml" -o "$RUNNER_TEMP/cli/formula.svg" \
+            --font "$RUNNER_TEMP/STIXTwoMath-Regular.ttf" --alt-text mathml
+          grep -q '<svg xmlns="http://www.w3.org/2000/svg"' "$RUNNER_TEMP/cli/formula.svg"
+          grep -q '<desc>' "$RUNNER_TEMP/cli/formula.svg"
+      - name: Refuse a malformed source
+        run: |
+          printf '<math>' > "$RUNNER_TEMP/cli/bad.mathml"
+          set +e
+          target/release/logifos render "$RUNNER_TEMP/cli/bad.mathml" -o "$RUNNER_TEMP/cli/bad.svg" \
+            --font "$RUNNER_TEMP/STIXTwoMath-Regular.ttf" 2> "$RUNNER_TEMP/cli/refusal.txt"
+          status=$?
+          set -e
+          test "$status" -eq 3
+          grep -q INVALID_SOURCE "$RUNNER_TEMP/cli/refusal.txt"
+      - name: Batch a directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/cli/inputs" "$RUNNER_TEMP/cli/out"
+          printf '<math><mi>x</mi><mo>+</mo><mn>1</mn></math>' > "$RUNNER_TEMP/cli/inputs/b.mathml"
+          printf '<math><mi>y</mi></math>' > "$RUNNER_TEMP/cli/inputs/a.mathml"
+          target/release/logifos batch "$RUNNER_TEMP/cli/inputs" -o "$RUNNER_TEMP/cli/out" \
+            --font "$RUNNER_TEMP/STIXTwoMath-Regular.ttf"
+          test -f "$RUNNER_TEMP/cli/out/a.svg"
+          test -f "$RUNNER_TEMP/cli/out/b.svg"
+      - name: Help and version
+        run: |
+          target/release/logifos --help | grep -q '^Usage:'
+          target/release/logifos --version | grep -q '^logifos '
+
+  # ============================================================================
   python-extension:
     name: Python Extension
     runs-on: ubuntu-22.04
@@ -430,7 +479,7 @@ jobs:
   ci-success:
     name: CI Success
     runs-on: ubuntu-latest
-    needs: [typos, preflight, security, lint, c-abi, python-extension, machete, publish-check, test, workspace, coverage, benchmarks, docs, semver]
+    needs: [typos, preflight, security, lint, c-abi, cli, python-extension, machete, publish-check, test, workspace, coverage, benchmarks, docs, semver]
     if: always()
     steps:
       - name: Check the required jobs
@@ -451,6 +500,7 @@ jobs:
           echo "| Security Audit | ✅ |" >> $GITHUB_STEP_SUMMARY
           echo "| Format & Lint | ✅ |" >> $GITHUB_STEP_SUMMARY
           echo "| C ABI Smoke | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| CLI Smoke | ✅ |" >> $GITHUB_STEP_SUMMARY
           echo "| Python Extension | ✅ |" >> $GITHUB_STEP_SUMMARY
           echo "| Unused Dependencies | ✅ |" >> $GITHUB_STEP_SUMMARY
           echo "| Publish Check | ✅ |" >> $GITHUB_STEP_SUMMARY
