@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+SSML alternative text (rs#265): `design.alt_text` accepts `speech-ssml` —
+the same narration `speech` emits, rendered as Speech Synthesis Markup
+Language: the words inside `<speak
+xmlns="http://www.w3.org/2001/10/synthesis" version="1.1" xml:lang="en">`,
+a `<break time="200ms"/>` after every relation and binary-operator word
+(equals, is less than, implies, plus, times, divided by …), and a `<mark
+name="…"/>` at every node's first word named by the node's path (`n` for
+the root, `n/0/1` for a child's child; an exponent read as "squared" keeps
+its mark) — the ids the SVG explorer's node groups will use. The narrator
+now builds one annotated reading (`logifos_model::speech`: `narrate` and
+`ssml`), so the plain text is unchanged; rate and pitch stay caller-side
+(no `<prosody>`), the text is byte-deterministic, and a formula with no
+audible content refuses `UNSUPPORTED_ALT_TEXT`. The request schema,
+`check.py` and its cases, `docs/CONFIG.adoc`, `MIGRATION.md` and the design
+tests follow.
+
 Typed Rust API (rs#252): `logifos::api` wraps the same request envelope for
 Rust callers — `negotiate`, `parse` (`Format`), `render` (`Output`),
 `render_mathml`, `render_latex` and `batch` (`BatchItem`) answer typed

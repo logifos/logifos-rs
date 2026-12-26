@@ -494,7 +494,8 @@
             "none",
             "mathml",
             "latex",
-            "speech"
+            "speech",
+            "speech-ssml"
           ]
         },
         "structures": {

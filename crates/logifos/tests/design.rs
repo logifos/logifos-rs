@@ -457,6 +457,52 @@ fn alt_text_speech_reads_structures_and_scripts() {
     );
 }
 
+/// SSML (rs#265): the same narration inside `<speak>`, a break after the
+/// operator word and a mark per node, in the desc and the accessible label.
+#[test]
+fn alt_text_speech_ssml_wraps_the_narration_with_breaks_and_marks() {
+    let svg = rendered_svg(SUM, json!({"version": 1, "alt_text": "speech-ssml"}));
+    let start = svg.find("<desc>").expect("desc present");
+    let end = svg.find("</desc>").expect("desc closed");
+    let ssml = svg[start + 6..end]
+        .replace("&quot;", "\"")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&");
+    assert!(
+        ssml.starts_with(
+            "<speak xmlns=\"http://www.w3.org/2001/10/synthesis\" version=\"1.1\" xml:lang=\"en\"><mark name=\"n\"/>"
+        ),
+        "the desc carries the SSML: {ssml}"
+    );
+    assert!(ssml.ends_with("</speak>"), "closed document: {ssml}");
+    assert!(
+        ssml.contains("<mark name=\"n/1\"/>plus<break time=\"200ms\"/> "),
+        "a break after the operator word: {ssml}"
+    );
+    let mut words = String::new();
+    let mut inside_tag = false;
+    for character in ssml.chars() {
+        match character {
+            '<' => inside_tag = true,
+            '>' => inside_tag = false,
+            _ if !inside_tag => words.push(character),
+            _ => {}
+        }
+    }
+    assert_eq!(words, "x plus 1", "the words are the plain narration");
+    let root = &svg[..svg.find('>').expect("root closed")];
+    assert!(root.contains("role=\"img\""), "accessible root: {root}");
+    assert!(
+        root.contains("&lt;speak xmlns="),
+        "the label carries the same SSML: {root}"
+    );
+    assert_eq!(
+        error_of(&render(FRACTION, json!({"version": 1, "alt_text": "ssml"}))),
+        ("INVALID_REQUEST".into(), "/options/design/alt_text".into())
+    );
+}
+
 /// With alternative text the root is role="img" with an escaped aria-label;
 /// without it the emission carries neither attribute.
 #[test]

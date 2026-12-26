@@ -227,6 +227,12 @@ and `check.py` refuses a foreign contract with `UNSUPPORTED_CONTRACT` and a
   invisible operators silent), and any alternative text makes the root
   `<svg>` an accessible image: `role="img"` with the same text as
   `aria-label`, beside the `<desc>` element.
+* Unreleased - SSML alternative text (rs#265): `design.alt_text` accepts
+  `speech-ssml`, the same narration as Speech Synthesis Markup Language
+  (`logifos_model::speech::ssml`): `<speak xmlns=… version="1.1"
+  xml:lang="en">`, a `<break time="200ms"/>` after every relation and
+  binary-operator word, and a `<mark name="…"/>` at every node's first word
+  named by the node's path (`n`, `n/0`, `n/0/1`); no `<prosody>` is emitted.
 * Unreleased - the `batch` operation (rs#235): many `parse`/`render` items in
   one request under one shared options block (the font set decoded and
   hash-verified once, the faces kept for each render item), with per-item
