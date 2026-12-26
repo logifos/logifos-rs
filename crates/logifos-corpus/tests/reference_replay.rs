@@ -346,3 +346,93 @@ fn unfetched_or_mismatched_corpora_are_configuration_errors() {
     let error = replay_reference(reference.path()).unwrap_err();
     assert_eq!(error, "jeuclid is at stale, pinned to a1");
 }
+
+#[test]
+fn refused_documents_are_listed_with_stage_code_and_detail() {
+    let reference = Reference::new(sources(&[("jeuclid", "a1"), ("katex", "b2")]));
+    let jeuclid = reference.corpus("jeuclid", "a1");
+    std::fs::write(jeuclid.join("broken.mml"), "<math><mi>x</mi>").unwrap();
+    std::fs::write(
+        jeuclid.join("ok.mml"),
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mi>x</mi></math>",
+    )
+    .unwrap();
+    let katex = reference.corpus("katex", "b2");
+    std::fs::create_dir_all(katex.join("screenshotter")).unwrap();
+    std::fs::write(
+        katex.join("screenshotter/ss_data.yaml"),
+        "Accents: \\vec{x}\n",
+    )
+    .unwrap();
+
+    let report = replay_reference(reference.path()).unwrap();
+    assert_eq!(report["format_version"], json!(2));
+    assert_eq!(report["totals"], json!({"pass":0,"refusal":3,"failure":0}));
+    let refusals = report["refusals"].as_array().unwrap();
+    assert_eq!(refusals.len(), 3, "one row per refused document");
+    let row = |corpus: &str, path: &str| -> Value {
+        refusals
+            .iter()
+            .find(|r| r["corpus"] == json!(corpus) && r["path"] == json!(path))
+            .unwrap()
+            .clone()
+    };
+    let broken = row("jeuclid", "broken.mml");
+    assert_eq!(broken["font"], Value::Null, "no grading font was fetched");
+    assert_eq!(broken["input_kind"], json!("mathml"));
+    assert_eq!(broken["stage"], json!("parse"));
+    assert_eq!(broken["code"], json!("PARSE_ERROR"));
+    assert!(
+        !broken["detail"].as_str().unwrap_or_default().is_empty(),
+        "the converter's message is the detail"
+    );
+    let ok = row("jeuclid", "ok.mml");
+    assert_eq!(ok["stage"], json!("layout"));
+    assert_eq!(ok["code"], json!("font_not_configured"));
+    assert!(
+        ok.get("detail").is_none(),
+        "a refusal without a named cause carries no detail"
+    );
+    let latex = row("katex", "derived/Accents.tex");
+    assert_eq!(latex["input_kind"], json!("latex"));
+    assert_eq!(latex["stage"], json!("layout"));
+    assert_eq!(latex["code"], json!("font_not_configured"));
+}
+
+#[test]
+fn missing_glyph_refusals_name_the_character_and_font() {
+    let reference = Reference::new(sources(&[("jeuclid", "a1")]));
+    let jeuclid = reference.corpus("jeuclid", "a1");
+    std::fs::write(
+        jeuclid.join("q.mml"),
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mi>q</mi></math>",
+    )
+    .unwrap();
+    let font = font_support::font();
+    let parent = reference.root.parent().unwrap();
+    let dir = parent.join("fonts").join("main");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("fixture.ttf"), &font).unwrap();
+    std::fs::write(
+        parent.join("fonts.json"),
+        json!({"fonts": [{"id": "main", "path": "fixture.ttf",
+            "sha256": format!("{:x}", Sha256::digest(&font))}]})
+        .to_string(),
+    )
+    .unwrap();
+
+    let report = replay_reference(reference.path()).unwrap();
+    let refusals = report["refusals"].as_array().unwrap();
+    assert_eq!(refusals.len(), 1);
+    let row = &refusals[0];
+    assert_eq!(row["corpus"], json!("jeuclid"));
+    assert_eq!(row["font"], json!("main"), "the row names the graded face");
+    assert_eq!(row["path"], json!("q.mml"));
+    assert_eq!(row["stage"], json!("layout"));
+    assert_eq!(row["code"], json!("MISSING_GLYPH"));
+    assert!(
+        row["detail"].as_str().unwrap_or_default().starts_with("U+"),
+        "the missing character is named: {:?}",
+        row["detail"]
+    );
+}

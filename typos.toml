@@ -21,9 +21,12 @@ Simle = "Simle"
 Scarry = "Scarry"
 
 # LaTeX's \hom function name and KaTeX's \Braket macro (the command
-# tables in logifos-syntax-latex) — upstream spellings, not typos.
+# tables in logifos-syntax-latex), and the Dirac ket among plurimath's
+# LaTeX expected-token names (the generated docs/REFUSALS.json carries the
+# converter's messages verbatim) — upstream spellings, not typos.
 hom = "hom"
 Braket = "Braket"
+ket = "ket"
 
 # The HTML5 entity names in the generated reference table
 # (entities.rs) are WHATWG's verbatim spellings, not typos.
