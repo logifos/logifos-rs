@@ -28,6 +28,26 @@ The `logifos` crate drops its dead C-ABI leftovers (rs#248): the uncompiled
 the real C ABI is `logifos-ffi` — and the crate builds `rlib` only instead of
 an export-less `cdylib`.
 
+Visual conformance receipts (rs#263): `benchmarks/sota/conformance.mjs`
+publishes the pixel-agreement receipt of logifos's SVG against MathJax 4's
+over the fetched MathML corpora, per grading font: both engines' canon
+artifacts paired with the manifests' input hashes checked, rasterized at
+72 px/em with the pinned `@resvg/resvg-js`, aligned at the viewBox origin,
+ink = alpha > 8, a pixel of one mask without ink in the other's 1 px
+dilation is a disagreement; agreement = 1 − disagreeing / union ink; bands
+≥ 99 %, ≥ 95 %, below; multi-line MathJax documents (one `<svg>` per line)
+and rasters over 64 Mpx are counted, not compared; refusals stay in the
+denominator. MathJax is rendered twice — its own fonts (`mathjax-newcm`)
+and the STIX Two Math font package (`render-canon-mathjax.mjs --font
+mathjax-stix2`, installed by `fetch-canon-mathjax.sh`), the same outlines as
+the `stix-two-math` grading face. The 2026-12-26 receipt
+(`benchmarks/sota/results/2026-12-26-conformance.{json,md}`,
+`docs/CONFORMANCE.md`): 13,850 documents compared on the own-font rows (13
+at ≥ 95 %), 7,162 on the STIX Two rows (1,145 at ≥ 99 %, 85 more at ≥ 95 %).
+`render-canon-mathjax.mjs` and `logifos-corpus --canon` now leave their
+artifact directories exactly the current run's outcomes: stale artifacts
+are pruned and a case's opposite sidecar removed.
+
 Refusal coverage (rs#237): `docs/REFUSALS.md` maps the remaining 1,317 typed
 refusals to their owners and paths — the 697 `MISSING_GLYPH` refusals belong
 to the supplied font set (the engine refuses by naming the character; a

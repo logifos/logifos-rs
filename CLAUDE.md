@@ -25,6 +25,7 @@ cargo run --release -p logifos-corpus --example reference_census   # ranks the w
 LOGIFOS_FUZZ_ITERATIONS=60000 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos --test fuzz_gate    # a sustained fuzz run (CI keeps 512 mutations per seed family)
 cargo bench --locked -j 1 -p logifos --bench pipeline   # the criterion target; CI keeps a baseline per commit
 node benchmarks/sota/bench.mjs   # the head-to-head timing receipt (docs/BENCHMARKS.md); needs the canon MathJax environment and benchmarks/sota/node_modules
+node benchmarks/sota/conformance.mjs   # the visual conformance receipt (docs/CONFORMANCE.md); needs fresh canon artifacts: cargo run --release -p logifos-corpus -- --canon mathjax, node scripts/render-canon-mathjax.mjs, and benchmarks/sota/node_modules
 bash scripts/build-wasm.sh "$TMPDIR/logifos-wasm" && WASM_TEST_FONT="$PWD/corpus/fonts/stix-two-math/STIXTwoMath-Regular.ttf" bash scripts/check-wasm.sh "$TMPDIR/logifos-wasm"   # the WASM artifact, its receipt and its transport test: Rust 1.95.0 from rustup, wasm-bindgen 0.2.130, and CARGO_TARGET_DIR, WASM_CONTRACT_DIR and WASM_BINDGEN set (crates/logifos-wasm/README.md); here also RUSTC="$(rustup which --toolchain 1.95.0 rustc)" because Homebrew's rustc shadows rustup's
 ```
 

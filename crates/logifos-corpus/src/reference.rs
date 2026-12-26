@@ -9,7 +9,11 @@
 use logifos_layout::font::{FontProvider, FontResource};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, ffi::OsStr, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsStr,
+    path::Path,
+};
 
 use crate::{read_bounded, report_json};
 
@@ -557,6 +561,13 @@ pub fn canon_report(reference: &Path, renderer: &str) -> Result<Value, String> {
     let mut reference_errors = 0u64;
     let mut total = 0u64;
     for font in &mut grading {
+        // The emitted renders persist under canon/logifos/<font>/ so the
+        // visible review set pairs them with the reference artifacts. The
+        // directory is this pass's renders exactly: a stale artifact from an
+        // older engine or corpus revision must not be paired later.
+        let font_dir = ours.join(&font.id);
+        std::fs::create_dir_all(&font_dir).map_err(|_| "logifos canon dir is unwritable")?;
+        let mut written = BTreeSet::new();
         for corpus in listed.keys() {
             let dir = reference.join(corpus);
             let mut captures = BTreeMap::new();
@@ -569,15 +580,12 @@ pub fn canon_report(reference: &Path, renderer: &str) -> Result<Value, String> {
             )?;
             total += report["total"].as_u64().unwrap_or(0);
             logifos_renders += report["counts"]["pass"].as_u64().unwrap_or(0);
-            // The emitted renders persist under canon/logifos/<font>/ so the
-            // visible review set pairs them with the reference artifacts.
-            let font_dir = ours.join(&font.id);
-            std::fs::create_dir_all(&font_dir).map_err(|_| "logifos canon dir is unwritable")?;
             for (case_id, capture) in &captures {
                 let name = artifact_name(corpus, case_id);
+                written.insert(format!("{name}.svg"));
                 std::fs::write(font_dir.join(format!("{name}.svg")), &capture.svg)
                     .map_err(|_| "logifos canon artifact is unwritable")?;
-                let ours = svg_record(capture.svg.as_bytes());
+                let record = svg_record(capture.svg.as_bytes());
                 let svg_path = artifacts.join(format!("{name}.svg"));
                 let error_path = artifacts.join(format!("{name}.error"));
                 let theirs = if let Ok(bytes) = read_bounded(&svg_path) {
@@ -593,9 +601,17 @@ pub fn canon_report(reference: &Path, renderer: &str) -> Result<Value, String> {
                     "font": font.id,
                     "corpus": corpus,
                     "id": case_id,
-                    "logifos": ours,
+                    "logifos": record,
                     renderer: theirs,
                 }));
+            }
+        }
+        if let Ok(entries) = std::fs::read_dir(&font_dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.ends_with(".svg") && !written.contains(&name) {
+                    let _ = std::fs::remove_file(entry.path());
+                }
             }
         }
     }
