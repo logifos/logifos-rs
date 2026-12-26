@@ -1,0 +1,102 @@
+# Go and .NET bindings over the C ABI (rs#269)
+#
+# Builds the portable logifos-ffi cdylib and runs bindings/go and
+# bindings/dotnet against it on Linux and macOS. Both tiers load the engine at
+# run time (dlopen, NativeLibrary) and speak the versioned JSON facade, and
+# both render through the grading face the corpus pins, sha256-verified.
+
+name: Bindings
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "bindings/**"
+      - "**.rs"
+      - "crates/*/Cargo.toml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "contracts/**"
+      - ".github/workflows/bindings.yml"
+  push:
+    branches: [main]
+    paths:
+      - "bindings/**"
+      - "**.rs"
+      - "crates/*/Cargo.toml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "contracts/**"
+      - ".github/workflows/bindings.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  bindings:
+    name: Bindings (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: bindings-${{ matrix.os }}
+
+      - name: Build the engine cdylib
+        run: cargo build --locked --release -p logifos-ffi
+
+      - name: Locate the engine library
+        run: |
+          case "$RUNNER_OS" in
+            Linux) name=liblogifos_ffi.so ;;
+            macOS) name=liblogifos_ffi.dylib ;;
+            *) echo "Unsupported runner: $RUNNER_OS" >&2; exit 1 ;;
+          esac
+          echo "LOGIFOS_LIBRARY_PATH=$GITHUB_WORKSPACE/target/release/$name" >> "$GITHUB_ENV"
+
+      # The engine's grading face, from the source its corpus/fonts.json pins.
+      - name: Fetch the grading font
+        run: |
+          font="$RUNNER_TEMP/STIXTwoMath-Regular.ttf"
+          curl -fsSL --retry 3 -o "$font" \
+            "https://raw.githubusercontent.com/google/fonts/823468bd7825152bce2b8fd2cf740432ad2fce8d/ofl/stixtwomath/STIXTwoMath-Regular.ttf"
+          expected=562551b15b836e6e01d1b7350909baf3c8c8d83260c1190fbf4544333e6936de
+          if command -v sha256sum >/dev/null 2>&1; then
+            echo "$expected  $font" | sha256sum -c -
+          else
+            echo "$expected  $font" | shasum -a 256 -c -
+          fi
+          echo "LOGIFOS_TEST_FONT=$font" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Test the Go binding
+        working-directory: bindings/go
+        run: |
+          go vet ./...
+          go test -v ./...
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Test the .NET binding
+        working-directory: bindings/dotnet
+        run: dotnet test Logifos.sln
