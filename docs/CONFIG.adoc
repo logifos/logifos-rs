@@ -182,17 +182,26 @@ same advance serves a number's digit grouping.
 
 === `alt_text`
 
-`none` (default), `mathml`, `latex` or `speech`: the formula's MathML or
-canonical LaTeX spelling, or its spoken narration, is written into the SVG
-`<desc>` as escaped character data, and the root `<svg>` becomes an accessible
-image — `role="img"` with the same text as `aria-label` (rs#236; absent
-`alt_text` emits neither attribute). The speech narration is derived from the
-typed model: operators read as words (`plus`, `equals`, `is less than`),
-fractions as "numerator over denominator", roots, scripts (`x squared`,
-`a sub n`), limits, tables ("a matrix with 2 rows and 2 columns: row 1: ...")
-and stacks, with invisible operators silent. A formula the chosen writer
-refuses — or a speech reading with no audible content — fails the whole render
-as `UNSUPPORTED_ALT_TEXT`; alternative text is never silently dropped.
+`none` (default), `mathml`, `latex`, `speech` or `speech-ssml`: the formula's
+MathML or canonical LaTeX spelling, or its spoken narration, is written into
+the SVG `<desc>` as escaped character data, and the root `<svg>` becomes an
+accessible image — `role="img"` with the same text as `aria-label` (rs#236;
+absent `alt_text` emits neither attribute). The speech narration is derived
+from the typed model: operators read as words (`plus`, `equals`,
+`is less than`), fractions as "numerator over denominator", roots, scripts
+(`x squared`, `a sub n`), limits, tables ("a matrix with 2 rows and 2
+columns: row 1: ...") and stacks, with invisible operators silent.
+`speech-ssml` is the same narration as Speech Synthesis Markup Language
+(rs#265): the words inside
+`<speak xmlns="http://www.w3.org/2001/10/synthesis" version="1.1" xml:lang="en">`,
+a `<break time="200ms"/>` after every relation and binary-operator word, and
+a `<mark name="…"/>` at every node's first word named by the node's path
+(the root is `n`; a child is its parent's path and its index — the ids the
+SVG explorer's node groups use). Rate and pitch stay caller-side: no
+`<prosody>` is emitted, and the SSML text is byte-deterministic for a
+formula. A formula the chosen writer refuses — or a speech reading with no
+audible content — fails the whole render as `UNSUPPORTED_ALT_TEXT`;
+alternative text is never silently dropped.
 
 == Defaults, precedence and determinism
 
