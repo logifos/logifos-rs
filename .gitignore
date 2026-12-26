@@ -1,2 +1,4 @@
 /target
 /benchmarks/sota/node_modules/
+/bindings/dotnet/**/bin/
+/bindings/dotnet/**/obj/

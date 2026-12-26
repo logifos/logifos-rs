@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+Go and .NET bindings (rs#269): `bindings/go` (module
+`github.com/logifos/logifos-rs/bindings/go`, Go 1.21+) and `bindings/dotnet`
+(`Logifos.sln`, `net8.0`) bind the engine through the C ABI (`logifos-ffi`) —
+loaded at run time by path (`dlopen`, `NativeLibrary`) or
+`LOGIFOS_LIBRARY_PATH`, with ABI/schema/feature checks on load, the versioned
+JSON facade (`Exchange`, `Negotiate`, `Parse`, `ParseLatex`, `Render`,
+`RenderMathML`, `RenderLatex`, `Batch`), typed refusals (`Refusal` /
+`RefusalException` with code, path, stage), font resources built from bytes
+with `WithFonts` (SHA-256, base64, default `fallback_order`) and batch
+outcomes in request order. `docs/BINDINGS.md` documents both;
+`.github/workflows/bindings.yml` builds `logifos-ffi --release`, fetches the
+pinned grading face and runs both suites on Linux and macOS.
+
 Typed Rust API (rs#252): `logifos::api` wraps the same request envelope for
 Rust callers — `negotiate`, `parse` (`Format`), `render` (`Output`),
 `render_mathml`, `render_latex` and `batch` (`BatchItem`) answer typed

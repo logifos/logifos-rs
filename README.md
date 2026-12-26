@@ -76,6 +76,7 @@ let outcomes = api::batch(&items, Some(&render_options))?;
 ## Documentation
 
 - [docs/CONTRACT.md](docs/CONTRACT.md): the wire contract and refusal vocabulary
+- [docs/BINDINGS.md](docs/BINDINGS.md): the Go and .NET bindings over the C ABI
 - [docs/PLAN.adoc](docs/PLAN.adoc): architecture, crates and phased plan
 - [CHANGELOG.md](CHANGELOG.md): unreleased workspace status
 - [CONTRIBUTING.md](CONTRIBUTING.md): development setup and local hooks
@@ -83,8 +84,9 @@ let outcomes = api::batch(&items, Some(&render_options))?;
 
 Runtimes: [logifos-ruby](https://github.com/logifos/logifos-ruby),
 [logifos-ts](https://github.com/logifos/logifos-ts),
-[logifos-py](https://github.com/logifos/logifos-py). The site is
-[www.logifos.org](https://www.logifos.org).
+[logifos-py](https://github.com/logifos/logifos-py). Go and .NET bindings
+over the C ABI: `bindings/go`, `bindings/dotnet` ([docs/BINDINGS.md](docs/BINDINGS.md)).
+The site is [www.logifos.org](https://www.logifos.org).
 
 Clean-room: no Lasem relation and no Lasem code. JEuclid, Lasem, WebKit
 MathML, MathJAX, and KaTeX are architecture study references only.
