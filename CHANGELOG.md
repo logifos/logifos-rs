@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+Visual conformance receipts (rs#263): `benchmarks/sota/conformance.mjs`
+publishes the pixel-agreement receipt of logifos's SVG against MathJax 4's
+over the fetched MathML corpora, per grading font: both engines' canon
+artifacts paired with the manifests' input hashes checked, rasterized at
+72 px/em with the pinned `@resvg/resvg-js`, aligned at the viewBox origin,
+ink = alpha > 8, a pixel of one mask without ink in the other's 1 px
+dilation is a disagreement; agreement = 1 − disagreeing / union ink; bands
+≥ 99 %, ≥ 95 %, below; multi-line MathJax documents (one `<svg>` per line)
+and rasters over 64 Mpx are counted, not compared; refusals stay in the
+denominator. MathJax is rendered twice — its own fonts (`mathjax-newcm`)
+and the STIX Two Math font package (`render-canon-mathjax.mjs --font
+mathjax-stix2`, installed by `fetch-canon-mathjax.sh`), the same outlines as
+the `stix-two-math` grading face. The 2026-12-26 receipt
+(`benchmarks/sota/results/2026-12-26-conformance.{json,md}`,
+`docs/CONFORMANCE.md`): 13,850 documents compared on the own-font rows (13
+at ≥ 95 %), 7,162 on the STIX Two rows (1,145 at ≥ 99 %, 85 more at ≥ 95 %).
+`render-canon-mathjax.mjs` and `logifos-corpus --canon` now leave their
+artifact directories exactly the current run's outcomes: stale artifacts
+are pruned and a case's opposite sidecar removed.
+
 Typed Rust API (rs#252): `logifos::api` wraps the same request envelope for
 Rust callers — `negotiate`, `parse` (`Format`), `render` (`Output`),
 `render_mathml`, `render_latex` and `batch` (`BatchItem`) answer typed
