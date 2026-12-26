@@ -194,6 +194,17 @@ and stacks, with invisible operators silent. A formula the chosen writer
 refuses — or a speech reading with no audible content — fails the whole render
 as `UNSUPPORTED_ALT_TEXT`; alternative text is never silently dropped.
 
+=== `explorer`
+
+`false` (default) or `true` (rs#266): with `true` the emission groups the
+glyph layer per Formula node — `<g data-logifos-node="...">` for each node
+path (root `n`; a child is its parent's path and its index, the speech
+marks' scheme) — for a keyboard-driven explorer over the rendered formula.
+The groups nest by path prefix, so a subtree's glyphs are one group to
+address; a stretched surd, stretched fence or bevelled solidus belongs to
+the construct's own node. With the flag absent or `false` the emission is
+byte-identical to a render without it.
+
 == Defaults, precedence and determinism
 
 * *Absent = the face's own value.* The configuration never guesses a font's

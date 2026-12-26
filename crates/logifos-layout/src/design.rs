@@ -154,6 +154,7 @@ pub struct Design {
     stack_tight_layout: Option<bool>,
     nudge_x_em: Option<f64>,
     nudge_y_em: Option<f64>,
+    explorer: bool,
 }
 
 impl Default for Design {
@@ -186,6 +187,7 @@ impl Default for Design {
             stack_tight_layout: None,
             nudge_x_em: None,
             nudge_y_em: None,
+            explorer: false,
         }
     }
 }
@@ -567,6 +569,17 @@ impl Design {
     /// The named vertical offset in em, if the design names one.
     pub fn nudge_y_em(&self) -> Option<f64> {
         self.nudge_y_em
+    }
+
+    /// Whether the emission groups glyphs per Formula node (rs#266): off by
+    /// default, so the default emission is unchanged.
+    pub fn set_explorer(&mut self, explorer: bool) {
+        self.explorer = explorer;
+    }
+
+    /// The explorer's node groups: on only when `design.explorer` asked.
+    pub fn explorer(&self) -> bool {
+        self.explorer
     }
 
     /// The constant a wire name spells.

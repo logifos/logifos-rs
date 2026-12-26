@@ -4,7 +4,7 @@
 //! the font's solidus as the divider.
 
 use super::baseline::{lowered, raised};
-use super::{LayoutError, Node, PlacedGlyph, ResolvedStyle};
+use super::{node_path, LayoutError, Node, PlacedGlyph, ResolvedStyle};
 use crate::font::math::MathConstant;
 use crate::font::FontProvider;
 use crate::geometry::add;
@@ -129,6 +129,7 @@ pub(super) fn bevelled<'a>(
     denominator: Node<'a>,
     fonts: &mut FontProvider,
     style: ResolvedStyle,
+    path: &str,
 ) -> Result<Node<'a>, LayoutError> {
     // The divider matches the compact children's size, not the row's.
     let child_size = style
@@ -146,6 +147,7 @@ pub(super) fn bevelled<'a>(
             origin: Point::new(0.0, divider_metrics.baseline())?,
             font_size_px: child_size,
             color: style.color,
+            node: node_path(path),
         }],
         operator: None,
         operator_font_size_px: None,

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+SVG explorer node groups (rs#266): `options.design.explorer: true` turns the
+glyph layer into `<g data-logifos-node="...">` groups per Formula node path
+— the root `n`, a child its parent's path and index (the speech marks'
+scheme) — nesting by path prefix so a subtree's glyphs are one element to
+address; a stretched surd, stretched fence or the bevelled solidus belongs to
+the construct's own node. With the flag absent or `false` the emission is
+byte-identical to before. The contract schema, checker and
+`docs/CONTRACT.md`/`docs/CONFIG.adoc` follow.
+
 Typed Rust API (rs#252): `logifos::api` wraps the same request envelope for
 Rust callers — `negotiate`, `parse` (`Format`), `render` (`Output`),
 `render_mathml`, `render_latex` and `batch` (`BatchItem`) answer typed

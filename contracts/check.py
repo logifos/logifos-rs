@@ -184,7 +184,8 @@ def validate_design(design):
     if not isinstance(design, dict):
         fail('INVALID_REQUEST', '/options/design', 'design must be an object')
     if set(design) - {'version', 'math_constants', 'typography', 'script_scale_percent',
-                     'script_script_scale_percent', 'spacing', 'canvas', 'alt_text', 'structures'}:
+                     'script_script_scale_percent', 'spacing', 'canvas', 'alt_text', 'structures',
+                     'explorer'}:
         fail('UNKNOWN_OPTION', '/options/design', 'unknown design field')
     if design.get('version') != 1:
         fail('INVALID_REQUEST', '/options/design/version', 'unsupported design version')
@@ -232,6 +233,8 @@ def validate_design(design):
         fail('INVALID_REQUEST', '/options/design/canvas/background', 'background must be #RRGGBB or null')
     if design.get('alt_text', 'none') not in ('none', 'mathml', 'latex', 'speech'):
         fail('INVALID_REQUEST', '/options/design/alt_text', 'unknown alternative text syntax')
+    if 'explorer' in design and not isinstance(design['explorer'], bool):
+        fail('INVALID_REQUEST', '/options/design/explorer', 'explorer must be a boolean')
     structures = design.get('structures', {})
     if not isinstance(structures, dict) or set(structures) - {'big_operator', 'fraction', 'scripts',
                                                             'bracket', 'matrix', 'stack', 'group'}:

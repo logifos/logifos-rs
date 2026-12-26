@@ -4,7 +4,7 @@
 //! unit, and the decimal-point alignment rides right-alignment; the
 //! per-character column pass is future work.
 
-use super::{build, Budget, LayoutError, Node, ResolvedStyle};
+use super::{build, child_path, Budget, LayoutError, Node, ResolvedStyle};
 use crate::font::math::MathConstant;
 use crate::font::FontProvider;
 use crate::geometry::{add, subtract};
@@ -18,19 +18,26 @@ pub(super) fn stack<'a>(
     style: ResolvedStyle,
     budget: &mut Budget,
     depth: usize,
+    path: &str,
 ) -> Result<Node<'a>, LayoutError> {
     // Groups expand up front: the flat list carries only cell rows and
     // rules, with every group position resolved into an effective cell
     // position.
     let mut expanded = Vec::new();
-    expand_rows(rows, None, None, &mut expanded);
+    expand_rows(rows, None, None, path, &mut expanded);
     let mut built = Vec::with_capacity(expanded.len());
     for row in &expanded {
-        let cells: Vec<&Formula> = match row {
-            Flat::Cells { cells, .. } => cells.to_vec(),
-            Flat::Carries { cells, .. } => {
-                cells.iter().filter_map(|(_, content)| *content).collect()
-            }
+        let cells: Vec<(usize, &Formula)> = match row {
+            Flat::Cells { cells, .. } => cells
+                .iter()
+                .enumerate()
+                .map(|(index, cell)| (index, *cell))
+                .collect(),
+            Flat::Carries { cells, .. } => cells
+                .iter()
+                .enumerate()
+                .filter_map(|(index, (_, content))| content.map(|cell| (index, cell)))
+                .collect(),
             Flat::Line { .. } => {
                 built.push(None);
                 continue;
@@ -41,10 +48,21 @@ pub(super) fn stack<'a>(
             Flat::Carries { .. } => style.raise(fonts, 1, true)?,
             _ => style,
         };
+        let row_path = match row {
+            Flat::Cells { path, .. } | Flat::Carries { path, .. } => path.as_str(),
+            Flat::Line { .. } => unreachable!("line rows continue above"),
+        };
         let mut items = Vec::with_capacity(cells.len());
         let mut cells_out = Vec::with_capacity(cells.len());
-        for cell in &cells {
-            let node = build(cell, fonts, carry_style, budget, depth + 1)?;
+        for (index, cell) in &cells {
+            let node = build(
+                cell,
+                fonts,
+                carry_style,
+                budget,
+                depth + 1,
+                &child_path(row_path, *index),
+            )?;
             items.push(StackItem::Box(node.tree.clone()));
             cells_out.push(node);
         }
@@ -94,7 +112,9 @@ pub(super) fn stack<'a>(
                 rows_before = add(add(rows_before, thickness)?, thickness)?;
                 last_depth = 0.0;
             }
-            Flat::Carries { position, cells } => {
+            Flat::Carries {
+                position, cells, ..
+            } => {
                 // The carry row's own align pass mirrors the cells row; the
                 // strikes draw over the carry cells themselves (the digits
                 // they cross sit one row below).
@@ -229,10 +249,12 @@ enum Flat<'a> {
     Cells {
         position: Option<i32>,
         cells: Vec<&'a Formula>,
+        path: String,
     },
     Carries {
         position: Option<i32>,
         cells: Vec<(&'a logifos_model::CarryCell, Option<&'a Formula>)>,
+        path: String,
     },
     Line {
         position: Option<i32>,
@@ -241,14 +263,17 @@ enum Flat<'a> {
 }
 
 /// Expands group nesting into the flat row list: a row's own position wins,
-/// otherwise the group's position plus the per-row shift accumulates.
+/// otherwise the group's position plus the per-row shift accumulates. Each
+/// row and cell keeps the path it holds in the unexpanded tree (rs#266).
 fn expand_rows<'a>(
     rows: &'a [StackRow],
     group_position: Option<i32>,
     shift: Option<i32>,
+    path: &str,
     out: &mut Vec<Flat<'a>>,
 ) {
     for (index, row) in rows.iter().enumerate() {
+        let row_path = child_path(path, index);
         match row {
             StackRow::Line { position, length } => out.push(Flat::Line {
                 position: *position,
@@ -261,6 +286,7 @@ fn expand_rows<'a>(
                 out.push(Flat::Cells {
                     position: effective,
                     cells: cells.iter().collect(),
+                    path: row_path,
                 });
             }
             StackRow::Carries {
@@ -275,6 +301,7 @@ fn expand_rows<'a>(
                             None => (cell, None),
                         })
                         .collect(),
+                    path: row_path,
                 });
             }
             StackRow::Group {
@@ -286,6 +313,7 @@ fn expand_rows<'a>(
                     group,
                     position.or(group_position),
                     inner_shift.or(shift),
+                    &row_path,
                     out,
                 );
             }
