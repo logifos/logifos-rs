@@ -46,7 +46,9 @@ let contract = &reply["result"]["formula_contract"];
 
 A `render` request carries the Formula model, its `formula_contract`, and the
 caller's fonts as base64 resources with their SHA-256 and a `fallback_order`;
-it answers `{"svg": "..."}`. `negotiate` answers the capabilities, the
+it answers `{"svg": "...", "receipt": {svg_sha256, engine_version, fonts,
+formula_contract}}` — the receipt names what produced the document.
+`negotiate` answers the capabilities, the
 effective limits and the pinned `formula_contract`. `batch` runs a list of
 `parse` and `render` items under one shared options block, each answering
 `{"ok":true,"result":...}` or `{"ok":false,"error":{code,message,path,stage}}`.

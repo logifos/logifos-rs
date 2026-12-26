@@ -102,7 +102,7 @@ key is `UNKNOWN_OPTION`.
 | --- | --- | --- |
 | `negotiate` | none | capabilities: `kind: "capabilities"`, `abi_versions`, `schema_versions`, `implemented_operations` (`negotiate`, `parse`, `render`, `batch`), `outputs` (`["svg"]`), the pinned `formula_contract` identity, `syntax_contract: null`, and the effective `limits` |
 | `parse` | `format: "mathml"` or `"latex"`, `source` (string) | `model` (the Formula wire model: `{class, fields}`) and the `formula_contract` identity it was encoded against |
-| `render` | `formula` (a Formula wire model), `formula_contract` (an identity), `output` (`"svg"` or `"png"`) | `svg` (string) |
+| `render` | `formula` (a Formula wire model), `formula_contract` (an identity), `output` (`"svg"` or `"png"`) | `svg` (string) and `receipt`: `svg_sha256`, `engine_version`, `fonts` (`[{id, sha256, face_index}]`, in `fallback_order`) and `formula_contract` |
 | `batch` | `items` (a list of `parse` and `render` item envelopes, at most `batch_items`) | `items`: one result per item, in request order |
 
 `parse`'s `format` names the notation plurimath's facade converts: `"mathml"`

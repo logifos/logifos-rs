@@ -98,16 +98,77 @@
       ],
       "additionalProperties": false
     },
+    "receiptFont": {
+      "type": "object",
+      "description": "One face a render drew on: the resource id the request supplied, the SHA-256 the request proved its bytes against, and the face within it.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "face_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "id",
+        "sha256",
+        "face_index"
+      ],
+      "additionalProperties": false
+    },
+    "renderReceipt": {
+      "type": "object",
+      "description": "What produced a render: the SHA-256 of the SVG document's UTF-8 bytes, the engine version, the faces the layout drew on in fallback order, and the Formula contract identity.",
+      "properties": {
+        "svg_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "engine_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fonts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/receiptFont"
+          }
+        },
+        "formula_contract": {
+          "$ref": "#/$defs/contractIdentity"
+        }
+      },
+      "required": [
+        "svg_sha256",
+        "engine_version",
+        "fonts",
+        "formula_contract"
+      ],
+      "additionalProperties": false
+    },
     "svgResult": {
       "type": "object",
       "properties": {
         "svg": {
           "type": "string",
           "minLength": 1
+        },
+        "receipt": {
+          "$ref": "#/$defs/renderReceipt"
         }
       },
       "required": [
-        "svg"
+        "svg",
+        "receipt"
       ],
       "additionalProperties": false
     },
