@@ -100,6 +100,19 @@ characters (Arabic letterforms and digits, Mathematical Arabic alphanumerics,
 the stretchy accent pieces U+FE37/U+FE38 and a few CJK symbols); the audit
 skips the wire-model `katex-wire` corpus it cannot extract.
 
+Go and .NET bindings (rs#269): `bindings/go` (module
+`github.com/logifos/logifos-rs/bindings/go`, Go 1.21+) and `bindings/dotnet`
+(`Logifos.sln`, `net8.0`) bind the engine through the C ABI (`logifos-ffi`) —
+loaded at run time by path (`dlopen`, `NativeLibrary`) or
+`LOGIFOS_LIBRARY_PATH`, with ABI/schema/feature checks on load, the versioned
+JSON facade (`Exchange`, `Negotiate`, `Parse`, `ParseLatex`, `Render`,
+`RenderMathML`, `RenderLatex`, `Batch`), typed refusals (`Refusal` /
+`RefusalException` with code, path, stage), font resources built from bytes
+with `WithFonts` (SHA-256, base64, default `fallback_order`) and batch
+outcomes in request order. `docs/BINDINGS.md` documents both;
+`.github/workflows/bindings.yml` builds `logifos-ffi --release`, fetches the
+pinned grading face and runs both suites on Linux and macOS.
+
 Accessibility (rs#236): alternative text makes the emitted `<svg>` an
 accessible image — the root carries `role="img"` and `aria-label` with the
 same text as the `<desc>` element (absent `alt_text` emits neither, so the
