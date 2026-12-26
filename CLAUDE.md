@@ -19,6 +19,7 @@ CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos --test render   # one in
 cargo test -p logifos-corpus --test coverage_audit -- --ignored --nocapture    # glyph audit probe (writes target/missing-glyph-audit.txt)
 cargo run --release -p logifos --example path_consistency   # native stages against the facade, SVG per corpus case; ranks the tokens the wire changed (needs the corpora and STIX Two Math fetched)
 cargo run --release -p logifos-corpus -- --reference > corpus/reference/report.json   # the scoreboard snapshot; refresh it in its own PR after a rendering change
+python3 scripts/refusal-list.py   # docs/REFUSALS.json and the refusal table in docs/REFUSALS.md from the scoreboard; --check fails when stale
 cargo run -p logifos-corpus -- --canon <renderer>   # the canon comparison (#27); then node scripts/build-canon-review.mjs for the review set under corpus/canon/review/
 python3 scripts/export-formula-wire.py --facade <libplurimath_facade> --plurimath-rs <checkout> --out corpus/reference/katex-wire   # the plurimath export (#94), then logifos-corpus on its manifest and the wire_census example over it
 cargo run --release -p logifos-corpus --example reference_census   # ranks the wire gaps over the fetched reference corpora's converted models (rs#214)

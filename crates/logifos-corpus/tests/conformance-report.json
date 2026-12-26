@@ -22,6 +22,7 @@
     {
       "id": "bootstrap-missing-op",
       "input_kind": "bootstrap-request",
+      "path": "cases/bootstrap-missing-op.json",
       "input_sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
       "outcome": "refusal",
       "stage": "facade",
@@ -37,6 +38,7 @@
     {
       "id": "bootstrap-parse-refusal",
       "input_kind": "bootstrap-request",
+      "path": "cases/bootstrap-parse-refusal.json",
       "input_sha256": "4693afeffc4e4e59f8eb94e2f8b50eedb2816fd52afc6358f029b20bc9272b0b",
       "outcome": "refusal",
       "stage": "facade",
@@ -52,6 +54,7 @@
     {
       "id": "bootstrap-unknown-op",
       "input_kind": "bootstrap-request",
+      "path": "cases/bootstrap-unknown-op.json",
       "input_sha256": "bfcd655bd1a598e089bf81a0adf9c69dbbae460154626020ea5a011dfe61a269",
       "outcome": "refusal",
       "stage": "facade",
@@ -67,6 +70,7 @@
     {
       "id": "mathml-inherited-style",
       "input_kind": "mathml",
+      "path": "cases/mathml-inherited-style.mml",
       "input_sha256": "49ba41cf4ac03dc74d98f956d4ab6baa853f6fde21267ac219a9e94ea194295d",
       "outcome": "refusal",
       "stage": "layout",
@@ -92,6 +96,7 @@
     {
       "id": "mathml-namespace-token",
       "input_kind": "mathml",
+      "path": "cases/mathml-namespace-token.mml",
       "input_sha256": "96faac0c032eaeeecf08b802c5ee0e5d07415d2e28ccb863d20fa135d75f27d9",
       "outcome": "refusal",
       "stage": "layout",
@@ -117,6 +122,7 @@
     {
       "id": "mathml-prefixed-token",
       "input_kind": "mathml",
+      "path": "cases/mathml-prefixed-token.mml",
       "input_sha256": "e94f95c97e6027b7f76866badb5454d7477fe3d3d87f6dfb9040a9b893ea13fb",
       "outcome": "refusal",
       "stage": "layout",

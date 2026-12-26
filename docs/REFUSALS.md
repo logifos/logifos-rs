@@ -66,3 +66,32 @@ scoreboard's 697.
 
 `corpus/reference/report.json` changes only on a regrade:
 `cargo run --release -p logifos-corpus -- --reference` in its own pull request.
+
+## The refused documents
+
+`docs/REFUSALS.json` lists every refused document, one row per corpus per
+grading font: `corpus`, `font`, `path`, `input_kind`, `stage`, `code` and,
+where the refusal names one, `detail` — the missing character
+(`U+XXXX 'c'`), the converter's message (bounded to 1,024 UTF-16 units as
+on the wire), the wire's pointer. It is the `refusals` array of
+`corpus/reference/report.json` (format version 2) in its own file; passes
+are counted, not listed. Each owner works from the list: plurimath for the
+`parse`-stage conversions, the font set for `MISSING_GLYPH` (filter `code`
+for the character in `detail`).
+
+Both documents are generated from the scoreboard by
+`python3 scripts/refusal-list.py`; `--check` exits nonzero when
+`docs/REFUSALS.json` or the table below is stale.
+
+<!-- refusal-summary:start -->
+| Corpus | Refusals | Classes |
+| --- | ---: | --- |
+| jeuclid | 6 | `INCOMPLETE_XML_TRANSLATION` 4 · `PARSE_ERROR` 2 |
+| katex | 16 | `MISSING_GLYPH` 12 · `PARSE_ERROR` 4 |
+| katex-wire | 16 | `MISSING_GLYPH` 12 · `PARSE_ERROR` 4 |
+| lasem | 34 | `INCOMPLETE_XML_TRANSLATION` 12 · `MISSING_GLYPH` 12 · `PARSE_ERROR` 10 |
+| mathjax | 255 | `INCOMPLETE_XML_TRANSLATION` 104 · `MISSING_GLYPH` 93 · `PARSE_ERROR` 54 · `invalid_utf8` 4 |
+| plurimath-testsuite | 235 | `PARSE_ERROR` 168 · `MISSING_GLYPH` 39 · `INCOMPLETE_XML_TRANSLATION` 28 |
+| webkit-mathml | 755 | `MISSING_GLYPH` 529 · `INCOMPLETE_XML_TRANSLATION` 150 · `PARSE_ERROR` 76 |
+| **total** | **1,317** | |
+<!-- refusal-summary:end -->

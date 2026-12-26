@@ -1,6 +1,6 @@
 use logifos_layout::{
     font::FontProvider,
-    layout::{layout, LayoutOptions},
+    layout::{layout, LayoutError, LayoutOptions},
 };
 use logifos_model::{Formula, WireError, WireErrorCode, FORMULA_CONTRACT};
 use logifos_svg::{emit, SvgOptions};
@@ -162,6 +162,26 @@ fn refused(stage: &'static str, (category, detail): (String, Option<String>)) ->
     }
 }
 
+/// A refusal detail is bounded to 1024 UTF-16 units, the wire's own bound
+/// (`crates/logifos/src/wire.rs`): plurimath's LaTeX refusals list every
+/// expected token and can run to tens of kilobytes.
+fn bounded_detail(detail: &str) -> String {
+    if detail.encode_utf16().count() <= 1024 {
+        return detail.to_owned();
+    }
+    let mut bounded = String::new();
+    let mut units = 0;
+    for character in detail.chars() {
+        let width = character.len_utf16();
+        if units + width > 1024 {
+            break;
+        }
+        bounded.push(character);
+        units += width;
+    }
+    bounded
+}
+
 /// The plurimath conversion boundary (rs#211): the notation source parses on
 /// plurimath's side into the Formula model this engine consumes.
 fn convert_plurimath(text: &str, notation: &str) -> Result<Value, (String, Option<String>)> {
@@ -170,7 +190,7 @@ fn convert_plurimath(text: &str, notation: &str) -> Result<Value, (String, Optio
             .get("message")
             .and_then(Value::as_str)
             .filter(|message| !message.is_empty())
-            .map(str::to_owned);
+            .map(bounded_detail);
         let stable = |code: &str| {
             !code.is_empty()
                 && code.len() <= 64
@@ -266,11 +286,12 @@ fn conversion_refusal(source: &[u8]) -> (String, String) {
     let Some(error) = document["refused"].as_object() else {
         return invalid();
     };
-    let message = error
-        .get("message")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
+    let message = bounded_detail(
+        error
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+    );
     let stable = |code: &str| {
         !code.is_empty()
             && code.len() <= 64
@@ -301,6 +322,22 @@ fn wire_gap(model: &Value, error: &WireError) -> Option<String> {
     class.map(|class| format!("{class} {}", error.path))
 }
 
+/// What a layout refusal names beyond its code: the character a stack-wide
+/// glyph search exhausted on, the operator without a layout, the construct
+/// not laid out yet.
+fn layout_detail(error: &LayoutError) -> Option<String> {
+    match error {
+        LayoutError::Font(font) => font
+            .missing_char
+            .map(|c| format!("U+{:04X} {c:?}", c as u32)),
+        LayoutError::UnsupportedOperator(operator) => {
+            Some(format!("unsupported_operator:{operator}"))
+        }
+        LayoutError::NotLaidOutYet => Some("not_laid_out_yet".to_owned()),
+        _ => None,
+    }
+}
+
 /// Lays the formula out with the grading font and emits it deterministically;
 /// the tail every input kind shares once a Formula exists.
 fn render(
@@ -320,7 +357,13 @@ fn render(
             display: false,
         },
     )
-    .map_err(|e| refusal(e.code().to_owned()))?;
+    .map_err(|error| {
+        let observation = refusal(error.code().to_owned());
+        match layout_detail(&error) {
+            Some(detail) => observation.with_detail(detail),
+            None => observation,
+        }
+    })?;
     passed("layout", observations);
     let svg = emit(&boxes.tree, &boxes.glyphs, &SvgOptions::default()).map_err(|e| {
         Observation::new(
@@ -351,4 +394,18 @@ fn render(
     });
     passed("emit", observations);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bounded_detail;
+
+    #[test]
+    fn details_are_bounded_to_the_wires_1024_utf16_units() {
+        assert_eq!(bounded_detail("short"), "short");
+        let long = format!("{}tail", "x".repeat(2000));
+        assert_eq!(bounded_detail(&long).len(), 1024);
+        let wide = "😀".repeat(600);
+        assert_eq!(bounded_detail(&wide).encode_utf16().count(), 1024);
+    }
 }
