@@ -233,6 +233,9 @@ and `check.py` refuses a foreign contract with `UNSUPPORTED_CONTRACT` and a
   xml:lang="en">`, a `<break time="200ms"/>` after every relation and
   binary-operator word, and a `<mark name="…"/>` at every node's first word
   named by the node's path (`n`, `n/0`, `n/0/1`); no `<prosody>` is emitted.
+  Under `speech-ssml` the `<desc>` carries the SSML document and the root's
+  `aria-label` the plain narration of the same reading (rs#280), so
+  assistive technology announces words, not markup.
 * Unreleased - the `batch` operation (rs#235): many `parse`/`render` items in
   one request under one shared options block (the font set decoded and
   hash-verified once, the faces kept for each render item), with per-item

@@ -47,6 +47,13 @@ pins (no syntax contract: `syntax_contract` is null and `transform` refuses
 The contracts files are hashed into the WASM receipt, so the receipt digest
 changes.
 
+Plain accessible name under SSML alt text (rs#280): with
+`design.alt_text: "speech-ssml"` the `<desc>` keeps the SSML document (the
+explorer's `<mark>` names) and the root's `aria-label` carries the plain
+narration of the same reading, so assistive technology announces words
+instead of markup. `SvgOptions` gains `aria_label` beside `desc` (the label
+falls back to `desc`); every other alt text is byte-identical to before.
+
 SSML alternative text (rs#265): `design.alt_text` accepts `speech-ssml` —
 the same narration `speech` emits, rendered as Speech Synthesis Markup
 Language: the words inside `<speak
