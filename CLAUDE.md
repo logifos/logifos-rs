@@ -14,6 +14,7 @@ The machine is shared and memory-constrained: **one cargo at a time**, always `-
 cargo fmt --all && cargo fmt --all -- --check
 typos --config typos.toml --hidden .
 RUSTFLAGS="-D warnings" cargo clippy --all-targets -j 1        # plain cargo test does not lint test targets
+cargo run --locked -j 1 -p logifos-cli -- render formula.mathml -o formula.svg --font corpus/fonts/stix-two-math/STIXTwoMath-Regular.ttf   # the CLI (docs/CLI.md): render, batch, typed refusals, exit 3 on refusal
 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p <crate>        # one crate
 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos --test render   # one integration test file
 cargo test -p logifos-corpus --test coverage_audit -- --ignored --nocapture    # glyph audit probe (writes target/missing-glyph-audit.txt)
@@ -56,3 +57,5 @@ Go and .NET bindings over the C ABI: `bindings/go` (cgo `dlopen`) and `bindings/
 - A rendering change supersedes the pinned outcomes: update the committed snapshots deliberately in the engine PR, and leave `logifos-testsuite`'s desired-render regeneration to the owner.
 - Record user-visible changes under Unreleased in `CHANGELOG.md` (CONTRIBUTING asks for it).
 - License MIT; authors Ribose Inc. PR bodies go through `--body-file`; never commit to or push main, never merge, never push tags.
+
+`logifos-cli`: the `logifos` command line (`[[bin]] logifos`, `publish = false`) over `logifos::api` — `render` and `batch` with the wire's fonts and options, typed refusals on standard error, exit 3 on refusal (`docs/CLI.md`; CI's `CLI Smoke` job).
