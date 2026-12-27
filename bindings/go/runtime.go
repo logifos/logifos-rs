@@ -51,9 +51,29 @@ type ParsedFormula struct {
 	FormulaContract ContractIdentity `json:"formula_contract"`
 }
 
-// SvgResult is the render result: the deterministic SVG document.
+// ReceiptFont is one face the layout drew on: its id, the proven SHA-256 of
+// its bytes and the face index within a collection.
+type ReceiptFont struct {
+	ID        string `json:"id"`
+	SHA256    string `json:"sha256"`
+	FaceIndex uint32 `json:"face_index"`
+}
+
+// Receipt names what produced a render: the SVG's SHA-256 over its UTF-8
+// bytes, the engine version, the faces drawn on in fallback order and the
+// formula contract the formula was encoded against.
+type Receipt struct {
+	SVGSHA256       string           `json:"svg_sha256"`
+	EngineVersion   string           `json:"engine_version"`
+	Fonts           []ReceiptFont    `json:"fonts"`
+	FormulaContract ContractIdentity `json:"formula_contract"`
+}
+
+// SvgResult is the render result: the deterministic SVG document and the
+// receipt that names what produced it.
 type SvgResult struct {
-	SVG string `json:"svg"`
+	SVG     string  `json:"svg"`
+	Receipt Receipt `json:"receipt"`
 }
 
 // Font is one caller-supplied face: the bytes, an id matching the wire's
@@ -266,8 +286,8 @@ func RenderItem(model json.RawMessage, contract ContractIdentity) BatchItem {
 }
 
 // BatchOutcome is one batch item's outcome: OK with Result holding the raw
-// result object (a parse's {model, formula_contract} or a render's {svg}),
-// or a typed refusal in Error.
+// result object (a parse's {model, formula_contract} or a render's {svg,
+// receipt}), or a typed refusal in Error.
 type BatchOutcome struct {
 	OK     bool
 	Result json.RawMessage

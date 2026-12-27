@@ -109,7 +109,9 @@ JSON facade (`Exchange`, `Negotiate`, `Parse`, `ParseLatex`, `Render`,
 `RenderMathML`, `RenderLatex`, `Batch`), typed refusals (`Refusal` /
 `RefusalException` with code, path, stage), font resources built from bytes
 with `WithFonts` (SHA-256, base64, default `fallback_order`) and batch
-outcomes in request order. `docs/BINDINGS.md` documents both;
+outcomes in request order. Every render result carries the receipt (rs#267)
+beside the `svg` as `SvgResult.Receipt` (`svg_sha256`, `engine_version`, the
+faces drawn on, the `formula_contract`). `docs/BINDINGS.md` documents both;
 `.github/workflows/bindings.yml` builds `logifos-ffi --release`, fetches the
 pinned grading face and runs both suites on Linux and macOS.
 

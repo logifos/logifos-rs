@@ -99,11 +99,47 @@ public sealed class ParsedFormula
     public ContractIdentity FormulaContract { get; set; } = new();
 }
 
-/// <summary>The render result: the deterministic SVG document.</summary>
+/// <summary>One face the layout drew on: its id, the proven SHA-256 of its bytes and the face index within a collection.</summary>
+public sealed class ReceiptFont
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("sha256")]
+    public string Sha256 { get; set; } = string.Empty;
+
+    [JsonPropertyName("face_index")]
+    public uint FaceIndex { get; set; }
+}
+
+/// <summary>
+/// Names what produced a render: the SVG's SHA-256 over its UTF-8 bytes, the
+/// engine version, the faces drawn on in fallback order and the formula
+/// contract the formula was encoded against.
+/// </summary>
+public sealed class Receipt
+{
+    [JsonPropertyName("svg_sha256")]
+    public string SvgSha256 { get; set; } = string.Empty;
+
+    [JsonPropertyName("engine_version")]
+    public string EngineVersion { get; set; } = string.Empty;
+
+    [JsonPropertyName("fonts")]
+    public ReceiptFont[] Fonts { get; set; } = [];
+
+    [JsonPropertyName("formula_contract")]
+    public ContractIdentity FormulaContract { get; set; } = new();
+}
+
+/// <summary>The render result: the deterministic SVG document and the receipt that names what produced it.</summary>
 public sealed class SvgResult
 {
     [JsonPropertyName("svg")]
     public string Svg { get; set; } = string.Empty;
+
+    [JsonPropertyName("receipt")]
+    public Receipt Receipt { get; set; } = new();
 }
 
 /// <summary>The engine's typed refusal: code, JSON path, stage and message.</summary>
@@ -165,7 +201,8 @@ public sealed class BatchItem
 
 /// <summary>
 /// One batch item's outcome: OK with Result holding the raw result object (a
-/// parse's {model, formula_contract} or a render's {svg}), or a typed refusal.
+/// parse's {model, formula_contract} or a render's {svg, receipt}), or a typed
+/// refusal.
 /// </summary>
 public sealed class BatchOutcome
 {
