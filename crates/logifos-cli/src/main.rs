@@ -19,22 +19,29 @@ logifos — render math formulas to deterministic SVG
 
 Usage:
   logifos render <input> [-o <output.svg>] --font <face.ttf>... [--latex]
-                 [--display inline|block] [--alt-text none|mathml|latex|speech]
-                 [--font-size-px <px>] [--color <#rrggbb>] [--receipt [<file.json>]]
+                 [--display inline|block] [--alt-text none|mathml|latex|speech|speech-ssml]
+                 [--font-size-px <px>] [--color <#rrggbb>] [--explorer]
+                 [--receipt [<file.json>]]
   logifos batch <dir> -o <outdir> --font <face.ttf>... [--latex]
-                 [--display inline|block] [--alt-text none|mathml|latex|speech]
-                 [--font-size-px <px>] [--color <#rrggbb>] [--receipt]
+                 [--display inline|block] [--alt-text none|mathml|latex|speech|speech-ssml]
+                 [--font-size-px <px>] [--color <#rrggbb>] [--explorer] [--receipt]
+  logifos verify <document.svg> <receipt.json>
   logifos --help | --version
 
 render reads a MathML document (a LaTeX one with --latex) and writes the SVG
 to -o, or to standard output without a trailing newline when -o is absent.
-batch converts every regular file of <dir>, in name order, to
+batch converts every regular file of <dir>, in file-name order, to
 <outdir>/<name>.svg. --font is repeatable and its order is the fallback
 order. --receipt writes the render receipt (svg_sha256, engine_version, fonts,
 formula_contract) beside the SVG: to <file.json> when given, else to
-<output>.receipt.json (batch: <stem>.receipt.json beside each SVG). Exit
-status: 0 rendered, 3 refused by the engine (the typed code is on standard
-error), 1 usage or I/O error.";
+<output>.receipt.json (batch: <stem>.receipt.json beside each SVG).
+--explorer groups the glyphs per Formula node (data-logifos-node) for a
+keyboard explorer.
+verify recomputes the SHA-256 of the SVG's bytes and compares it with the
+receipt's svg_sha256, names the engine, faces and contract the receipt
+records, and prints the identity. Exit status: 0 rendered or verified, 3
+refused by the engine (the typed code is on standard error), 4 the document
+does not match its receipt, 1 usage or I/O error.";
 
 /// A command-line failure: usage errors exit 1, engine refusals exit 3 with
 /// the typed failure on standard error.
@@ -59,6 +66,7 @@ enum Command {
     Version,
     Render { input: PathBuf, flags: Flags },
     Batch { input: PathBuf, flags: Flags },
+    Verify { document: PathBuf, receipt: PathBuf },
 }
 
 /// The render options the flags name, shared by render and batch.
@@ -71,6 +79,7 @@ struct Flags {
     alt_text: Option<String>,
     font_size_px: Option<f64>,
     color: Option<String>,
+    explorer: bool,
     receipt: Option<ReceiptMode>,
 }
 
@@ -116,6 +125,7 @@ fn run(arguments: &[String]) -> Result<ExitCode, CliError> {
             Ok(ExitCode::SUCCESS)
         }
         Command::Batch { input, flags } => batch(&input, &flags),
+        Command::Verify { document, receipt } => verify(&document, &receipt),
     }
 }
 
@@ -126,6 +136,27 @@ fn parse(arguments: &[String]) -> Result<Command, CliError> {
     match first.as_str() {
         "--help" | "-h" | "help" => Ok(Command::Help),
         "--version" | "-V" => Ok(Command::Version),
+        "verify" => {
+            let mut paths: Vec<PathBuf> = Vec::new();
+            for argument in &arguments[1..] {
+                match argument.as_str() {
+                    "--help" | "-h" => return Ok(Command::Help),
+                    other if other.starts_with('-') && other != "-" => {
+                        return Err(CliError::Usage(format!("unknown option {other}")));
+                    }
+                    positional => paths.push(PathBuf::from(positional)),
+                }
+            }
+            match paths.as_slice() {
+                [document, receipt] => Ok(Command::Verify {
+                    document: document.clone(),
+                    receipt: receipt.clone(),
+                }),
+                _ => Err(CliError::Usage(
+                    "verify needs <document.svg> and <receipt.json>".into(),
+                )),
+            }
+        }
         "render" | "batch" => {
             let batch = first == "batch";
             let mut flags = Flags::default();
@@ -164,13 +195,17 @@ fn parse(arguments: &[String]) -> Result<Command, CliError> {
                         let value = rest
                             .next()
                             .ok_or_else(|| CliError::Usage("--alt-text needs a value".into()))?;
-                        if !matches!(value.as_str(), "none" | "mathml" | "latex" | "speech") {
+                        if !matches!(
+                            value.as_str(),
+                            "none" | "mathml" | "latex" | "speech" | "speech-ssml"
+                        ) {
                             return Err(CliError::Usage(format!(
-                                "--alt-text must be none, mathml, latex or speech, not {value}"
+                                "--alt-text must be none, mathml, latex, speech or speech-ssml, not {value}"
                             )));
                         }
                         flags.alt_text = Some(value.clone());
                     }
+                    "--explorer" => flags.explorer = true,
                     "--font-size-px" => {
                         let value = rest.next().ok_or_else(|| {
                             CliError::Usage("--font-size-px needs a number".into())
@@ -289,11 +324,16 @@ fn wire_options(flags: &Flags) -> Result<Value, CliError> {
     if let Some(color) = &flags.color {
         options.insert("color".into(), json!(color));
     }
-    if let Some(alt_text) = &flags.alt_text {
-        options.insert(
-            "design".into(),
-            json!({ "version": 1, "alt_text": alt_text }),
-        );
+    if flags.alt_text.is_some() || flags.explorer {
+        let mut design = Map::new();
+        design.insert("version".into(), json!(1));
+        if let Some(alt_text) = &flags.alt_text {
+            design.insert("alt_text".into(), json!(alt_text));
+        }
+        if flags.explorer {
+            design.insert("explorer".into(), json!(true));
+        }
+        options.insert("design".into(), Value::Object(design));
     }
     Ok(Value::Object(options))
 }
@@ -409,6 +449,160 @@ fn write_receipt(path: &Path, receipt: &api::Receipt) -> Result<(), CliError> {
         .map_err(|error| CliError::Io(format!("cannot write {}: {error}", path.display())))
 }
 
+/// The exit status of a document that does not match its receipt.
+const MISMATCH_EXIT: u8 = 4;
+
+/// One face the receipt names.
+struct ReceiptFont {
+    id: String,
+    sha256: String,
+    face_index: u64,
+}
+
+/// The receipt's identity, read from the JSON `render --receipt` wrote: the
+/// document digest, the engine version, the faces drawn on and the contract.
+struct ReceiptIdentity {
+    svg_sha256: String,
+    engine_version: String,
+    fonts: Vec<ReceiptFont>,
+    origin: String,
+    revision: String,
+    schema_path: String,
+    contract_sha256: String,
+}
+
+fn is_hex_digest(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Reads and validates the receipt's shape: the four keys the wire's render
+/// receipt defines (rs#267), every value typed, nothing else.
+fn receipt_identity(value: &Value) -> Result<ReceiptIdentity, String> {
+    let object = value
+        .as_object()
+        .ok_or("the receipt is not a JSON object")?;
+    let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    if keys != ["engine_version", "fonts", "formula_contract", "svg_sha256"] {
+        return Err(
+            "the receipt must carry svg_sha256, engine_version, fonts and formula_contract only"
+                .into(),
+        );
+    }
+    let svg_sha256 = object["svg_sha256"]
+        .as_str()
+        .filter(|digest| is_hex_digest(digest))
+        .ok_or("svg_sha256 must be a 64-digit hex digest")?
+        .to_ascii_lowercase();
+    let engine_version = object["engine_version"]
+        .as_str()
+        .filter(|version| !version.is_empty())
+        .ok_or("engine_version must be a non-empty string")?
+        .to_owned();
+    let fonts = object["fonts"]
+        .as_array()
+        .ok_or("fonts must be an array")?
+        .iter()
+        .map(|font| {
+            let font = font.as_object().ok_or("a font entry is not an object")?;
+            let mut font_keys: Vec<&str> = font.keys().map(String::as_str).collect();
+            font_keys.sort_unstable();
+            if font_keys != ["face_index", "id", "sha256"] {
+                return Err("a font entry carries id, sha256 and face_index only".to_owned());
+            }
+            let id = font["id"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .ok_or("a font id is not a non-empty string")?;
+            let sha256 = font["sha256"]
+                .as_str()
+                .filter(|digest| is_hex_digest(digest))
+                .ok_or("a font sha256 is not a 64-digit hex digest")?;
+            let face_index = font["face_index"]
+                .as_u64()
+                .ok_or("a font face_index is not an unsigned integer")?;
+            Ok(ReceiptFont {
+                id: id.to_owned(),
+                sha256: sha256.to_ascii_lowercase(),
+                face_index,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let contract = object["formula_contract"]
+        .as_object()
+        .ok_or("formula_contract is not an object")?;
+    let mut contract_keys: Vec<&str> = contract.keys().map(String::as_str).collect();
+    contract_keys.sort_unstable();
+    if contract_keys != ["origin", "revision", "schema_path", "sha256"] {
+        return Err(
+            "formula_contract must carry origin, revision, schema_path and sha256 only".into(),
+        );
+    }
+    let field = |name: &str| -> Result<String, String> {
+        contract[name]
+            .as_str()
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| format!("formula_contract.{name} must be a non-empty string"))
+    };
+    let identity = ReceiptIdentity {
+        svg_sha256,
+        engine_version,
+        fonts,
+        origin: field("origin")?,
+        revision: field("revision")?,
+        schema_path: field("schema_path")?,
+        contract_sha256: field("sha256")?,
+    };
+    if !is_hex_digest(&identity.contract_sha256) {
+        return Err("formula_contract.sha256 must be a 64-digit hex digest".into());
+    }
+    Ok(identity)
+}
+
+fn digest_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        hex.push_str(&format!("{byte:02x}"));
+    }
+    hex
+}
+
+/// `logifos verify <document.svg> <receipt.json>`: recompute the document's
+/// SHA-256 and compare it with the receipt's `svg_sha256`, then name the
+/// identity the receipt records. Needs no font and executes no engine code:
+/// a consumer of an SVG and its receipt checks provenance with stdlib alone.
+fn verify(document: &Path, receipt_path: &Path) -> Result<ExitCode, CliError> {
+    let bytes = fs::read(document)
+        .map_err(|error| CliError::Io(format!("cannot read {}: {error}", document.display())))?;
+    let text = read_source(receipt_path)?;
+    let receipt: Value = serde_json::from_str(&text)
+        .map_err(|error| CliError::Io(format!("the receipt is not JSON: {error}")))?;
+    let identity = receipt_identity(&receipt)
+        .map_err(|detail| CliError::Io(format!("the receipt is malformed: {detail}")))?;
+    let actual = digest_hex(&bytes);
+    if actual != identity.svg_sha256 {
+        eprintln!(
+            "logifos: {} does not match its receipt: sha256 {actual}, receipt says {}",
+            document.display(),
+            identity.svg_sha256
+        );
+        return Ok(ExitCode::from(MISMATCH_EXIT));
+    }
+    println!("verified {}", document.display());
+    println!("svg_sha256 {actual}");
+    println!("engine_version {}", identity.engine_version);
+    for font in &identity.fonts {
+        println!("font {} {} {}", font.id, font.sha256, font.face_index);
+    }
+    println!(
+        "formula_contract {} {} {} {}",
+        identity.origin, identity.revision, identity.schema_path, identity.contract_sha256
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
 fn batch(input_dir: &Path, flags: &Flags) -> Result<ExitCode, CliError> {
     let mut inputs: Vec<PathBuf> = fs::read_dir(input_dir)
         .map_err(|error| {
@@ -479,7 +673,10 @@ fn batch(input_dir: &Path, flags: &Flags) -> Result<ExitCode, CliError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{beside, font_id, parse, receipt_value, CliError, Command, ReceiptMode};
+    use super::{
+        beside, font_id, parse, receipt_identity, receipt_value, CliError, Command, ReceiptMode,
+    };
+    use serde_json::json;
     use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
 
@@ -730,5 +927,92 @@ mod tests {
         let long = format!("{}.ttf", "a".repeat(100));
         assert_eq!(font_id(Path::new(&long), &mut used).len(), 64);
         assert_eq!(font_id(Path::new(".hidden.ttf"), &mut used), "font--hidden");
+    }
+
+    #[test]
+    fn verify_takes_a_document_and_a_receipt_only() {
+        let Command::Verify { document, receipt } =
+            parse(&args(&["verify", "f.svg", "f.receipt.json"])).expect("verify parses")
+        else {
+            panic!("expected verify");
+        };
+        assert_eq!(document, PathBuf::from("f.svg"));
+        assert_eq!(receipt, PathBuf::from("f.receipt.json"));
+        assert!(parse(&args(&["verify", "f.svg"])).is_err());
+        assert!(parse(&args(&["verify", "f.svg", "f.json", "extra"])).is_err());
+        assert!(parse(&args(&["verify", "f.svg", "f.json", "--explorer"])).is_err());
+    }
+
+    #[test]
+    fn explorer_and_ssml_alt_text_parse_into_the_design_flags() {
+        let Command::Render { flags, .. } = parse(&args(&[
+            "render",
+            "f.mathml",
+            "--font",
+            "f.ttf",
+            "--alt-text",
+            "speech-ssml",
+            "--explorer",
+        ]))
+        .expect("render parses") else {
+            panic!("expected render");
+        };
+        assert!(flags.explorer);
+        assert_eq!(flags.alt_text.as_deref(), Some("speech-ssml"));
+        assert!(parse(&args(&[
+            "render",
+            "f.mathml",
+            "--font",
+            "f.ttf",
+            "--alt-text",
+            "ssml",
+        ]))
+        .is_err());
+    }
+
+    #[test]
+    fn receipt_identity_reads_the_wire_shape_and_refuses_others() {
+        let digest = "ab".repeat(32);
+        let good = json!({
+            "svg_sha256": digest,
+            "engine_version": "0.1.2",
+            "fonts": [{"id": "stix", "sha256": digest, "face_index": 0}],
+            "formula_contract": {
+                "origin": "https://example.test/formula",
+                "revision": "0".repeat(40),
+                "schema_path": "model.rs",
+                "sha256": digest,
+            },
+        });
+        let identity = receipt_identity(&good).expect("the wire receipt reads");
+        assert_eq!(identity.svg_sha256, digest);
+        assert_eq!(identity.engine_version, "0.1.2");
+        assert_eq!(identity.fonts.len(), 1);
+        assert_eq!(identity.fonts[0].id, "stix");
+        assert_eq!(identity.contract_sha256, digest);
+
+        let mut upper = good.clone();
+        upper["svg_sha256"] = json!(digest.to_ascii_uppercase());
+        assert_eq!(
+            receipt_identity(&upper).expect("hex case folds").svg_sha256,
+            digest
+        );
+
+        let mut missing = good.clone();
+        missing["formula_contract"]
+            .as_object_mut()
+            .unwrap()
+            .remove("sha256");
+        assert!(receipt_identity(&missing).is_err());
+        let mut short = good.clone();
+        short["svg_sha256"] = json!("ab");
+        assert!(receipt_identity(&short).is_err());
+        let mut extra = good.clone();
+        extra["extra"] = json!(1);
+        assert!(receipt_identity(&extra).is_err());
+        let mut font = good.clone();
+        font["fonts"][0]["face_index"] = json!("0");
+        assert!(receipt_identity(&font).is_err());
+        assert!(receipt_identity(&json!([])).is_err());
     }
 }

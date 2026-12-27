@@ -192,6 +192,30 @@ jobs:
             --font "$RUNNER_TEMP/STIXTwoMath-Regular.ttf"
           test -f "$RUNNER_TEMP/cli/out/a.svg"
           test -f "$RUNNER_TEMP/cli/out/b.svg"
+      - name: Explorer groups, SSML alt text and verify
+        run: |
+          printf '<math><mi>x</mi><mo>+</mo><mn>1</mn></math>' > "$RUNNER_TEMP/cli/explore.mathml"
+          target/release/logifos render "$RUNNER_TEMP/cli/explore.mathml" -o "$RUNNER_TEMP/cli/explore.svg" \
+            --font "$RUNNER_TEMP/STIXTwoMath-Regular.ttf" --alt-text speech-ssml --explorer --receipt
+          grep -q 'data-logifos-node="n"' "$RUNNER_TEMP/cli/explore.svg"
+          grep -q '&lt;speak xmlns=' "$RUNNER_TEMP/cli/explore.svg"
+          grep -q 'aria-label="' "$RUNNER_TEMP/cli/explore.svg"
+          target/release/logifos verify "$RUNNER_TEMP/cli/explore.svg" "$RUNNER_TEMP/cli/explore.receipt.json" \
+            | grep -q "^engine_version "
+          printf ' ' >> "$RUNNER_TEMP/cli/explore.svg"
+          set +e
+          target/release/logifos verify "$RUNNER_TEMP/cli/explore.svg" "$RUNNER_TEMP/cli/explore.receipt.json" 2> "$RUNNER_TEMP/cli/mismatch.txt"
+          status=$?
+          set -e
+          test "$status" -eq 4
+          grep -q 'does not match' "$RUNNER_TEMP/cli/mismatch.txt"
+          printf '{"svg_sha256": "ab"}' > "$RUNNER_TEMP/cli/malformed.json"
+          set +e
+          target/release/logifos verify "$RUNNER_TEMP/cli/explore.svg" "$RUNNER_TEMP/cli/malformed.json" 2> "$RUNNER_TEMP/cli/malformed.txt"
+          status=$?
+          set -e
+          test "$status" -eq 1
+          grep -q 'malformed' "$RUNNER_TEMP/cli/malformed.txt"
       - name: Help and version
         run: |
           target/release/logifos --help | grep -q '^Usage:'

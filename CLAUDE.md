@@ -14,7 +14,8 @@ The machine is shared and memory-constrained: **one cargo at a time**, always `-
 cargo fmt --all && cargo fmt --all -- --check
 typos --config typos.toml --hidden .
 RUSTFLAGS="-D warnings" cargo clippy --all-targets -j 1        # plain cargo test does not lint test targets
-cargo run --locked -j 1 -p logifos-cli -- render formula.mathml -o formula.svg --font corpus/fonts/stix-two-math/STIXTwoMath-Regular.ttf   # the CLI (docs/CLI.md): render, batch, typed refusals, exit 3 on refusal
+cargo run --locked -j 1 -p logifos-cli -- render formula.mathml -o formula.svg --font corpus/fonts/stix-two-math/STIXTwoMath-Regular.ttf   # the CLI (docs/CLI.md): render, batch, verify, typed refusals, exit 3 on refusal
+cargo run --locked -j 1 -p logifos-cli -- verify formula.svg formula.receipt.json   # recompute the digest against the receipt: 0 match, 4 mismatch, 1 usage/malformed
 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p <crate>        # one crate
 CARGO_INCREMENTAL=0 cargo test --locked -j 1 -p logifos --test render   # one integration test file
 cargo test -p logifos-corpus --test coverage_audit -- --ignored --nocapture    # glyph audit probe (writes target/missing-glyph-audit.txt)
@@ -58,4 +59,4 @@ Go and .NET bindings over the C ABI: `bindings/go` (cgo `dlopen`) and `bindings/
 - Record user-visible changes under Unreleased in `CHANGELOG.md` (CONTRIBUTING asks for it).
 - License MIT; authors Ribose Inc. PR bodies go through `--body-file`; never commit to or push main, never merge, never push tags.
 
-`logifos-cli`: the `logifos` command line (`[[bin]] logifos`, `publish = false`) over `logifos::api` — `render` and `batch` with the wire's fonts and options, typed refusals on standard error, exit 3 on refusal (`docs/CLI.md`; CI's `CLI Smoke` job).
+`logifos-cli`: the `logifos` command line (`[[bin]] logifos`, `publish = false`) over `logifos::api` — `render`, `batch` and `verify` with the wire's fonts and options (`--explorer`, `--alt-text speech-ssml`), typed refusals on standard error, exit 3 on refusal, 4 on a document that does not match its receipt (`docs/CLI.md`; CI's `CLI Smoke` job).

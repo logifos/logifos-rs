@@ -165,6 +165,16 @@ document for the single-request parse and render legs of the same run —
 against the 2026-12-20 receipt's 13.1-18.8 ms. The contract schema and
 checker, `MIGRATION.md` and `docs/CONTRACT.md` follow.
 
+CLI: SSML alt text, explorer groups and verify (rs#279): `--alt-text
+speech-ssml` (rs#265) and `--explorer` (rs#266) join the render and batch
+flags, and `logifos verify <document.svg> <receipt.json>` recomputes the
+SHA-256 of the SVG's bytes against the receipt's `svg_sha256`, checks the
+receipt's shape (`svg_sha256`, `engine_version`, `fonts`, `formula_contract`
+and nothing else) and prints the identity the receipt records — no font, no
+engine execution. Exit status 0 on a match, 4 on a mismatch (both digests on
+standard error), 1 on a malformed receipt or a usage or I/O error. `docs/CLI.md`
+and the `CLI Smoke` job follow.
+
 The `logifos` command line (rs#268): a workspace-only crate
 `crates/logifos-cli` (`[[bin]] logifos`, `publish = false`) over
 `logifos::api`: `logifos render <input> [-o out.svg] --font face.ttf...

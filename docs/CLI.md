@@ -51,6 +51,23 @@ Every regular file of the directory is converted in file-name order to
 error before anything is written. A file the engine refuses does not stop the
 others: its typed refusal goes to standard error and the exit status is 3.
 
+## Verify a document against its receipt
+
+```sh
+logifos verify formula.svg formula.receipt.json
+```
+
+`verify` recomputes the SHA-256 of the SVG's bytes and compares it with the
+receipt's `svg_sha256` (rs#267), checks the receipt's shape — `engine_version`,
+`fonts` (each `id`, `sha256`, `face_index`) and `formula_contract` (`origin`,
+`revision`, `schema_path`, `sha256`), nothing else — and, on a match, prints
+the identity the receipt records: `verified <document>`, `svg_sha256`,
+`engine_version`, one `font` line per face and the `formula_contract` line. It
+needs no font and executes no engine code, so a consumer of an SVG and its
+receipt checks provenance with the binary alone. A document that does not
+match exits 4 with both digests on standard error; a receipt that is not the
+wire's shape exits 1.
+
 ## Flags
 
 | Flag | Meaning |
@@ -59,7 +76,8 @@ others: its typed refusal goes to standard error and the exit status is 3.
 | `--font <file>` | A caller-supplied face; repeatable, and the order is the engine's `fallback_order`. The wire id is the file's stem sanitised to the font-id pattern (`[A-Za-z][A-Za-z0-9_-]{0,63}`), made unique within the call; the SHA-256 and base64 are computed from the bytes. |
 | `--latex` | The inputs are LaTeX (default: MathML). |
 | `--display inline\|block` | The wire's `display` option. |
-| `--alt-text none\|mathml\|latex\|speech` | The wire's `design.alt_text`: the SVG `<desc>` and accessible `aria-label` (absent: neither is emitted). |
+| `--alt-text none\|mathml\|latex\|speech\|speech-ssml` | The wire's `design.alt_text`: the SVG `<desc>` and accessible `aria-label` (absent: neither is emitted). `speech-ssml` writes the SSML document with a `<mark>` per node path into the `<desc>`. |
+| `--explorer` | The wire's `design.explorer`: group the glyph layer per Formula node (`<g data-logifos-node="n/…">`, the speech marks' paths) for a keyboard explorer. |
 | `--font-size-px <n>` | The wire's `font_size_px` (positive). |
 | `--color <#rrggbb>` | The wire's `color`. |
 | `--receipt [<file.json>]` | Render: write the render receipt to `<file.json>`, or beside the SVG as `<output>.receipt.json` when no path is given (needs `-o`). Batch: write `<stem>.receipt.json` beside each rendered SVG (no path). |
@@ -70,9 +88,10 @@ others: its typed refusal goes to standard error and the exit status is 3.
 
 | Status | Meaning |
 | --- | --- |
-| 0 | Rendered. |
+| 0 | Rendered, or the document verified against its receipt. |
 | 3 | Refused by the engine: the typed `CODE at /path (stage): message` is on standard error (`INVALID_SOURCE`, `MISSING_GLYPH`, `INVALID_FONT`, ...). For a batch, the other files still render. |
-| 1 | Usage or I/O error (unknown flag, missing `--font`, unreadable input, unwritable output). The usage text follows a usage error. |
+| 4 | `verify`: the document does not match its receipt; both digests are on standard error. |
+| 1 | Usage or I/O error (unknown flag, missing `--font`, unreadable input, unwritable output, a malformed receipt). The usage text follows a usage error. |
 
 ## CI
 
@@ -81,4 +100,7 @@ grading face the corpus pins (`corpus/fonts.json`, sha256-verified), renders a
 fraction with `--alt-text mathml`, checks the SVG and its `<desc>`, checks the
 receipt written by `--receipt` against the SVG's SHA-256, refuses a malformed
 source with status 3 and `INVALID_SOURCE` on standard error, batches two files
-and checks both outputs, and runs `--help` and `--version`.
+and checks both outputs, renders with `--alt-text speech-ssml --explorer` and
+checks the node groups and the SSML `<desc>`, verifies that receipt (status 0),
+a changed document (status 4) and a malformed receipt (status 1), and runs
+`--help` and `--version`.

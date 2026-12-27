@@ -83,7 +83,7 @@ let outcomes = api::batch(&items, Some(&render_options))?;
 - [CHANGELOG.md](CHANGELOG.md): unreleased workspace status
 - [CONTRIBUTING.md](CONTRIBUTING.md): development setup and local hooks
 - [SECURITY.md](SECURITY.md): reporting
-- [docs/CLI.md](docs/CLI.md): the `logifos` command line (render and batch)
+- [docs/CLI.md](docs/CLI.md): the `logifos` command line (render, batch, verify)
 
 Runtimes: [logifos-ruby](https://github.com/logifos/logifos-ruby),
 [logifos-ts](https://github.com/logifos/logifos-ts),
