@@ -89,6 +89,12 @@ A refusal throws `RefusalException` (`Code`, `Path`, `Stage`, `Message`);
   mutated.
 - The render calls assert the parse's own `formula_contract`, so caller and
   artifact always agree.
+- Every render result carries its receipt beside the `svg` (rs#267):
+  `svg_sha256` over the document's UTF-8 bytes, `engine_version`, the faces
+  drawn on in fallback order with their proven hashes, and the
+  `formula_contract`. Both bindings type it as `SvgResult.Receipt`
+  (`Receipt`, `ReceiptFont`); a batch render outcome carries the same two
+  keys.
 
 ## Testing
 

@@ -68,6 +68,13 @@ public class RuntimeTests
         var first = runtime.Render(parsed.Model, parsed.FormulaContract, "svg", options);
         Assert.StartsWith("<svg xmlns=\"http://www.w3.org/2000/svg\"", first.Svg);
         Assert.Contains("<path", first.Svg);
+        var sum = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(first.Svg));
+        Assert.Equal(Convert.ToHexString(sum).ToLowerInvariant(), first.Receipt.SvgSha256);
+        Assert.NotEmpty(first.Receipt.EngineVersion);
+        Assert.Equal(parsed.FormulaContract.Sha256, first.Receipt.FormulaContract.Sha256);
+        var face = Assert.Single(first.Receipt.Fonts);
+        Assert.Equal(font.Id, face.Id);
+        Assert.NotEmpty(face.Sha256);
 
         var second = runtime.Render(parsed.Model, parsed.FormulaContract, options: options);
         Assert.Equal(first.Svg, second.Svg);
@@ -164,6 +171,8 @@ public class RuntimeTests
         Assert.True(result.Items[2].Ok);
         var renderOutcome = result.Items[2].Result!.Deserialize<SvgResult>();
         Assert.Contains("<svg", renderOutcome!.Svg);
+        Assert.NotEmpty(renderOutcome.Receipt.SvgSha256);
+        Assert.Single(renderOutcome.Receipt.Fonts);
 
         Assert.True(result.Items[3].Ok);
 

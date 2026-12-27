@@ -1,6 +1,8 @@
 package logifos
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -156,6 +158,16 @@ func TestParseAndRenderMathMLDeterministically(t *testing.T) {
 	if !strings.Contains(first.SVG, "<path") {
 		t.Error("SVG has no glyph paths")
 	}
+	sum := sha256.Sum256([]byte(first.SVG))
+	if first.Receipt.SVGSHA256 != hex.EncodeToString(sum[:]) {
+		t.Errorf("receipt svg_sha256 = %q, want the document's SHA-256", first.Receipt.SVGSHA256)
+	}
+	if first.Receipt.EngineVersion == "" || first.Receipt.FormulaContract.SHA256 != parsed.FormulaContract.SHA256 {
+		t.Errorf("receipt is incomplete: %+v", first.Receipt)
+	}
+	if len(first.Receipt.Fonts) != 1 || first.Receipt.Fonts[0].ID != font.ID || first.Receipt.Fonts[0].SHA256 == "" {
+		t.Errorf("receipt fonts = %+v", first.Receipt.Fonts)
+	}
 	second, err := runtime.Render(parsed.Model, parsed.FormulaContract, "", options)
 	if err != nil {
 		t.Fatalf("second Render: %v", err)
@@ -302,12 +314,15 @@ func TestBatchOutcomesInOrder(t *testing.T) {
 	if !result.Items[2].OK {
 		t.Errorf("item 2 = %+v, want OK", result.Items[2])
 	}
-	var renderOutcome map[string]string
+	var renderOutcome SvgResult
 	if err := json.Unmarshal(result.Items[2].Result, &renderOutcome); err != nil {
 		t.Fatalf("item 2 result is not a render result: %v", err)
 	}
-	if !strings.Contains(renderOutcome["svg"], "<svg") {
-		t.Errorf("item 2 SVG = %.60q", renderOutcome["svg"])
+	if !strings.Contains(renderOutcome.SVG, "<svg") {
+		t.Errorf("item 2 SVG = %.60q", renderOutcome.SVG)
+	}
+	if renderOutcome.Receipt.SVGSHA256 == "" || len(renderOutcome.Receipt.Fonts) != 1 {
+		t.Errorf("item 2 receipt = %+v", renderOutcome.Receipt)
 	}
 	if !result.Items[3].OK {
 		t.Errorf("item 3 = %+v, want OK", result.Items[3])
