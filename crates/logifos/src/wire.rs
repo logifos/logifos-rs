@@ -1004,23 +1004,28 @@ fn render_formula(
         .get("color")
         .and_then(Value::as_str)
         .unwrap_or("#000000");
-    let desc = match design.alt_text {
-        AltText::None => None,
-        AltText::Mathml => Some(
-            write_alt_text(&formula, "mathml")
-                .map_err(|_| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
+    // The alternative-text channel and the root's accessible name (rs#280):
+    // under `speech-ssml` the `<desc>` carries the SSML document — the
+    // explorer's `<mark>` names — and `aria-label` the plain narration of the
+    // same reading, so assistive technology announces words, not markup.
+    let alt_text_failure = || fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text");
+    let (desc, aria_label): (Option<String>, Option<String>) = match design.alt_text {
+        AltText::None => (None, None),
+        AltText::Mathml => (
+            Some(write_alt_text(&formula, "mathml").map_err(|_| alt_text_failure())?),
+            None,
         ),
-        AltText::Latex => Some(
-            write_alt_text(&formula, "latex")
-                .map_err(|_| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
+        AltText::Latex => (
+            Some(write_alt_text(&formula, "latex").map_err(|_| alt_text_failure())?),
+            None,
         ),
-        AltText::Speech => Some(
-            logifos_model::speech::narrate(&formula)
-                .ok_or_else(|| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
+        AltText::Speech => (
+            Some(logifos_model::speech::narrate(&formula).ok_or_else(alt_text_failure)?),
+            None,
         ),
-        AltText::SpeechSsml => Some(
-            logifos_model::speech::ssml(&formula)
-                .ok_or_else(|| fail("UNSUPPORTED_ALT_TEXT", "/options/design/alt_text"))?,
+        AltText::SpeechSsml => (
+            Some(logifos_model::speech::ssml(&formula).ok_or_else(alt_text_failure)?),
+            logifos_model::speech::narrate(&formula),
         ),
     };
     let document = emit_svg(
@@ -1032,6 +1037,7 @@ fn render_formula(
             padding_px: design.padding_px,
             background: design.background.clone(),
             desc,
+            aria_label,
         },
     )
     .map_err(|_| fail("RENDER_FAILED", ""))?;

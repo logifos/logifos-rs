@@ -458,7 +458,8 @@ fn alt_text_speech_reads_structures_and_scripts() {
 }
 
 /// SSML (rs#265): the same narration inside `<speak>`, a break after the
-/// operator word and a mark per node, in the desc and the accessible label.
+/// operator word and a mark per node, in the desc; the accessible name is
+/// the plain narration (rs#280), so a screen reader hears words, not markup.
 #[test]
 fn alt_text_speech_ssml_wraps_the_narration_with_breaks_and_marks() {
     let svg = rendered_svg(SUM, json!({"version": 1, "alt_text": "speech-ssml"}));
@@ -494,8 +495,12 @@ fn alt_text_speech_ssml_wraps_the_narration_with_breaks_and_marks() {
     let root = &svg[..svg.find('>').expect("root closed")];
     assert!(root.contains("role=\"img\""), "accessible root: {root}");
     assert!(
-        root.contains("&lt;speak xmlns="),
-        "the label carries the same SSML: {root}"
+        root.contains("aria-label=\"x plus 1\""),
+        "the accessible name is the plain narration: {root}"
+    );
+    assert!(
+        !root.contains("&lt;speak") && !root.contains("speak"),
+        "the label carries no SSML markup: {root}"
     );
     assert_eq!(
         error_of(&render(FRACTION, json!({"version": 1, "alt_text": "ssml"}))),

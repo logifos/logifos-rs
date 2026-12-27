@@ -208,7 +208,10 @@ columns: row 1: ...") and stacks, with invisible operators silent.
 a `<break time="200ms"/>` after every relation and binary-operator word, and
 a `<mark name="…"/>` at every node's first word named by the node's path
 (the root is `n`; a child is its parent's path and its index — the ids the
-SVG explorer's node groups use). Rate and pitch stay caller-side: no
+SVG explorer's node groups use). Under `speech-ssml` the `<desc>` carries the
+SSML document and the root's accessible name (`aria-label`) is the plain
+narration of the same reading (rs#280), so assistive technology announces
+words, not markup. Rate and pitch stay caller-side: no
 `<prosody>` is emitted, and the SSML text is byte-deterministic for a
 formula. A formula the chosen writer refuses — or a speech reading with no
 audible content — fails the whole render as `UNSUPPORTED_ALT_TEXT`;

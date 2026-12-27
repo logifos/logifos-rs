@@ -148,7 +148,9 @@ The root `<svg>` states its `width` and `height` in CSS pixels equal to the
 viewBox extents, preserving one user unit per pixel; the viewBox origin
 records any viewport padding. Alternative text (`design.alt_text`) travels
 in the document as `<desc>` and, when present, makes the root an accessible
-image (`role="img"` with the same text as `aria-label`).
+image (`role="img"` with the alt text as `aria-label`; under `speech-ssml`
+the label is the plain narration while the `<desc>` carries the SSML
+document, rs#280).
 
 The receipt (rs#267) records what produced the document, so a consumer can
 verify it without trusting the producer: `svg_sha256` is the SHA-256 of the

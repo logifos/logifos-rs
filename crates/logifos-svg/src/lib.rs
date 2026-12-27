@@ -48,6 +48,10 @@ pub struct SvgOptions {
     /// channel for the equation. With it the root `<svg>` is an accessible
     /// image: `role="img"` and `aria-label` carry the same text.
     pub desc: Option<String>,
+    /// Optional plain-text accessible name for the root's `aria-label`.
+    /// Without it the name is `desc`; with it `<desc>` may carry another
+    /// channel — the SSML document under `speech-ssml` alt text (rs#280).
+    pub aria_label: Option<String>,
 }
 
 impl Default for SvgOptions {
@@ -58,6 +62,7 @@ impl Default for SvgOptions {
             padding_px: 0.0,
             background: None,
             desc: None,
+            aria_label: None,
         }
     }
 }
@@ -215,9 +220,9 @@ pub fn emit(
     );
     // Alternative text makes the root an accessible image: assistive
     // technology announces the label without the `<desc>` fallback.
-    if let Some(desc) = &options.desc {
+    if let Some(label) = options.aria_label.as_ref().or(options.desc.as_ref()) {
         svg.push_str(" role=\"img\" aria-label=\"");
-        escape_attribute(desc, &mut svg);
+        escape_attribute(label, &mut svg);
         svg.push('"');
     }
     svg.push('>');

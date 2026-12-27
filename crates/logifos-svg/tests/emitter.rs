@@ -1089,6 +1089,35 @@ fn desc_makes_the_root_an_accessible_image() {
     assert!(!plain.as_str().contains("role="));
 }
 
+/// The accessible name can stand apart from the desc (rs#280): under SSML
+/// alt text the label is the plain narration while the desc keeps the
+/// document; a label alone names the root without a desc.
+#[test]
+fn aria_label_names_the_root_apart_from_the_desc() {
+    let ssml = "<speak><mark name=\"n\"/>x</speak>";
+    let options = SvgOptions {
+        desc: Some(ssml.into()),
+        aria_label: Some("x".into()),
+        ..SvgOptions::default()
+    };
+    let parsed = parse(&emit(&rule(1.0, 1.0, 0.0), &[], &options).unwrap());
+    assert_eq!(
+        parsed.elements[0]
+            .attributes
+            .get("aria-label")
+            .map(String::as_str),
+        Some("x")
+    );
+    assert_eq!(parsed.desc.as_deref(), Some(ssml));
+    let lone = SvgOptions {
+        aria_label: Some("x".into()),
+        ..SvgOptions::default()
+    };
+    let document = emit(&rule(1.0, 1.0, 0.0), &[], &lone).unwrap();
+    assert!(document.as_str().contains(" role=\"img\" aria-label=\"x\""));
+    assert!(!document.as_str().contains("<desc>"));
+}
+
 #[test]
 fn invalid_xml_characters_in_desc_refuse() {
     let options = SvgOptions {
