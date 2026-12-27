@@ -1,0 +1,20 @@
+[package]
+name = "logifos-cli"
+description = "The logifos command line: render and batch over the logifos facade"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "logifos"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "=0.22.1"
+logifos = { path = "../logifos" }
+serde_json = { workspace = true }
+sha2 = "=0.10.8"

@@ -158,6 +158,20 @@ document for the single-request parse and render legs of the same run —
 against the 2026-12-20 receipt's 13.1-18.8 ms. The contract schema and
 checker, `MIGRATION.md` and `docs/CONTRACT.md` follow.
 
+The `logifos` command line (rs#268): a workspace-only crate
+`crates/logifos-cli` (`[[bin]] logifos`, `publish = false`) over
+`logifos::api`: `logifos render <input> [-o out.svg] --font face.ttf...
+[--latex] [--display inline|block] [--alt-text none|mathml|latex|speech]
+[--font-size-px] [--color] [--receipt [<file.json>]]` and `logifos batch
+<dir> -o <outdir> [--receipt]` (every regular file in file-name order to
+`<outdir>/<stem>.svg`; one refused file never stops the rest). `--receipt`
+writes the render receipt (rs#267) as JSON: to the named file, or beside the
+SVG as `<output>.receipt.json` (batch: `<stem>.receipt.json` beside each).
+Refusals print the typed `CODE at /path (stage):
+message` on standard error; exit status 0 rendered, 3 refused, 1 usage or
+I/O. `docs/CLI.md` documents the flags and statuses; CI's `CLI Smoke` job
+renders with its receipt, refuses and batches against the pinned grading face.
+
 The `parse` op accepts LaTeX beside MathML: `format: "latex"` converts the
 source through plurimath's facade (`plurimath_facade::parse(source, "latex")`)
 into the same Formula wire model and `formula_contract` the MathML parse
