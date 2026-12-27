@@ -7,4 +7,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Group the glyph layer per Formula node behind design.explorer (rs#266)
 - Refresh the facade README, stale limit comments and crate metadata
