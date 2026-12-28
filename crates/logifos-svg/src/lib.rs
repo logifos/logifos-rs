@@ -52,6 +52,10 @@ pub struct SvgOptions {
     /// Without it the name is `desc`; with it `<desc>` may carry another
     /// channel — the SSML document under `speech-ssml` alt text (rs#280).
     pub aria_label: Option<String>,
+    /// Share identical glyph outlines once in `<defs>` and place them with
+    /// `<use>` (the `mathjax` profile sets it, rs#285). Off by default so
+    /// the default emission is unchanged.
+    pub reuse_glyphs: bool,
 }
 
 impl Default for SvgOptions {
@@ -63,6 +67,7 @@ impl Default for SvgOptions {
             background: None,
             desc: None,
             aria_label: None,
+            reuse_glyphs: false,
         }
     }
 }
@@ -412,7 +417,7 @@ pub fn emit(
             pending.push(Visit::Open(child.node(), child.offset()));
         }
     }
-    let layer = glyph_layer(glyphs)?;
+    let layer = glyph_layer(glyphs, options.reuse_glyphs)?;
     if !layer.is_empty() {
         svg.push_str("<g id=\"glyphs\">");
         svg.push_str(&layer);
@@ -444,17 +449,29 @@ fn number(value: f64) -> String {
 /// parent's — so a subtree's glyphs are one element to address. With the
 /// explorer off every glyph carries no node and the layer is the flat list
 /// of paths, byte-identical to before.
-fn glyph_layer(glyphs: &[PlacedGlyph]) -> Result<String, SvgError> {
+fn glyph_layer(glyphs: &[PlacedGlyph], reuse: bool) -> Result<String, SvgError> {
     let mut layer = String::new();
+    // Shared outlines under `<defs>` with ids `g0`, `g1`, … in first-use
+    // order (rs#285): every distinct glyph-local outline is written once and
+    // placed with `<use href="#gN" x="…" y="…"/>` (the origin translation).
+    let mut defs = String::new();
+    let mut shared: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let zero = Point::new(0.0, 0.0).map_err(SvgError::Geometry)?;
     let mut open: Vec<String> = Vec::new();
     for glyph in glyphs {
         let Some(outline) = &glyph.glyph.outline_px else {
             continue;
         };
         let outline = GlyphOutline::try_from(outline).map_err(SvgError::Outline)?;
-        let data = outline
-            .to_svg_path(glyph.origin)
-            .map_err(SvgError::Outline)?;
+        // With reuse the serialized data is glyph-local (the origin becomes
+        // the `<use>` translation); otherwise each glyph is placed in place.
+        let data = if reuse {
+            outline.to_svg_path(zero).map_err(SvgError::Outline)?
+        } else {
+            outline
+                .to_svg_path(glyph.origin)
+                .map_err(SvgError::Outline)?
+        };
         if data.is_empty() {
             continue;
         }
@@ -489,10 +506,26 @@ fn glyph_layer(glyphs: &[PlacedGlyph]) -> Result<String, SvgError> {
             Some(MathColor::Hex(value)) => format!(" fill=\"#{value:06x}\"").leak() as &'static str,
             None => "",
         };
-        layer.push_str(&format!("<path{fill} d=\"{data}\"/>"));
+        if reuse {
+            let next = shared.len();
+            let id = *shared.entry(data.clone()).or_insert_with(|| {
+                defs.push_str(&format!("<path id=\"g{next}\" d=\"{data}\"/>"));
+                next
+            });
+            layer.push_str(&format!(
+                "<use{fill} href=\"#g{id}\" x=\"{}\" y=\"{}\"/>",
+                number(glyph.origin.x()),
+                number(glyph.origin.y())
+            ));
+        } else {
+            layer.push_str(&format!("<path{fill} d=\"{data}\"/>"));
+        }
     }
     for _ in 0..open.len() {
         layer.push_str("</g>");
+    }
+    if !defs.is_empty() {
+        layer.insert_str(0, &format!("<defs>{defs}</defs>"));
     }
     Ok(layer)
 }

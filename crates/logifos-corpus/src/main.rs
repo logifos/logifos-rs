@@ -7,7 +7,7 @@ const DEFAULT_MANIFEST: &str = concat!(
     "/../../corpus/conformance/manifest.json"
 );
 const REFERENCE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../corpus/reference");
-const USAGE: &str = "Usage: logifos-corpus [manifest.json] [--font font.ttf --sha256 SHA256] | --reference | --canon <renderer>\nGrades a manifest (or every fetched reference corpus with --reference) and reports observations as JSON. Exit 0: no failures (refusals allowed); 1: case failures; 2: configuration/manifest error.";
+const USAGE: &str = "Usage: logifos-corpus [manifest.json] [--font font.ttf --sha256 SHA256] | --reference | --canon <renderer> [--profile mathjax]\nGrades a manifest (or every fetched reference corpus with --reference) and reports observations as JSON. --canon --profile mathjax renders the mathjax-profile canon under canon/logifos-mathjax/. Exit 0: no failures (refusals allowed); 1: case failures; 2: configuration/manifest error.";
 
 fn run(args: &[String]) -> Result<bool, String> {
     if args.len() == 2 && args[0] == "--desired" {
@@ -19,6 +19,11 @@ fn run(args: &[String]) -> Result<bool, String> {
         let report = logifos_corpus::canon_report(Path::new(REFERENCE_DIR), &args[1])?;
         print!("{}", logifos_corpus::report_json(&report));
         // The canon report is a diff surface; only a harness error refuses.
+        return Ok(false);
+    }
+    if args.len() == 4 && args[0] == "--canon" && args[2] == "--profile" && args[3] == "mathjax" {
+        let report = logifos_corpus::canon_report_profile(Path::new(REFERENCE_DIR), &args[1])?;
+        print!("{}", logifos_corpus::report_json(&report));
         return Ok(false);
     }
     if args == ["--reference"] {

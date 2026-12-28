@@ -369,7 +369,14 @@ pub fn replay_reference(reference: &Path) -> Result<Value, String> {
                 .as_ref()
                 .map(|f| json!({"id": f.id, "sha256": f.sha256}));
             let provider = font.as_mut().map(|f| &mut f.provider);
-            let report = run_corpus(id, revision, &dir, provider, &mut captures)?;
+            let report = run_corpus(
+                id,
+                revision,
+                &dir,
+                provider,
+                &mut captures,
+                crate::ProfileSettings::default(),
+            )?;
             for key in ["pass", "refusal", "failure"] {
                 let n = totals[key].as_u64().unwrap_or(0);
                 totals[key] = json!(n + report["counts"][key].as_u64().unwrap_or(0));
@@ -449,6 +456,7 @@ fn run_corpus(
     dir: &Path,
     fonts: Option<&mut FontProvider>,
     captures: &mut BTreeMap<String, crate::Capture>,
+    settings: crate::ProfileSettings,
 ) -> Result<Value, String> {
     let fetched = std::fs::read_to_string(dir.join(".fetched"))
         .map_err(|_| format!("{id} is not fetched"))?;
@@ -463,7 +471,7 @@ fn run_corpus(
     // per-case payload hashes, and regeneration would erase them.
     if id == "katex-wire" {
         let manifest_path = dir.join("manifest.json");
-        return crate::grade_with_captures(&manifest_path, fonts, captures);
+        return crate::grade_with_captures_profile(&manifest_path, fonts, captures, settings);
     }
     let cases = extract(id, dir)?;
     let manifest = json!({
@@ -482,7 +490,7 @@ fn run_corpus(
     let manifest_path = dir.join("manifest.json");
     std::fs::write(&manifest_path, report_json(&manifest))
         .map_err(|_| format!("{id} manifest is unwritable"))?;
-    crate::grade_with_captures(&manifest_path, fonts, captures)
+    crate::grade_with_captures_profile(&manifest_path, fonts, captures, settings)
 }
 
 /// Structural record of an SVG: element counts and root attributes, read by
@@ -531,7 +539,14 @@ pub fn emit_desired(reference: &Path, out: &Path) -> Result<Value, String> {
         for (id, revision) in &listed {
             let dir = reference.join(id);
             let mut captures = BTreeMap::new();
-            run_corpus(id, revision, &dir, Some(&mut font.provider), &mut captures)?;
+            run_corpus(
+                id,
+                revision,
+                &dir,
+                Some(&mut font.provider),
+                &mut captures,
+                crate::ProfileSettings::default(),
+            )?;
             let corpus_dir = out.join(&font.id).join(id);
             std::fs::create_dir_all(&corpus_dir).map_err(|_| "desired corpus dir is unwritable")?;
             let mut case_ids = captures.keys().cloned().collect::<Vec<_>>();
@@ -572,7 +587,11 @@ pub fn emit_desired(reference: &Path, out: &Path) -> Result<Value, String> {
 /// could not render), while ours land in `canon/logifos/<font>/`. Cases
 /// logifos does not fully render with a font stay out of that font's
 /// shared set, and the aggregate counts carry the pass-rate gate.
-pub fn canon_report(reference: &Path, renderer: &str) -> Result<Value, String> {
+pub fn canon_report(
+    reference: &Path,
+    renderer: &str,
+    settings: crate::ProfileSettings,
+) -> Result<Value, String> {
     let parent = reference.parent().ok_or("reference has no parent")?;
     let pin = read_bounded(&parent.join("canon").join(format!("{renderer}.json")))?;
     let pin = logifos_json::decode(&pin)?;
@@ -581,9 +600,20 @@ pub fn canon_report(reference: &Path, renderer: &str) -> Result<Value, String> {
         .or_else(|| pin["revision"].as_str())
         .ok_or("invalid renderer pin")?;
     let artifacts = parent.join("canon").join(renderer);
-    let ours = parent.join("canon").join("logifos");
+    let ours = parent.join("canon").join(if settings.mathjax {
+        "logifos-mathjax"
+    } else {
+        "logifos"
+    });
     let listed = listed_corpora(reference)?;
     let mut grading = grading_fonts(reference)?;
+    if settings.mathjax {
+        let mut design = logifos_layout::Design::new();
+        design.set_profile(logifos_layout::design::Profile::Mathjax);
+        for font in &mut grading {
+            font.provider.set_design(design.clone());
+        }
+    }
     let mut shared = Vec::new();
     let mut logifos_renders = 0u64;
     let mut reference_renders = 0u64;
@@ -606,6 +636,7 @@ pub fn canon_report(reference: &Path, renderer: &str) -> Result<Value, String> {
                 &dir,
                 Some(&mut font.provider),
                 &mut captures,
+                settings,
             )?;
             total += report["total"].as_u64().unwrap_or(0);
             logifos_renders += report["counts"]["pass"].as_u64().unwrap_or(0);

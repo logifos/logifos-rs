@@ -78,7 +78,12 @@ fn input(root: &Path, case: &Value) -> Result<Vec<u8>, &'static str> {
 /// one, successful round trips end in an explicit `layout/font_not_configured`
 /// refusal. Expected assertions are not an oracle for this capability report.
 pub fn grade(manifest_path: &Path, fonts: Option<&mut FontProvider>) -> Result<Value, String> {
-    grade_inner(manifest_path, fonts, &mut BTreeMap::new())
+    grade_inner(
+        manifest_path,
+        fonts,
+        &mut BTreeMap::new(),
+        ProfileSettings::default(),
+    )
 }
 
 /// One fully passing case's captured outcomes: the deterministic SVG and
@@ -89,6 +94,16 @@ pub struct Capture {
     pub metrics: (f64, f64, f64),
 }
 
+/// The layout settings of a canon run: the default grading, or the mathjax
+/// profile with MathJax's display convention (rs#284).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ProfileSettings {
+    /// Lay out MathML sources under the `mathjax` design profile and
+    /// MathJax's display convention (inline unless the root asks for display
+    /// style), not MathML Core's `displaystyle: true` default.
+    pub mathjax: bool,
+}
+
 /// Grades a manifest and captures the outcomes of every fully passing
 /// case, keyed by case id, for the canon comparison and the desired-render
 /// emission.
@@ -97,13 +112,24 @@ pub fn grade_with_captures(
     fonts: Option<&mut FontProvider>,
     captures: &mut BTreeMap<String, Capture>,
 ) -> Result<Value, String> {
-    grade_inner(manifest_path, fonts, captures)
+    grade_inner(manifest_path, fonts, captures, ProfileSettings::default())
+}
+
+/// Grades a manifest under the given layout settings, capturing outcomes.
+pub fn grade_with_captures_profile(
+    manifest_path: &Path,
+    fonts: Option<&mut FontProvider>,
+    captures: &mut BTreeMap<String, Capture>,
+    settings: ProfileSettings,
+) -> Result<Value, String> {
+    grade_inner(manifest_path, fonts, captures, settings)
 }
 
 fn grade_inner(
     manifest_path: &Path,
     mut fonts: Option<&mut FontProvider>,
     captures: &mut BTreeMap<String, Capture>,
+    settings: ProfileSettings,
 ) -> Result<Value, String> {
     let manifest_bytes = read_bounded(manifest_path)?;
     let manifest = logifos_json::decode(&manifest_bytes)?;
@@ -157,7 +183,13 @@ fn grade_inner(
                     let mut svg = None;
                     let observations =
                         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            pipeline::run_capturing(kind, &bytes, fonts.as_deref_mut(), &mut svg)
+                            pipeline::run_capturing(
+                                kind,
+                                &bytes,
+                                fonts.as_deref_mut(),
+                                &mut svg,
+                                settings,
+                            )
                         }))
                         .unwrap_or_else(|_| {
                             svg = None;
@@ -224,7 +256,14 @@ pub fn replay_reference(reference: &Path) -> Result<Value, String> {
 /// Compares logifos's renders against a reference renderer's artifacts for
 /// the shared reference-corpus cases.
 pub fn canon_report(reference: &Path, renderer: &str) -> Result<Value, String> {
-    reference::canon_report(reference, renderer)
+    reference::canon_report(reference, renderer, ProfileSettings::default())
+}
+
+/// Compares the mathjax-profile renders (`profile: "mathjax"`, MathJax's
+/// display convention) against a reference renderer's artifacts: the canon
+/// is written under `canon/logifos-mathjax/<font>/` (rs#284).
+pub fn canon_report_profile(reference: &Path, renderer: &str) -> Result<Value, String> {
+    reference::canon_report(reference, renderer, ProfileSettings { mathjax: true })
 }
 
 /// Writes the desired render of every fully passing reference-corpus case

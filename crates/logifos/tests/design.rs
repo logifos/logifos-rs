@@ -218,6 +218,10 @@ fn the_mathjax_profile_applies_on_the_wire() {
         view_box(&mathjax)[2] > view_box(&plain)[2],
         "the MathJax fraction padding widens it: {mathjax}"
     );
+    // The profile shares identical glyph outlines under <defs> (rs#285).
+    assert!(mathjax.contains("<defs><path id=\"g0\""), "{mathjax}");
+    assert!(mathjax.contains("<use href=\"#g0\""), "{mathjax}");
+    assert!(!plain.contains("<defs>"), "{plain}");
     for bad in [
         json!({"version": 1, "profile": "tex"}),
         json!({"version": 1, "profile": 1}),

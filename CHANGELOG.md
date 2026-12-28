@@ -9,7 +9,17 @@ multi-character alphanumeric identifier an operator atom, the Bin/Rel
 adjustments), MathJax's TeX fraction parameters (`num1`/`num2`/`num3` and
 `denom1`/`denom2`, the rule on the 0.25 em axis, the 0.12 em + 0.1 em
 padding) and the 0.05 em script space where the design names no value of its
-own. The CLI gains `--profile mathjax`.
+own. The CLI gains `--profile mathjax`. The profile also shares identical
+glyph outlines once in `<defs>` and places them with `<use href="#gN" x y>`
+(rs#285), cutting the emitted size; the default emission is unchanged.
+
+Conformance canon for the profile (rs#284): `logifos-corpus --canon mathjax
+--profile mathjax` renders the `mathjax` profile canon under
+`corpus/canon/logifos-mathjax/<font>/`, laying each MathML document out in
+MathJax's display style (inline unless the root asks for `display="block"` /
+`displaystyle="true"` or wraps its content in a top-level `mstyle
+displaystyle="true"`), and `benchmarks/sota/conformance.mjs` adds the
+profile rows beside the default ones.
 
 Refusal lists (rs#264): `logifos-corpus --reference` now lists every refused
 document under `refusals` in the report (format version 2) — corpus, font,
