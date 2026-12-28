@@ -316,20 +316,20 @@ fn mathjax_fraction<'a>(
     let t = fonts.math_constant_px(MathConstant::FractionRuleThickness, size)?;
     let axis = fonts.math_constant_px(MathConstant::AxisHeight, size)?;
     let display = style.display;
-    let nw = numerator.tree.metrics().width();
-    let nh = numerator.tree.metrics().height();
-    let nd = numerator.tree.metrics().depth();
-    let dw = denominator.tree.metrics().width();
-    let dh = denominator.tree.metrics().height();
+    let numerator_width = numerator.tree.metrics().width();
+    let numerator_height = numerator.tree.metrics().height();
+    let numerator_depth = numerator.tree.metrics().depth();
+    let denominator_width = denominator.tree.metrics().width();
+    let denominator_height = denominator.tree.metrics().height();
     let pad = 0.12 * size;
     let (shift_up, shift_down, width, margin) = if bar {
         let clearance = if display { 3.5 } else { 1.5 } * t;
-        let num_param = if display { 0.676 } else { 0.394 } * size;
-        let den_param = if display { 0.686 } else { 0.345 } * size;
+        let numerator_shift = if display { 0.676 } else { 0.394 } * size;
+        let denominator_shift = if display { 0.686 } else { 0.345 } * size;
         (
-            (axis + clearance + nd).max(num_param),
-            (clearance - axis + dh).max(den_param),
-            nw.max(dw) + 2.0 * pad + 0.2 * size,
+            (axis + clearance + numerator_depth).max(numerator_shift),
+            (clearance - axis + denominator_height).max(denominator_shift),
+            numerator_width.max(denominator_width) + 2.0 * pad + 0.2 * size,
             pad + 0.1 * size,
         )
     } else {
@@ -339,26 +339,33 @@ fn mathjax_fraction<'a>(
             (0.444 * size, 0.345 * size)
         };
         let p = if display { 7.0 } else { 3.0 } * t;
-        let q = u - nd - (dh - v);
+        let q = u - numerator_depth - (denominator_height - v);
         if q < p {
             u += (p - q) / 2.0;
             v += (p - q) / 2.0;
         }
-        (u, v, nw.max(dw) + 2.0 * pad, pad)
+        (
+            u,
+            v,
+            numerator_width.max(denominator_width) + 2.0 * pad,
+            pad,
+        )
     };
     // The vbox's top is the numerator's top; the fraction baseline lies
     // `baseline` below it and the denominator baseline `shift_down` below
     // that.
-    let baseline = nh + shift_up;
-    let denominator_top_y = baseline + shift_down - dh;
-    let num_x = mathjax_offset(nw, width, margin, numerator_align);
-    let den_x = mathjax_offset(dw, width, margin, denominator_align);
-    let numerator_top = aligned_box(numerator.tree, width, num_x, nw)?;
-    let denominator_top = aligned_box(denominator.tree, width, den_x, dw)?;
+    let baseline = numerator_height + shift_up;
+    let denominator_top_y = baseline + shift_down - denominator_height;
+    let num_x = mathjax_offset(numerator_width, width, margin, numerator_align);
+    let den_x = mathjax_offset(denominator_width, width, margin, denominator_align);
+    let numerator_top = aligned_box(numerator.tree, width, num_x, numerator_width)?;
+    let denominator_top = aligned_box(denominator.tree, width, den_x, denominator_width)?;
     let mut items = vec![StackItem::Box(numerator_top)];
     if bar {
         let rule_top = baseline - axis - t / 2.0;
-        items.push(StackItem::Kern(Kern::new(rule_top - (nh + nd))?));
+        items.push(StackItem::Kern(Kern::new(
+            rule_top - (numerator_height + numerator_depth),
+        )?));
         let rule = crate::Metrics::new(width, t, 0.0)?;
         items.push(StackItem::Box(match style.color {
             Some(color) => BoxTree::colored_rule(rule, color)?,
@@ -367,7 +374,9 @@ fn mathjax_fraction<'a>(
         let rule_bottom = baseline - axis + t / 2.0;
         items.push(StackItem::Kern(Kern::new(denominator_top_y - rule_bottom)?));
     } else {
-        items.push(StackItem::Kern(Kern::new(denominator_top_y - (nh + nd))?));
+        items.push(StackItem::Kern(Kern::new(
+            denominator_top_y - (numerator_height + numerator_depth),
+        )?));
     }
     items.push(StackItem::Box(denominator_top));
     let tree = BoxTree::vbox(items, baseline)?;
