@@ -73,6 +73,11 @@ manifest.
   outlines as logifos's face, which isolates the layout from the glyph
   design. The own-font rows compare different faces, so their agreement is a
   floor.
+- **The mathjax-profile rows.** `logifos-corpus --canon mathjax --profile
+  mathjax` renders the same cases under `design.profile: "mathjax"` in
+  MathJax's display convention into `corpus/canon/logifos-mathjax/<font>/`;
+  the driver adds a `mathjax` profile row beside the default one wherever
+  that directory exists (rs#284).
 
 `results/<date>-conformance.{json,md}` is the receipt; `docs/CONFORMANCE.md`
 carries the current tables.

@@ -1047,6 +1047,7 @@ fn render_formula(
             background: design.background.clone(),
             desc,
             aria_label,
+            reuse_glyphs: design.design.mathjax(),
         },
     )
     .map_err(|_| fail("RENDER_FAILED", ""))?;

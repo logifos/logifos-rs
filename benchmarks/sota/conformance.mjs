@@ -207,7 +207,7 @@ const band = (agreement) => (agreement >= 0.99 ? 'at_least_99' : agreement >= 0.
 // stix-two-math face, which isolates the layout from the glyph design.
 const mathjaxFontsFor = (font) => (font === 'stix-two-math' ? ['mathjax', 'mathjax-stix2'] : ['mathjax']);
 
-function rowFor(corpus, font, mathjaxFont, cases) {
+function rowFor(corpus, font, mathjaxFont, cases, logifosProfile = 'default') {
   const rows = [];
   let logifosRendered = 0;
   let mathjaxRendered = 0;
@@ -221,7 +221,8 @@ function rowFor(corpus, font, mathjaxFont, cases) {
   const widthRatios = [];
   const heightRatios = [];
   for (const item of cases) {
-    const logifosPath = join(canonRoot, 'logifos', font, `${item.key}.svg`);
+    const logifosDir = logifosProfile === 'mathjax' ? 'logifos-mathjax' : 'logifos';
+    const logifosPath = join(canonRoot, logifosDir, font, `${item.key}.svg`);
     const mathjaxPath = join(canonRoot, mathjaxFont, `${item.key}.svg`);
     const mathjaxError = join(canonRoot, mathjaxFont, `${item.key}.error`);
     const hasLogifos = existsSync(logifosPath);
@@ -261,6 +262,7 @@ function rowFor(corpus, font, mathjaxFont, cases) {
     summary: {
       corpus,
       font,
+      logifos_profile: logifosProfile,
       mathjax_font: mathjaxFont,
       documents: cases.length,
       both_rendered: bothRendered,
@@ -282,19 +284,23 @@ function rowFor(corpus, font, mathjaxFont, cases) {
 function markdown(receipt) {
   const { engines, rasterizer, px_per_em, dilation_px, corpora: rows, totals } = receipt;
   const label = (mathjaxFont) => (mathjaxFont === 'mathjax' ? 'own (NewCM)' : 'STIX Two (same face)');
+  const profileLabel = (profile) => (profile === 'mathjax' ? 'mathjax' : 'default');
   const line = (row) =>
-    `| ${row.corpus} | ${row.font} | ${label(row.mathjax_font)} | ${row.documents} | ${row.both_rendered} | ${row.mathjax_multiline} | ${row.raster_over_budget} | ${row.agreement.at_least_99} | ${row.agreement.at_least_95} | ${row.agreement.below_95} | ${row.median_ink_difference} | ${row.median_size_ratio} | ${row.median_width_ratio} | ${row.median_height_ratio} | ${row.logifos_refused}, ${row.mathjax_refused} |`;
-  const totalLine = (variant, total) =>
-    `| **total, MathJax ${variant === 'mathjax' ? 'own fonts' : 'STIX Two'}** | | | ${total.documents} | ${total.both_rendered} | ${total.mathjax_multiline} | ${total.raster_over_budget} | ${total.agreement.at_least_99} | ${total.agreement.at_least_95} | ${total.agreement.below_95} | ${total.median_ink_difference} | ${total.median_size_ratio} | ${total.median_width_ratio} | ${total.median_height_ratio} | ${total.logifos_refused}, ${total.mathjax_refused} |`;
+    `| ${row.corpus} | ${row.font} | ${profileLabel(row.logifos_profile)} | ${label(row.mathjax_font)} | ${row.documents} | ${row.both_rendered} | ${row.mathjax_multiline} | ${row.raster_over_budget} | ${row.agreement.at_least_99} | ${row.agreement.at_least_95} | ${row.agreement.below_95} | ${row.median_ink_difference} | ${row.median_size_ratio} | ${row.median_width_ratio} | ${row.median_height_ratio} | ${row.logifos_refused}, ${row.mathjax_refused} |`;
+  const totalLine = (variant, total) => {
+    const [mathjaxFont, profile] = variant.includes('/') ? variant.split('/') : [variant, 'default'];
+    const suffix = profile === 'mathjax' ? ', logifos mathjax profile' : '';
+    return `| **total, MathJax ${mathjaxFont === 'mathjax' ? 'own fonts' : 'STIX Two'}${suffix}** | | | | ${total.documents} | ${total.both_rendered} | ${total.mathjax_multiline} | ${total.raster_over_budget} | ${total.agreement.at_least_99} | ${total.agreement.at_least_95} | ${total.agreement.below_95} | ${total.median_ink_difference} | ${total.median_size_ratio} | ${total.median_width_ratio} | ${total.median_height_ratio} | ${total.logifos_refused}, ${total.mathjax_refused} |`;
+  };
   return [
     `# Visual conformance receipt, ${receipt.date.slice(0, 10)}`,
     '',
     `Ink agreement of logifos's SVG against MathJax's for the same MathML, per corpus per grading font, rasterized at ${px_per_em} px/em with ${rasterizer.package} ${rasterizer.version}: each SVG from its viewBox, aligned at the viewBox origin, ink = alpha > ${receipt.ink_alpha}; a pixel of one mask without ink in the other's ${dilation_px} px dilation is a disagreement; agreement = 1 − disagreeing / union ink; the bands are documents at or above 99 % and 95 % agreement and below. A document MathJax lays out on several lines (one <svg> per line) or whose raster would exceed ${receipt.max_raster_pixels.toLocaleString('en-US')} pixels is counted as rendered and not compared. The size ratio is the SVG byte length (logifos / MathJax), the width and height ratios the rasters' pixel extents (logifos / MathJax). Refusals of either engine stay in the denominator: losses as prominent as wins.`,
     '',
-    `logifos ${engines.logifos} (the corpus layout at ${receipt.logifos_layout_px} px/em, STIX Two Math and Cambria Math), MathJax ${engines.mathjax}. MathJax is rendered twice: with its own fonts (mathjax-newcm) beside every logifos face, and with the STIX Two Math font package (mathjax-stix2, the same design as logifos's stix-two-math grading face) beside the stix-two-math rows, which isolates the layout from the glyph design. The own-font rows compare different outlines and advances, so their agreement is a floor, not a layout verdict.`,
+    `logifos ${engines.logifos} (the corpus layout at ${receipt.logifos_layout_px} px/em, STIX Two Math and Cambria Math), MathJax ${engines.mathjax}. MathJax is rendered twice: with its own fonts (mathjax-newcm) beside every logifos face, and with the STIX Two Math font package (mathjax-stix2, the same design as logifos's stix-two-math grading face) beside the stix-two-math rows, which isolates the layout from the glyph design. The own-font rows compare different outlines and advances, so their agreement is a floor, not a layout verdict. Where the mathjax-profile canon exists (corpus/canon/logifos-mathjax/<font>/, rendered with profile: "mathjax" and MathJax's display convention), its rows sit beside the default ones.`,
     '',
-    '| corpus | logifos font | MathJax font | documents | both rendered | multi-line, not compared | over budget, not compared | ≥ 99 % | ≥ 95 % | < 95 % | median ink difference | median size ratio | median width ratio | median height ratio | refused: logifos, MathJax |',
-    '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
+    '| corpus | logifos font | logifos profile | MathJax font | documents | both rendered | multi-line, not compared | over budget, not compared | ≥ 99 % | ≥ 95 % | < 95 % | median ink difference | median size ratio | median width ratio | median height ratio | refused: logifos, MathJax |',
+    '| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
     ...rows.map(line),
     ...Object.entries(totals).map(([variant, total]) => totalLine(variant, total)),
     '',
@@ -304,18 +310,31 @@ function markdown(receipt) {
 
 const started = new Date();
 const summaries = [];
-const rowsByVariant = { mathjax: [], 'mathjax-stix2': [] };
+const rowsByVariant = {};
+// The default canon under corpus/canon/logifos/<font>/ is always read; the
+// mathjax-profile canon (corpus/canon/logifos-mathjax/<font>/, rendered with
+// profile: "mathjax" and MathJax's display convention, rs#284) joins the
+// receipt where it has been rendered.
+const profilesFor = (font) => {
+  const profiles = ['default'];
+  if (existsSync(join(canonRoot, 'logifos-mathjax', font))) profiles.push('mathjax');
+  return profiles;
+};
+const variantKey = (mathjaxFont, profile) => (profile === 'default' ? mathjaxFont : `${mathjaxFont}/${profile}`);
 for (const corpus of corpora()) {
   const cases = mathmlCases(corpus);
   if (cases.length === 0) continue;
   for (const font of gradingFonts()) {
-    for (const mathjaxFont of mathjaxFontsFor(font)) {
-      const { summary, rows } = rowFor(corpus, font, mathjaxFont, cases);
-      summaries.push(summary);
-      rowsByVariant[mathjaxFont].push(...rows);
-      console.error(
-        `${corpus} ${font} vs ${mathjaxFont}: ${summary.both_rendered}/${summary.documents} both rendered, median ink difference ${summary.median_ink_difference}`,
-      );
+    for (const logifosProfile of profilesFor(font)) {
+      for (const mathjaxFont of mathjaxFontsFor(font)) {
+        const { summary, rows } = rowFor(corpus, font, mathjaxFont, cases, logifosProfile);
+        summaries.push(summary);
+        const key = variantKey(mathjaxFont, logifosProfile);
+        (rowsByVariant[key] ??= []).push(...rows);
+        console.error(
+          `${corpus} ${font} [${logifosProfile}] vs ${mathjaxFont}: ${summary.both_rendered}/${summary.documents} both rendered, median ink difference ${summary.median_ink_difference}`,
+        );
+      }
     }
   }
 }
@@ -323,7 +342,9 @@ if (summaries.length === 0) throw new Error('no MathML cases found: fetch the co
 
 const numeric = (values) => values.filter((value) => value !== null);
 const totalFor = (variant) => {
-  const variantSummaries = summaries.filter((row) => row.mathjax_font === variant);
+  const variantSummaries = summaries.filter(
+    (row) => variantKey(row.mathjax_font, row.logifos_profile) === variant,
+  );
   const variantRows = rowsByVariant[variant];
   return {
     documents: variantSummaries.reduce((n, row) => n + row.documents, 0),

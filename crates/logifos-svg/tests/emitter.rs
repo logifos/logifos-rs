@@ -130,7 +130,9 @@ fn parse_xml(document: &str) -> Parsed {
                     "g" => &["id", "transform", "fill", "data-logifos-node"][..],
                     "rect" => &["x", "y", "width", "height", "fill"][..],
                     "ellipse" => &["cx", "cy", "rx", "ry", "fill", "stroke", "stroke-width"][..],
-                    "path" => &["d", "fill", "stroke", "stroke-width"][..],
+                    "path" => &["id", "d", "fill", "stroke", "stroke-width"][..],
+                    "defs" => &[][..],
+                    "use" => &["href", "x", "y", "fill"][..],
                     "title" | "desc" => &[][..],
                     other => panic!("unexpected SVG element: {other}"),
                 };
@@ -152,7 +154,7 @@ fn parse_xml(document: &str) -> Parsed {
                 let name = elements[index].name.as_str();
                 assert!(matches!(
                     name,
-                    "svg" | "g" | "rect" | "ellipse" | "path" | "title" | "desc"
+                    "svg" | "g" | "rect" | "ellipse" | "path" | "title" | "desc" | "defs" | "use"
                 ));
                 if name == "title" {
                     assert!(title.replace(String::new()).is_none(), "duplicate title");
@@ -1202,4 +1204,38 @@ fn node_groups_wrap_glyphs_by_node_path() {
         2,
         "layer = {flat_layer}"
     );
+}
+
+#[test]
+fn reuse_glyphs_shares_identical_outlines_under_defs_and_use() {
+    let tree = BoxTree::leaf(Metrics::new(24.0, 2.0, 0.0).unwrap(), None);
+    let outline = Some(font_outline_px(vec![vec![
+        point_px(0.0, 0.0, true),
+        point_px(4.0, 0.0, true),
+        point_px(0.0, 4.0, true),
+    ]]));
+    let sample = placed_glyph(Point::new(0.0, 0.0).unwrap(), outline);
+    let at = |x: f64| PlacedGlyph {
+        origin: Point::new(x, 0.0).unwrap(),
+        ..sample.clone()
+    };
+    let glyphs = vec![at(0.0), at(4.0), at(8.0)];
+    let options = SvgOptions {
+        reuse_glyphs: true,
+        ..SvgOptions::default()
+    };
+    let document = emit(&tree, &glyphs, &options).unwrap();
+    parse(&document);
+    let svg = document.as_str();
+    assert!(svg.contains("<defs><path id=\"g0\" d=\""), "svg = {svg}");
+    assert_eq!(svg.matches("<defs>").count(), 1, "svg = {svg}");
+    assert_eq!(svg.matches("<use href=\"#g0\"").count(), 3, "svg = {svg}");
+    assert!(svg.contains("x=\"4\" y=\"0\""), "svg = {svg}");
+    // The default emission is unchanged: one path per placed glyph, no defs.
+    let plain = emit(&tree, &glyphs, &SvgOptions::default()).unwrap();
+    assert!(!plain.as_str().contains("<defs>"));
+    assert!(!plain.as_str().contains("<use"));
+    assert_eq!(plain.as_str().matches("<path").count(), 3);
+    // Deterministic: the same input emits identical bytes.
+    assert_eq!(emit(&tree, &glyphs, &options).unwrap().as_str(), svg);
 }

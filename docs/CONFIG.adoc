@@ -80,7 +80,9 @@ of its own:
   padding on each side; a barless fraction uses `num1`/`num3` and
   `denom1`/`denom2` with the 7/3 rule-thickness minimum separation;
 * where the design names no such constant: `axis_height` is 0.25 em and
-  `space_after_script` is 0.05 em.
+  `space_after_script` is 0.05 em;
+* the emission shares identical glyph outlines once in `<defs>` and places
+  them with `<use href="#gN" x y>` (rs#285).
 
 Anything the design names explicitly keeps its own value. The preset leaves
 the default rendering (no profile) untouched.
