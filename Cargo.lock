@@ -188,7 +188,7 @@ checksum = "6a1f896587b6f2c069c73d2f0913e2d590c3990285cd2f0b6aa02b786b4c679c"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -455,9 +455,9 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flate2"
-version = "1.1.11"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
+checksum = "975a0ab832310b6b56696e262b2e54af2f39ef6bdf51a5b82a2f559d5e3986c7"
 dependencies = [
  "zlib-rs",
 ]
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "logifos"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "base64",
  "criterion",
@@ -704,7 +704,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-cli"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "base64",
  "logifos",
@@ -714,7 +714,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-corpus"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "logifos",
  "logifos-json",
@@ -729,7 +729,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-ffi"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "logifos",
  "magnus",
@@ -738,7 +738,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-json"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -746,7 +746,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-layout"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "fontisan",
  "logifos-model",
@@ -755,7 +755,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-model"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "logifos-json",
  "serde_json",
@@ -763,7 +763,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-svg"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "logifos-layout",
  "xmlparser",
@@ -771,7 +771,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-wasm"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "logifos",
  "wasm-bindgen",
@@ -791,9 +791,9 @@ dependencies = [
 
 [[package]]
 name = "magnus"
-version = "0.9.4"
+version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c5f2dd2017d172e2fde9969a35f10f1374a4dd79b37a17f1847f83201883de7"
+checksum = "f5cb4c6226d714965aed0d021568f881258209b3002ee86a4ef362aebb0518e0"
 dependencies = [
  "magnus-macros",
  "rb-sys",
@@ -817,6 +817,15 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "memmap2"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "minimal-lexical"
@@ -923,9 +932,9 @@ dependencies = [
 
 [[package]]
 name = "parsanol"
-version = "1.8.26"
+version = "1.8.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48ab45dcadfbc62f7914a0c8a7f3b06dd5e0d73791a8ca1eef0e1959dddd840d"
+checksum = "bc9c42109daa7a5a557dcbe01ff5fb187c19ab1db5c227a96a94b5c261ba5093"
 dependencies = [
  "ahash",
  "getrandom 0.3.4",
@@ -943,13 +952,13 @@ dependencies = [
 
 [[package]]
 name = "parsanol-derive"
-version = "1.8.26"
+version = "1.8.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eef97046b1d912be34b055d8380751e5ee211b73047778bbbaac00daa93ee5d3"
+checksum = "ac1c5f5ce025d8de737b7331e1ce6a8e52cbefdd3ba44e8302dc591ce4ac9665"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -1043,9 +1052,9 @@ checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
 
 [[package]]
 name = "proc-macro2"
-version = "1.0.112"
+version = "1.0.113"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "98498feb02bb59e43915480cf71e8e2f2fa2e787c29705f563aab7b4a7916263"
+checksum = "00f528c9ee4b908f08eb962dc889d0131b4f10de6eecd9e83c18fbaee1bef229"
 dependencies = [
  "unicode-ident",
 ]
@@ -1232,13 +1241,13 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rhoella"
-version = "0.3.65"
+version = "0.3.68"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "923ed79762d261d2194c0822471fd38ea42ee28f5d30a1cdb5597159009528ca"
+checksum = "2f33473d5334ebbaecfa6430a0eff75a7883bca8b991a9a35aca31d23edfc1c0"
 dependencies = [
+ "memmap2",
  "serde",
  "serde_json",
- "unicode-normalization",
 ]
 
 [[package]]
@@ -1320,7 +1329,7 @@ checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -1415,9 +1424,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.10"
+version = "3.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79"
+checksum = "b72eeaa69e2cd64084ba427a92c2838858189ee7942021345e2e5cedf20f3ae5"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1432,7 +1441,7 @@ checksum = "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -1452,12 +1461,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tinyvec"
-version = "1.13.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
-
-[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1468,15 +1471,6 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
-
-[[package]]
-name = "unicode-normalization"
-version = "0.1.26"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
-dependencies = [
- "tinyvec",
-]
 
 [[package]]
 name = "unitsdb-rs"
@@ -1542,7 +1536,7 @@ dependencies = [
  "bumpalo",
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.12",
  "wasm-bindgen-shared",
 ]
 
@@ -1653,7 +1647,7 @@ checksum = "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.12",
  "synstructure",
 ]
 
@@ -1694,7 +1688,7 @@ checksum = "f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.12",
  "synstructure",
 ]
 
