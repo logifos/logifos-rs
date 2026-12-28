@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.4
+- MathJax profile: design preset with TeX-class row spacing and TeX fractions (rs#284)
 - MathJax profile: design preset with TeX-class row spacing and TeX fractions (rs#284)
 - SSML alt text, explorer groups and a verify subcommand
 - Keep the accessible name plainer than the SSML: aria-label is the narration
