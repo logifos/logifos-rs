@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Mathjax fraction: spell the extent locals out (the typos gate flags nd)
+- Mathjax fraction: spell the extent locals out
 - MathJax profile: design preset with TeX-class row spacing and TeX fractions (rs#284)
 - Group the glyph layer per Formula node behind design.explorer (rs#266)
 - Refresh the facade README, stale limit comments and crate metadata
