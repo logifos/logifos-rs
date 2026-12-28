@@ -60,6 +60,31 @@ address; a stretched surd, stretched fence or bevelled solidus belongs to
 the construct's own node. With the flag absent or `false` the emission is
 byte-identical to a render without it.
 
+=== `profile`
+
+A named design preset (rs#284). One value is accepted: `mathjax` applies
+MathJax 4.1.3's TeX layout rules where the rest of the design names no value
+of its own:
+
+* the row spacing is the TeXBook chapter 18 atom-class table (thin 3/18,
+  medium 4/18, thick 5/18 em; positive entries suppressed in script
+  styles), with MathJax's atom classes — an `mo` from the operator dictionary
+  mapped to Ord/Op/Bin/Rel/Open/Close/Punct, a multi-character alphanumeric
+  identifier (`sin`, `log`) an operator atom (`autoOP`), a Bin with no left
+  operand or before a Rel/Close/Punct an Ord, and a trailing Bin an Ord; an
+  explicit `lspace`/`rspace` on an operator keeps the MathML spacing path;
+* the fraction geometry is MathJax's TeX one: shifts `num1`/`num2` and
+  `denom1`/`denom2` (0.676/0.394, 0.686/0.345 em) cleared by 3.5 (display)
+  or 1.5 (text) rule thicknesses around the axis, the rule centred on the
+  axis at 0.25 em, 0.12 em (`nulldelimiterspace`) and 0.1 em horizontal
+  padding on each side; a barless fraction uses `num1`/`num3` and
+  `denom1`/`denom2` with the 7/3 rule-thickness minimum separation;
+* where the design names no such constant: `axis_height` is 0.25 em and
+  `space_after_script` is 0.05 em.
+
+Anything the design names explicitly keeps its own value. The preset leaves
+the default rendering (no profile) untouched.
+
 === `math_constants`
 
 Named replacements for the face's OpenType MATH `MathValueRecord`s, in em at

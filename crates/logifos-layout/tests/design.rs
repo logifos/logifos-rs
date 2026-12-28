@@ -637,3 +637,32 @@ fn the_big_operator_growth_default_applies() {
         "the growth changes the construct's extent"
     );
 }
+
+/// The mathjax profile spaces rows with the TeXBook table and supplies
+/// MathJax's script space and fraction padding where the design names no
+/// value of its own.
+#[test]
+fn the_mathjax_profile_spaces_rows_and_constructs() {
+    let mut design = Design::new();
+    design.set_profile(logifos_layout::design::Profile::Mathjax);
+    assert!(design.mathjax());
+
+    // "= x": no space before the leading relation, 5/18 em after it.
+    let relation = Formula::Sequence(vec![operator("="), symbol("x")]);
+    let plain = row_width(&relation, None);
+    let mathjax = row_width(&relation, Some(design.clone()));
+    close_enough(plain - mathjax, 5.0);
+
+    // The MathJax script space (0.05 em) replaces the face's 0.113 em.
+    let sup = Formula::Superscript(Box::new(symbol("x")), Box::new(symbol("y")));
+    let plain = row_width(&sup, None);
+    let mathjax = row_width(&sup, Some(design.clone()));
+    close_enough(plain - mathjax, (0.113 - 0.05) * 18.0);
+
+    // A fraction gains MathJax's 2 * 0.12 em nulldelimiterspace and its
+    // 0.2 em horizontal padding.
+    let fraction = Formula::Fraction(Box::new(symbol("x")), Box::new(symbol("y")));
+    let plain = row_width(&fraction, None);
+    let mathjax = row_width(&fraction, Some(design));
+    close_enough(mathjax - plain, (2.0 * 0.12 + 0.2) * 18.0);
+}

@@ -89,6 +89,8 @@ pub(super) fn enclose<'a>(
         glyphs,
         operator: None,
         operator_font_size_px: None,
+        tex_class: crate::layout::TexClass::Ord,
+        auto_op: false,
         italic: 0.0,
         empty: false,
         right_space: None,

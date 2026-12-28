@@ -71,7 +71,9 @@ pub fn layout(
     } else {
         style
     };
-    let node = rows::finish(node, style, fonts.design().spacing())?;
+    let mathjax = fonts.design().mathjax();
+    let spacing = fonts.design().spacing();
+    let node = rows::finish(node, style, spacing, mathjax)?;
     let node = nudged(node, fonts, style.font_size_px)?;
     Ok(Layout {
         tree: node.tree,
@@ -117,6 +119,8 @@ fn nudged<'a>(
         glyphs,
         operator: node.operator,
         operator_font_size_px: node.operator_font_size_px,
+        tex_class: node.tex_class,
+        auto_op: node.auto_op,
         italic: node.italic,
         empty: node.empty,
         right_space: node.right_space,
@@ -127,12 +131,33 @@ fn nudged<'a>(
     })
 }
 
+/// TeX atom classes (TeXBook chapter 18): the keys of the TeX spacing table
+/// the mathjax profile spaces rows with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)] // Inner and None are table entries no construct emits yet.
+pub(crate) enum TexClass {
+    Ord,
+    Op,
+    Bin,
+    Rel,
+    Open,
+    Close,
+    Punct,
+    Inner,
+    None,
+}
+
 #[derive(Clone)]
 struct Node<'a> {
     tree: BoxTree,
     glyphs: Vec<PlacedGlyph>,
     operator: Option<&'a str>,
     operator_font_size_px: Option<f64>,
+    /// The TeX atom class the mathjax profile spaces rows with.
+    tex_class: TexClass,
+    /// The multi-character identifier MathJax gives the operator class
+    /// (`autoOP`): a following Bin or Rel turns it back to Ord.
+    auto_op: bool,
     italic: f64,
     empty: bool,
     /// Explicit rspace of the operator this node embellishes, in pixels.
@@ -167,6 +192,31 @@ fn child_path(parent: &str, index: usize) -> String {
     } else {
         format!("{parent}/{index}")
     }
+}
+
+/// MathJax's autoOP (MmlMi): a multi-character identifier matching
+/// `^[a-z][a-z0-9]*$` in the normal variant is an operator atom for the
+/// TeX spacing table (function names such as `sin` and `log`).
+fn auto_op(text: &str, style: ResolvedStyle) -> bool {
+    let mut chars = text.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_ascii_alphabetic() {
+        return false;
+    }
+    let mut count = 1;
+    let mut all_alnum = true;
+    for character in chars {
+        count += 1;
+        all_alnum &= character.is_ascii_alphanumeric();
+    }
+    count > 1
+        && all_alnum
+        && matches!(
+            style.variant,
+            None | Some(logifos_model::MathVariant::Normal)
+        )
 }
 
 impl Budget {
@@ -623,6 +673,8 @@ fn build_construct<'a>(
             };
             Ok(Node {
                 operator_font_size_px: None,
+                tex_class: crate::layout::TexClass::Ord,
+                auto_op: false,
                 right_space: None,
                 left_space: None,
                 stretchy_fixed: false,
@@ -656,7 +708,16 @@ fn build_construct<'a>(
             };
             token::token(&rendered, None, fonts, style, budget, path)
         }
-        Formula::Symbol(text) => token::token(text, None, fonts, style, budget, path),
+        Formula::Symbol(text) => {
+            let mut node = token::token(text, None, fonts, style, budget, path)?;
+            // MathJax's autoOP: a multi-character alphanumeric identifier in
+            // the normal variant is an operator atom for spacing.
+            if auto_op(text, style) {
+                node.tex_class = TexClass::Op;
+                node.auto_op = true;
+            }
+            Ok(node)
+        }
         Formula::Operator(text) => {
             operator::validate(text)?;
             // Core 3.2.4: the dictionary tunes an operator's spacing, it

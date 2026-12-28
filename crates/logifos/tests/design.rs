@@ -207,6 +207,28 @@ fn the_iso_80000_spacing_profile_applies_on_the_wire() {
     );
 }
 
+/// The mathjax profile applies on the wire (the fraction gains MathJax's
+/// padding); a profile name outside the vocabulary refuses at its path.
+#[test]
+fn the_mathjax_profile_applies_on_the_wire() {
+    let plain = rendered_svg(FRACTION, json!({"version": 1}));
+    let mathjax = rendered_svg(FRACTION, json!({"version": 1, "profile": "mathjax"}));
+    assert_ne!(plain, mathjax, "the profile must change the bytes");
+    assert!(
+        view_box(&mathjax)[2] > view_box(&plain)[2],
+        "the MathJax fraction padding widens it: {mathjax}"
+    );
+    for bad in [
+        json!({"version": 1, "profile": "tex"}),
+        json!({"version": 1, "profile": 1}),
+    ] {
+        assert_eq!(
+            error_of(&render(FRACTION, bad)),
+            ("INVALID_REQUEST".into(), "/options/design/profile".into())
+        );
+    }
+}
+
 /// Unknown names, bad values and unknown keys refuse with their paths.
 #[test]
 fn bad_names_and_values_refuse_with_paths() {

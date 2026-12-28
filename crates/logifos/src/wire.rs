@@ -178,6 +178,7 @@ fn design(options: &Value) -> Result<DesignOptions> {
             "alt_text",
             "structures",
             "explorer",
+            "profile",
         ],
         "/options/design",
         "UNKNOWN_OPTION",
@@ -195,6 +196,14 @@ fn design(options: &Value) -> Result<DesignOptions> {
         // The explorer's node groups (rs#266): glyphs emit inside
         // `<g data-logifos-node="...">` per Formula node path.
         result.design.set_explorer(explorer);
+    }
+    if let Some(profile) = map.get("profile") {
+        let path = "/options/design/profile";
+        let profile = profile.as_str().ok_or_else(|| invalid(path))?;
+        result.design.set_profile(match profile {
+            "mathjax" => logifos_layout::design::Profile::Mathjax,
+            _ => return Err(invalid(path)),
+        });
     }
     let mut axis_named = false;
     if let Some(constants) = map.get("math_constants") {

@@ -1,7 +1,7 @@
 //! Small rules for the operators in the accepted Formula wire contract.
 //! MathML Core 3.2.4.2 and appendix B.1 define form, category and em spacing.
 
-use super::LayoutError;
+use super::{LayoutError, TexClass};
 use logifos_model::operator::{self, OperatorForm as Form};
 
 /// The vertical fence delimiters: stretchy along the block axis with no
@@ -102,4 +102,75 @@ fn dictionary_space(
         size * (substitute(lead) / 18.0) * spacing.scale,
         size * (substitute(trail) / 18.0) * spacing.scale,
     )
+}
+
+/// The TeX atom class of an `mo` for the mathjax profile's spacing table
+/// (MathJax's operator dictionary classes): the MathML Core dictionary
+/// category mapped to the TeXBook classes, then MathJax's per-block default
+/// for operators the Core dictionary does not know.
+pub(super) fn tex_class(text: &str, form: Form) -> TexClass {
+    use logifos_model::operator::OperatorCategory as Category;
+    match operator::category(text, form) {
+        Category::A => TexClass::Rel,
+        Category::B | Category::C => TexClass::Bin,
+        Category::H | Category::J => TexClass::Op,
+        Category::M => TexClass::Punct,
+        Category::F => {
+            if is_opening(text) {
+                TexClass::Open
+            } else {
+                // A neutral fence (`|`, `‖`): MathJax's FENCE class, Ord.
+                TexClass::Ord
+            }
+        }
+        Category::G => {
+            if is_closing(text) {
+                TexClass::Close
+            } else {
+                TexClass::Ord
+            }
+        }
+        Category::D | Category::E | Category::I | Category::K | Category::L => TexClass::Ord,
+        Category::Default | Category::ForceDefault => range_class(text),
+    }
+}
+
+fn is_opening(text: &str) -> bool {
+    let mut chars = text.chars();
+    matches!(
+        (chars.next(), chars.next()),
+        (
+            Some('(' | '[' | '{' | '\u{2308}' | '\u{230a}' | '\u{27e8}'),
+            None
+        )
+    )
+}
+
+fn is_closing(text: &str) -> bool {
+    let mut chars = text.chars();
+    matches!(
+        (chars.next(), chars.next()),
+        (
+            Some(')' | ']' | '}' | '\u{2309}' | '\u{230b}' | '\u{27e9}'),
+            None
+        )
+    )
+}
+
+/// MathJax's default TeX class by Unicode block for an operator with no
+/// dictionary entry (OperatorDictionary RANGES).
+fn range_class(text: &str) -> TexClass {
+    let Some(character) = text.chars().next() else {
+        return TexClass::Ord;
+    };
+    match character as u32 {
+        0x0020..=0x007f
+        | 0x2190..=0x21ff
+        | 0x27f0..=0x27ff
+        | 0x2900..=0x297f
+        | 0x2b30..=0x2b4f
+        | 0x1f800..=0x1f8ff => TexClass::Rel,
+        0x2200..=0x22ff | 0x2a00..=0x2aff => TexClass::Bin,
+        _ => TexClass::Ord,
+    }
 }

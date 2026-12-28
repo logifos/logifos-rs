@@ -115,6 +115,26 @@ pub enum SpacingProfile {
     Iso80000,
 }
 
+/// A named design preset: a coherent set of layout defaults a single design
+/// field selects (logifos-rs#284). Explicit design fields still win.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    /// MathJax 4 (TeX rules): the TeX-class row spacing table, MathJax's
+    /// TeX fraction parameters, and its script space.
+    Mathjax,
+}
+
+/// The MATH-constant defaults a named profile supplies where the design
+/// names none: MathJax's TeX parameters for the values that have a MATH
+/// constant counterpart.
+pub(crate) fn profile_constant(profile: Profile, constant: MathConstant) -> Option<f64> {
+    match (profile, constant) {
+        (Profile::Mathjax, MathConstant::AxisHeight) => Some(0.25),
+        (Profile::Mathjax, MathConstant::SpaceAfterScript) => Some(0.05),
+        _ => None,
+    }
+}
+
 /// The operator-dictionary spacing settings one call carries.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Spacing {
@@ -128,6 +148,7 @@ pub struct Spacing {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Design {
     constants: BTreeMap<MathConstant, f64>,
+    profile: Option<Profile>,
     spacing_scale: f64,
     spacing_profile: Option<SpacingProfile>,
     script_percent_scale_down: Option<i16>,
@@ -161,6 +182,7 @@ impl Default for Design {
     fn default() -> Self {
         Self {
             constants: BTreeMap::new(),
+            profile: None,
             spacing_scale: 1.0,
             spacing_profile: None,
             script_percent_scale_down: None,
@@ -396,6 +418,22 @@ impl Design {
     /// The named spacing preset, if the design names one.
     pub fn spacing_profile(&self) -> Option<SpacingProfile> {
         self.spacing_profile
+    }
+
+    /// Names a design preset: `mathjax` applies MathJax 4's layout rules
+    /// (the TeX-class spacing table, TeX fraction parameters, script space).
+    pub fn set_profile(&mut self, profile: Profile) {
+        self.profile = Some(profile);
+    }
+
+    /// The named design preset, if the design names one.
+    pub fn profile(&self) -> Option<Profile> {
+        self.profile
+    }
+
+    /// Whether the `mathjax` preset is in effect.
+    pub fn mathjax(&self) -> bool {
+        self.profile == Some(Profile::Mathjax)
     }
 
     /// The operator-dictionary spacing settings in effect for this call.

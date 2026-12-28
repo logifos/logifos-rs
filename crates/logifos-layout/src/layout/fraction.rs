@@ -49,6 +49,17 @@ pub(super) fn fraction_with_bar<'a>(
     style: ResolvedStyle,
     bar: bool,
 ) -> Result<Node<'a>, LayoutError> {
+    if fonts.design().mathjax() {
+        return mathjax_fraction(
+            numerator,
+            denominator,
+            numerator_align,
+            denominator_align,
+            fonts,
+            style,
+            bar,
+        );
+    }
     let metrics = Metrics::resolve(fonts, style)?;
     let numerator_tree = numerator.tree;
     let denominator_tree = denominator.tree;
@@ -110,6 +121,8 @@ pub(super) fn fraction_with_bar<'a>(
         glyphs,
         operator: None,
         operator_font_size_px: None,
+        tex_class: crate::layout::TexClass::Ord,
+        auto_op: false,
         italic: 0.0,
         empty: false,
         right_space: None,
@@ -151,6 +164,8 @@ pub(super) fn bevelled<'a>(
         }],
         operator: None,
         operator_font_size_px: None,
+        tex_class: crate::layout::TexClass::Ord,
+        auto_op: false,
         italic: 0.0,
         empty: false,
         right_space: None,
@@ -198,6 +213,8 @@ pub(super) fn bevelled<'a>(
         glyphs,
         operator: None,
         operator_font_size_px: None,
+        tex_class: crate::layout::TexClass::Ord,
+        auto_op: false,
         italic: 0.0,
         empty: false,
         right_space: None,
@@ -274,5 +291,135 @@ fn aligned(
         StackItem::Kern(Kern::new(pad)?),
         StackItem::Box(tree),
         StackItem::Kern(Kern::new(width - child_width - pad)?),
+    ])
+}
+
+/// MathJax 4's TeX fraction geometry (ts/output/common/Wrappers/mfrac.ts):
+/// the numerator/denominator baselines sit `num1`/`num2` and
+/// `denom1`/`denom2` from the baseline, cleared by 3.5 (display) or 1.5
+/// (text) rule thicknesses around the axis; the rule is centred on the
+/// axis, 0.25 em above the baseline; the box adds 0.12 em
+/// (`nulldelimiterspace`) and 0.1 em padding on each side. A barless
+/// fraction (atop) uses `num1`/`num3` and `denom1`/`denom2` with the 7/3
+/// rule-thickness minimum separation.
+#[allow(clippy::too_many_arguments)]
+fn mathjax_fraction<'a>(
+    numerator: Node<'a>,
+    denominator: Node<'a>,
+    numerator_align: Option<logifos_model::ColumnAlign>,
+    denominator_align: Option<logifos_model::ColumnAlign>,
+    fonts: &mut FontProvider,
+    style: ResolvedStyle,
+    bar: bool,
+) -> Result<Node<'a>, LayoutError> {
+    let size = style.font_size_px;
+    let t = fonts.math_constant_px(MathConstant::FractionRuleThickness, size)?;
+    let axis = fonts.math_constant_px(MathConstant::AxisHeight, size)?;
+    let display = style.display;
+    let nw = numerator.tree.metrics().width();
+    let nh = numerator.tree.metrics().height();
+    let nd = numerator.tree.metrics().depth();
+    let dw = denominator.tree.metrics().width();
+    let dh = denominator.tree.metrics().height();
+    let pad = 0.12 * size;
+    let (shift_up, shift_down, width, margin) = if bar {
+        let clearance = if display { 3.5 } else { 1.5 } * t;
+        let num_param = if display { 0.676 } else { 0.394 } * size;
+        let den_param = if display { 0.686 } else { 0.345 } * size;
+        (
+            (axis + clearance + nd).max(num_param),
+            (clearance - axis + dh).max(den_param),
+            nw.max(dw) + 2.0 * pad + 0.2 * size,
+            pad + 0.1 * size,
+        )
+    } else {
+        let (mut u, mut v) = if display {
+            (0.676 * size, 0.686 * size)
+        } else {
+            (0.444 * size, 0.345 * size)
+        };
+        let p = if display { 7.0 } else { 3.0 } * t;
+        let q = u - nd - (dh - v);
+        if q < p {
+            u += (p - q) / 2.0;
+            v += (p - q) / 2.0;
+        }
+        (u, v, nw.max(dw) + 2.0 * pad, pad)
+    };
+    // The vbox's top is the numerator's top; the fraction baseline lies
+    // `baseline` below it and the denominator baseline `shift_down` below
+    // that.
+    let baseline = nh + shift_up;
+    let denominator_top_y = baseline + shift_down - dh;
+    let num_x = mathjax_offset(nw, width, margin, numerator_align);
+    let den_x = mathjax_offset(dw, width, margin, denominator_align);
+    let numerator_top = aligned_box(numerator.tree, width, num_x, nw)?;
+    let denominator_top = aligned_box(denominator.tree, width, den_x, dw)?;
+    let mut items = vec![StackItem::Box(numerator_top)];
+    if bar {
+        let rule_top = baseline - axis - t / 2.0;
+        items.push(StackItem::Kern(Kern::new(rule_top - (nh + nd))?));
+        let rule = crate::Metrics::new(width, t, 0.0)?;
+        items.push(StackItem::Box(match style.color {
+            Some(color) => BoxTree::colored_rule(rule, color)?,
+            None => BoxTree::rule(width, t, 0.0)?,
+        }));
+        let rule_bottom = baseline - axis + t / 2.0;
+        items.push(StackItem::Kern(Kern::new(denominator_top_y - rule_bottom)?));
+    } else {
+        items.push(StackItem::Kern(Kern::new(denominator_top_y - (nh + nd))?));
+    }
+    items.push(StackItem::Box(denominator_top));
+    let tree = BoxTree::vbox(items, baseline)?;
+    let mut glyphs = numerator.glyphs;
+    for glyph in &mut glyphs {
+        glyph.origin = glyph.origin.translated(Point::new(num_x, 0.0)?)?;
+    }
+    for mut glyph in denominator.glyphs {
+        glyph.origin = glyph
+            .origin
+            .translated(Point::new(den_x, denominator_top_y)?)?;
+        glyphs.push(glyph);
+    }
+    Ok(Node {
+        tree,
+        glyphs,
+        operator: None,
+        operator_font_size_px: None,
+        tex_class: crate::layout::TexClass::Ord,
+        auto_op: false,
+        italic: 0.0,
+        empty: false,
+        right_space: None,
+        left_space: None,
+        stretchy_fixed: false,
+        movable_limits: None,
+        max_size_percent: None,
+    })
+}
+
+fn mathjax_offset(
+    child: f64,
+    width: f64,
+    margin: f64,
+    align: Option<logifos_model::ColumnAlign>,
+) -> f64 {
+    match align {
+        Some(logifos_model::ColumnAlign::Left) => margin,
+        Some(logifos_model::ColumnAlign::Right) => width - child - margin,
+        None | Some(logifos_model::ColumnAlign::Center) => (width - child) / 2.0,
+    }
+}
+
+fn aligned_box(
+    tree: BoxTree,
+    width: f64,
+    pad: f64,
+    child: f64,
+) -> Result<BoxTree, crate::GeometryError> {
+    BoxTree::hbox(vec![
+        StackItem::Kern(Kern::new(pad)?),
+        StackItem::Box(tree),
+        StackItem::Kern(Kern::new(width - child - pad)?),
     ])
 }
