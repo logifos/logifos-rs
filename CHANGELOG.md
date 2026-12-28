@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+MathJax profile (rs#284): a named design preset, `profile: "mathjax"`, lays a
+formula out with MathJax 4's TeX rules — the TeXBook atom-class row spacing
+table (an `mo` from the operator dictionary mapped to the TeX classes, a
+multi-character alphanumeric identifier an operator atom, the Bin/Rel
+adjustments), MathJax's TeX fraction parameters (`num1`/`num2`/`num3` and
+`denom1`/`denom2`, the rule on the 0.25 em axis, the 0.12 em + 0.1 em
+padding) and the 0.05 em script space where the design names no value of its
+own. The CLI gains `--profile mathjax`.
+
 Refusal lists (rs#264): `logifos-corpus --reference` now lists every refused
 document under `refusals` in the report (format version 2) — corpus, font,
 path, input kind, refusing stage, code and, where the refusal names one,

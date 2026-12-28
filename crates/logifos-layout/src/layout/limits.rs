@@ -155,6 +155,8 @@ pub(super) fn limits<'a>(
         glyphs: placed.into_iter().flat_map(|(_, glyphs)| glyphs).collect(),
         operator,
         operator_font_size_px,
+        tex_class: crate::layout::TexClass::Ord,
+        auto_op: false,
         italic: 0.0,
         empty,
         right_space,

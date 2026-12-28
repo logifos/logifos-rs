@@ -21,10 +21,11 @@ Usage:
   logifos render <input> [-o <output.svg>] --font <face.ttf>... [--latex]
                  [--display inline|block] [--alt-text none|mathml|latex|speech|speech-ssml]
                  [--font-size-px <px>] [--color <#rrggbb>] [--explorer]
-                 [--receipt [<file.json>]]
+                 [--profile mathjax] [--receipt [<file.json>]]
   logifos batch <dir> -o <outdir> --font <face.ttf>... [--latex]
                  [--display inline|block] [--alt-text none|mathml|latex|speech|speech-ssml]
-                 [--font-size-px <px>] [--color <#rrggbb>] [--explorer] [--receipt]
+                 [--font-size-px <px>] [--color <#rrggbb>] [--explorer]
+                 [--profile mathjax] [--receipt]
   logifos verify <document.svg> <receipt.json>
   logifos --help | --version
 
@@ -36,7 +37,8 @@ order. --receipt writes the render receipt (svg_sha256, engine_version, fonts,
 formula_contract) beside the SVG: to <file.json> when given, else to
 <output>.receipt.json (batch: <stem>.receipt.json beside each SVG).
 --explorer groups the glyphs per Formula node (data-logifos-node) for a
-keyboard explorer.
+keyboard explorer. --profile mathjax applies the MathJax 4 design preset
+(the design block's profile field).
 verify recomputes the SHA-256 of the SVG's bytes and compares it with the
 receipt's svg_sha256, names the engine, faces and contract the receipt
 records, and prints the identity. Exit status: 0 rendered or verified, 3
@@ -80,6 +82,7 @@ struct Flags {
     font_size_px: Option<f64>,
     color: Option<String>,
     explorer: bool,
+    profile: Option<String>,
     receipt: Option<ReceiptMode>,
 }
 
@@ -206,6 +209,17 @@ fn parse(arguments: &[String]) -> Result<Command, CliError> {
                         flags.alt_text = Some(value.clone());
                     }
                     "--explorer" => flags.explorer = true,
+                    "--profile" => {
+                        let value = rest
+                            .next()
+                            .ok_or_else(|| CliError::Usage("--profile needs a value".into()))?;
+                        if value != "mathjax" {
+                            return Err(CliError::Usage(format!(
+                                "--profile must be mathjax, not {value}"
+                            )));
+                        }
+                        flags.profile = Some(value.clone());
+                    }
                     "--font-size-px" => {
                         let value = rest.next().ok_or_else(|| {
                             CliError::Usage("--font-size-px needs a number".into())
@@ -324,7 +338,7 @@ fn wire_options(flags: &Flags) -> Result<Value, CliError> {
     if let Some(color) = &flags.color {
         options.insert("color".into(), json!(color));
     }
-    if flags.alt_text.is_some() || flags.explorer {
+    if flags.alt_text.is_some() || flags.explorer || flags.profile.is_some() {
         let mut design = Map::new();
         design.insert("version".into(), json!(1));
         if let Some(alt_text) = &flags.alt_text {
@@ -332,6 +346,9 @@ fn wire_options(flags: &Flags) -> Result<Value, CliError> {
         }
         if flags.explorer {
             design.insert("explorer".into(), json!(true));
+        }
+        if let Some(profile) = &flags.profile {
+            design.insert("profile".into(), json!(profile));
         }
         options.insert("design".into(), Value::Object(design));
     }
@@ -966,6 +983,31 @@ mod tests {
             "f.ttf",
             "--alt-text",
             "ssml",
+        ]))
+        .is_err());
+    }
+
+    #[test]
+    fn profile_flag_takes_mathjax_only() {
+        let Command::Render { flags, .. } = parse(&args(&[
+            "render",
+            "f.mathml",
+            "--font",
+            "f.ttf",
+            "--profile",
+            "mathjax",
+        ]))
+        .expect("render parses") else {
+            panic!("expected render");
+        };
+        assert_eq!(flags.profile.as_deref(), Some("mathjax"));
+        assert!(parse(&args(&[
+            "render",
+            "f.mathml",
+            "--font",
+            "f.ttf",
+            "--profile",
+            "tex",
         ]))
         .is_err());
     }

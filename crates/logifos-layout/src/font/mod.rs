@@ -452,6 +452,13 @@ impl FontProvider {
             // A design value is already in em, unlike the face's design units.
             return Ok(em * font_size_px);
         }
+        if let Some(profile) = self.design.profile() {
+            // A named profile supplies its preset defaults where the design
+            // names no value of its own.
+            if let Some(em) = crate::design::profile_constant(profile, constant) {
+                return Ok(em * font_size_px);
+            }
+        }
         let font = self.primary();
         font.scale(f64::from(font.math.constants.value(constant)), font_size_px)
     }

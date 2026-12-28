@@ -1,5 +1,5 @@
 use super::radical;
-use super::{build, child_path, operator, Budget, LayoutError, Node, ResolvedStyle};
+use super::{build, child_path, operator, Budget, LayoutError, Node, ResolvedStyle, TexClass};
 use crate::font::math::Direction;
 use crate::font::FontProvider;
 use crate::geometry::add;
@@ -30,6 +30,8 @@ pub(super) fn stack(parts: Vec<(Node<'_>, f64, f64)>) -> Result<Node<'_>, Layout
         glyphs,
         operator: None,
         operator_font_size_px: None,
+        tex_class: crate::layout::TexClass::Ord,
+        auto_op: false,
         italic: 0.0,
         empty,
         right_space: None,
@@ -127,6 +129,8 @@ pub(super) fn lined<'a>(
         glyphs,
         operator: None,
         operator_font_size_px: None,
+        tex_class: crate::layout::TexClass::Ord,
+        auto_op: false,
         italic: 0.0,
         empty: false,
         right_space: None,
@@ -242,12 +246,117 @@ pub(super) fn row<'a>(
     } else {
         None
     };
+    let mathjax = fonts.design().mathjax();
+    // The TeX-class sequence the mathjax profile spaces with: each live
+    // child's class from its atom (an operator from the dictionary for its
+    // position, else the class the child carries), then MathJax's TeXBook
+    // class adjustments: a Bin with no left operand is Ord, a Bin after an
+    // operator name (autoOP) or before a Rel/Close/Punct turns Ord.
+    let mut tex_classes: Vec<(TexClass, bool)> = vec![(TexClass::Ord, false); children.len()];
+    if mathjax {
+        let live: Vec<usize> = children
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| !node.empty)
+            .map(|(i, _)| i)
+            .collect();
+        let total = live.len();
+        for (pos, &i) in live.iter().enumerate() {
+            let node = &children[i];
+            tex_classes[i] = match node.operator {
+                Some(text) => (operator::tex_class(text, operator::form(pos, total)), false),
+                None => (node.tex_class, node.auto_op),
+            };
+        }
+        let mut prev: Option<usize> = None;
+        for &i in &live {
+            let mut class = tex_classes[i].0;
+            if let Some(p) = prev {
+                if tex_classes[p].1 && matches!(class, TexClass::Bin | TexClass::Rel) {
+                    tex_classes[p].0 = TexClass::Ord;
+                }
+            }
+            let prev_class = prev.map(|p| tex_classes[p].0);
+            if class == TexClass::Bin
+                && matches!(
+                    prev_class,
+                    None | Some(TexClass::Bin)
+                        | Some(TexClass::Op)
+                        | Some(TexClass::Rel)
+                        | Some(TexClass::Open)
+                        | Some(TexClass::Punct)
+                )
+            {
+                class = TexClass::Ord;
+            } else if prev_class == Some(TexClass::Bin)
+                && matches!(class, TexClass::Rel | TexClass::Close | TexClass::Punct)
+            {
+                if let Some(p) = prev {
+                    tex_classes[p].0 = TexClass::Ord;
+                }
+            }
+            tex_classes[i].0 = class;
+            prev = Some(i);
+        }
+        // A trailing Bin has no right operand to bind: Ord.
+        if let Some(&last) = live.last() {
+            if tex_classes[last].0 == TexClass::Bin {
+                tex_classes[last].0 = TexClass::Ord;
+            }
+        }
+    }
+    let row_class = children
+        .iter()
+        .enumerate()
+        .find(|(_, node)| !node.empty)
+        .map_or(TexClass::Ord, |(i, _)| tex_classes[i].0);
     let mut previous_italic = 0.0;
     let mut index = 0;
+    let mut prev_live_class: Option<TexClass> = None;
     let spacing = fonts.design().spacing();
     let mut parts = Vec::new();
-    for node in children {
-        let (lead, trail) = if core.is_none() {
+    for (i, node) in children.into_iter().enumerate() {
+        let explicit_spacing =
+            node.operator.is_some() && (node.left_space.is_some() || node.right_space.is_some());
+        let (lead, trail) = if mathjax {
+            if explicit_spacing && core.is_none() {
+                node.operator.map_or((0.0, 0.0), |text| {
+                    let (mut lead, trail) = operator::space(
+                        text,
+                        operator::form(index, count),
+                        node.operator_font_size_px.unwrap_or(style.font_size_px),
+                        spacing,
+                        node.right_space,
+                    );
+                    if let Some(left) = node.left_space {
+                        lead = left;
+                    }
+                    (lead, trail)
+                })
+            } else {
+                let lead = if node.empty {
+                    0.0
+                } else {
+                    // TeX's row spacing is the spacing before this atom:
+                    // the thin/medium/thick mu of the TeXBook table, zero in
+                    // a script style for the positive entries.
+                    let mut space = prev_live_class
+                        .map(|prev| tex_space(prev, tex_classes[i].0))
+                        .unwrap_or(0);
+                    if style.script_level > 0 && space >= 0 {
+                        space = 0;
+                    }
+                    let units = match space.abs() {
+                        1 => 3.0,
+                        2 => 4.0,
+                        3 => 5.0,
+                        _ => 0.0,
+                    };
+                    style.font_size_px * units / 18.0
+                };
+                (lead, 0.0)
+            }
+        } else if core.is_none() {
             node.operator.map_or((0.0, 0.0), |text| {
                 let (mut lead, trail) = operator::space(
                     text,
@@ -272,6 +381,9 @@ pub(super) fn row<'a>(
         if !node.empty {
             previous_italic = node.italic;
             index += 1;
+            if mathjax {
+                prev_live_class = Some(tex_classes[i].0);
+            }
         }
         parts.push((node, correction + lead, trail));
     }
@@ -280,6 +392,7 @@ pub(super) fn row<'a>(
     node.operator_font_size_px = core_style;
     node.right_space = core_space;
     node.italic = previous_italic;
+    node.tex_class = row_class;
     if fonts.design().bracket_center_on_axis() == Some(true) {
         node = center_on_axis(node, fonts, style.font_size_px)?;
     }
@@ -327,6 +440,8 @@ fn center_on_axis<'a>(
         glyphs,
         operator: node.operator,
         operator_font_size_px: node.operator_font_size_px,
+        tex_class: node.tex_class,
+        auto_op: node.auto_op,
         italic: node.italic,
         empty: node.empty,
         right_space: node.right_space,
@@ -375,6 +490,8 @@ fn stretched_fence<'a>(
         glyphs,
         operator: Some(text),
         operator_font_size_px: Some(font_size_px),
+        tex_class: crate::layout::TexClass::Ord,
+        auto_op: false,
         italic: 0.0,
         empty: false,
         right_space: None,
@@ -389,16 +506,52 @@ pub(super) fn finish(
     node: Node<'_>,
     style: ResolvedStyle,
     spacing: crate::design::Spacing,
+    mathjax: bool,
 ) -> Result<Node<'_>, LayoutError> {
-    let (lead, trail) = node.operator.map_or((0.0, 0.0), |text| {
-        operator::space(
-            text,
-            operator::form(0, 1),
-            node.operator_font_size_px.unwrap_or(style.font_size_px),
-            spacing,
-            node.right_space,
-        )
-    });
+    let (lead, trail) = if mathjax {
+        // TeX spacing at the root has no previous atom: none.
+        (0.0, 0.0)
+    } else {
+        node.operator.map_or((0.0, 0.0), |text| {
+            operator::space(
+                text,
+                operator::form(0, 1),
+                node.operator_font_size_px.unwrap_or(style.font_size_px),
+                spacing,
+                node.right_space,
+            )
+        })
+    };
     let trailing = node.italic;
     stack(vec![(node, lead, trail + trailing)])
+}
+
+/// The TeX spacing table (TeXBook chapter 18): rows by the previous atom's
+/// class, columns by the next atom's. A value is the spacing before the next
+/// atom in eighteenths of an em: 0 none, 1 thin (3 mu), 2 medium (4 mu),
+/// 3 thick (5 mu); a negative entry also applies inside a script style.
+fn tex_space(prev: TexClass, next: TexClass) -> i8 {
+    let row: [i8; 8] = match prev {
+        TexClass::Ord => [0, -1, 2, 3, 0, 0, 0, 1],
+        TexClass::Op => [-1, -1, 0, 3, 0, 0, 0, 1],
+        TexClass::Bin => [2, 2, 0, 0, 2, 0, 0, 2],
+        TexClass::Rel => [3, 3, 0, 0, 3, 0, 0, 3],
+        TexClass::Open => [0, 0, 0, 0, 0, 0, 0, 0],
+        TexClass::Close => [0, -1, 2, 3, 0, 0, 0, 1],
+        TexClass::Punct => [1, 1, 0, 1, 1, 1, 1, 1],
+        TexClass::Inner => [1, -1, 2, 3, 1, 0, 1, 1],
+        TexClass::None => return 0,
+    };
+    let column = match next {
+        TexClass::Ord => 0,
+        TexClass::Op => 1,
+        TexClass::Bin => 2,
+        TexClass::Rel => 3,
+        TexClass::Open => 4,
+        TexClass::Close => 5,
+        TexClass::Punct => 6,
+        TexClass::Inner => 7,
+        TexClass::None => return 0,
+    };
+    row[column]
 }

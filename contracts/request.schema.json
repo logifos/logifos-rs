@@ -176,6 +176,13 @@
           "type": "boolean",
           "description": "Node-scoped groups (rs#266): when true, glyphs emit in <g data-logifos-node=\"...\"> per Formula node path (root n, child {path}/{index} — the speech marks' scheme). Default false: the emission is unchanged."
         },
+        "profile": {
+          "type": "string",
+          "enum": [
+            "mathjax"
+          ],
+          "description": "A named design preset (rs#284): mathjax applies MathJax 4's layout rules — the TeXBook row-spacing table with MathJax's atom classes, TeX fraction parameters (num1/num2/num3, denom1/denom2, 0.25 em axis, 0.12 em + 0.1 em fraction padding) and the 0.05 em script space where the design names no value of its own."
+        },
         "math_constants": {
           "type": "object",
           "description": "Replaces the face's MATH MathValueRecords; values in em at the call's size.",
