@@ -373,7 +373,10 @@ pub(super) fn row<'a>(
         } else {
             (0.0, core_lead.unwrap_or(0.0))
         };
-        let correction = if !node.empty && node.italic == 0.0 {
+        // MathJax gives every token its own italic correction inside its
+        // width (rs#294); the default layout only adds it before a node
+        // without one.
+        let correction = if !node.empty && (mathjax || node.italic == 0.0) {
             previous_italic
         } else {
             0.0

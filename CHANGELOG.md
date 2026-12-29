@@ -11,7 +11,11 @@ adjustments), MathJax's TeX fraction parameters (`num1`/`num2`/`num3` and
 padding) and the 0.05 em script space where the design names no value of its
 own. The CLI gains `--profile mathjax`. The profile also shares identical
 glyph outlines once in `<defs>` and places them with `<use href="#gN" x y>`
-(rs#285), cutting the emitted size; the default emission is unchanged.
+(rs#285), cutting the emitted size; the default emission is unchanged. The
+profile's italic corrections are MathJax's STIX Two per-glyph values
+(`crates/logifos-layout/src/mathjax_ic.rs`, rs#294) in place of the face's
+MATH-table corrections, and every token carries its correction inside its
+width the way MathJax composes rows.
 
 Conformance canon for the profile (rs#284): `logifos-corpus --canon mathjax
 --profile mathjax` renders the `mathjax` profile canon under

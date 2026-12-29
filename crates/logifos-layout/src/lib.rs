@@ -14,9 +14,11 @@ pub mod design;
 pub mod font;
 pub mod geometry;
 pub mod layout;
+mod mathjax_ic;
 
 pub use boxes::{
     anti_diagonal_arrow_barbs, ArcCorner, BoxKind, BoxTree, Kern, PositionedBox, StackItem,
 };
 pub use design::{Design, DesignError};
 pub use geometry::{Bounds, GeometryError, Metrics, Point};
+pub(crate) use mathjax_ic::italic_correction_em;
