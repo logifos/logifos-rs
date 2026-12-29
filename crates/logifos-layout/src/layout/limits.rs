@@ -19,6 +19,9 @@ pub(super) fn limits<'a>(
     fonts: &mut FontProvider,
     style: ResolvedStyle,
 ) -> Result<Node<'a>, LayoutError> {
+    if fonts.design().mathjax() && !accent {
+        return mathjax_limits(base, under, over, style);
+    }
     let size = style.font_size_px;
     let largeop = base.operator.is_some_and(operator::large);
     // The design's tight placement drops the minimum gaps so the labels
@@ -149,6 +152,140 @@ pub(super) fn limits<'a>(
         }
         placed.push((key, glyphs));
     }
+    placed.sort_by_key(|(key, _)| *key);
+    Ok(Node {
+        tree,
+        glyphs: placed.into_iter().flat_map(|(_, glyphs)| glyphs).collect(),
+        operator,
+        operator_font_size_px,
+        tex_class: crate::layout::TexClass::Ord,
+        auto_op: false,
+        italic: 0.0,
+        empty,
+        right_space,
+        max_size_percent: None,
+        left_space: None,
+        stretchy_fixed: false,
+        movable_limits: None,
+    })
+}
+
+/// MathJax 4's munder/mover/munderover geometry (rs#296), from
+/// CommonScriptbase.getOverKU/getUnderKV/getDelta/getDeltaW and the SVG
+/// wrappers' placement: the limits sit `big_op_spacing1`..`4` clear of the
+/// base, centred on the box and skewed by 0.75 of the base's italic
+/// correction, with `big_op_spacing5` added to the extent above an over
+/// script and below an under script.
+fn mathjax_limits<'a>(
+    base: Node<'a>,
+    under: Option<Node<'a>>,
+    over: Option<Node<'a>>,
+    style: ResolvedStyle,
+) -> Result<Node<'a>, LayoutError> {
+    let fs = style.font_size_px;
+    let base_metrics = base.tree.metrics();
+    let (base_w, base_h, base_d) = (
+        base_metrics.width(),
+        base_metrics.height(),
+        base_metrics.depth(),
+    );
+    let largeop = base.operator.is_some_and(operator::large);
+    // getDelta: the limits carry the base's ic skew (0.75 of the core's
+    // MathJax ic).
+    let base_ic = base.glyphs.last().map_or(0.0, |glyph| {
+        let em = if style.display && largeop {
+            crate::italic_correction_em_largeop(glyph.character)
+        } else {
+            crate::italic_correction_em(glyph.character)
+        };
+        em * glyph.font_size_px
+    });
+    let skew = 0.75 * base_ic;
+    let z = 0.1 * fs;
+    let over_h = over.as_ref().map_or(0.0, |n| n.tree.metrics().height());
+    let over_d = over.as_ref().map_or(0.0, |n| n.tree.metrics().depth());
+    let over_w = over.as_ref().map_or(0.0, |n| n.tree.metrics().width());
+    let under_h = under.as_ref().map_or(0.0, |n| n.tree.metrics().height());
+    let under_d = under.as_ref().map_or(0.0, |n| n.tree.metrics().depth());
+    let under_w = under.as_ref().map_or(0.0, |n| n.tree.metrics().width());
+    // getOverKU / getUnderKV.
+    let over_k = (0.111 * fs).max(0.2 * fs - over_d.max(0.0));
+    let u = base_h + over_k + over_d;
+    let under_k = (0.167 * fs).max(0.6 * fs - under_h);
+    let v = -(base_d + under_k + under_h);
+    // getDeltaW with the default center alignment and the skew deltas
+    // [0, -skew (under), skew (over)].
+    let width = base_w.max(under_w).max(over_w);
+    let mut dx_base = (width - base_w) / 2.0;
+    let mut dx_under = under.as_ref().map(|_| (width - under_w) / 2.0 - skew);
+    let mut dx_over = over.as_ref().map(|_| (width - over_w) / 2.0 + skew);
+    let mut min = 0.0f64;
+    for d in [Some(dx_base), dx_under, dx_over].into_iter().flatten() {
+        if d < min {
+            min = -d;
+        }
+    }
+    if min > 0.0 {
+        dx_base += min;
+        dx_under = dx_under.map(|d| d + min);
+        dx_over = dx_over.map(|d| d + min);
+    }
+    let total_width = (dx_base + base_w)
+        .max(dx_under.map_or(0.0, |d| d + under_w))
+        .max(dx_over.map_or(0.0, |d| d + over_w));
+    let ascent = base_h.max(if over.is_some() { u + over_h } else { 0.0 })
+        + if over.is_some() { z } else { 0.0 };
+    let descent = base_d.max(if under.is_some() { -v + under_d } else { 0.0 })
+        + if under.is_some() { z } else { 0.0 };
+
+    let empty = base.empty
+        && under.as_ref().is_none_or(|n| n.empty)
+        && over.as_ref().is_none_or(|n| n.empty);
+    let operator = base.operator.filter(|text| !operator::is_fence(text));
+    let (operator_font_size_px, right_space) = (
+        operator.and(base.operator_font_size_px),
+        operator.and(base.right_space),
+    );
+    // Parts in the SVG draw order: base, under, over.
+    let mut children = Vec::new();
+    let mut placed: Vec<(usize, Vec<PlacedGlyph>)> = Vec::new();
+    let base_top = ascent - base_h;
+    let translate = |glyphs: Vec<PlacedGlyph>, dx: f64, dy: f64| {
+        let mut out = Vec::with_capacity(glyphs.len());
+        for mut glyph in glyphs {
+            glyph.origin = glyph.origin.translated(Point::new(dx, dy)?)?;
+            out.push(glyph);
+        }
+        Ok::<_, LayoutError>(out)
+    };
+    let base_glyphs = translate(base.glyphs, dx_base, base_top)?;
+    children.push(crate::PositionedBox::place(
+        Point::new(dx_base, base_top)?,
+        base.tree,
+    ));
+    placed.push((0, base_glyphs));
+    if let Some(under) = under {
+        let dx = dx_under.unwrap_or(0.0);
+        let top = ascent - v - under_h;
+        let glyphs = translate(under.glyphs, dx, top)?;
+        children.push(crate::PositionedBox::place(
+            Point::new(dx, top)?,
+            under.tree,
+        ));
+        placed.push((1, glyphs));
+    }
+    if let Some(over) = over {
+        let dx = dx_over.unwrap_or(0.0);
+        let top = ascent - u - over_h;
+        let glyphs = translate(over.glyphs, dx, top)?;
+        children.push(crate::PositionedBox::place(Point::new(dx, top)?, over.tree));
+        placed.push((2, glyphs));
+    }
+    let tree = BoxTree::composed(
+        crate::BoxKind::HBox,
+        crate::Metrics::new(total_width, ascent, descent)?,
+        children,
+    )?;
     placed.sort_by_key(|(key, _)| *key);
     Ok(Node {
         tree,

@@ -2232,10 +2232,13 @@ fn decode_node(
                 depth + 1,
                 budget,
             )?;
-            let pair = (Box::new(first), Box::new(second));
+            // Plurimath's Underset and Overset carry the script in
+            // parameter_one and the base in parameter_two (its MathML writer
+            // emits munder/mover with parameter_two as the base).
+            let (script, base) = (Box::new(first), Box::new(second));
             let construct = match class {
-                "Math::Function::Underset" => Formula::Under(pair.0, pair.1),
-                _ => Formula::Over(pair.0, pair.1),
+                "Math::Function::Underset" => Formula::Under(base, script),
+                _ => Formula::Over(base, script),
             };
             with_accent(fields, construct)
         }
@@ -3402,26 +3405,26 @@ fn encode_node(
                 json!({"parameter_one": encoded, "options": options}),
             )
         }
-        Formula::Under(first, second) | Formula::Over(first, second) => {
+        Formula::Under(base, script) | Formula::Over(base, script) => {
             let class = match node {
                 Formula::Under(..) => "Math::Function::Underset",
                 _ => "Math::Function::Overset",
             };
-            let first = encode_node(
-                first,
+            let script = encode_node(
+                script,
                 &pointer(&fields_path, "parameter_one"),
                 depth + 1,
                 budget,
             )?;
-            let second = encode_node(
-                second,
+            let base = encode_node(
+                base,
                 &pointer(&fields_path, "parameter_two"),
                 depth + 1,
                 budget,
             )?;
             (
                 class,
-                json!({"parameter_one": first, "parameter_two": second}),
+                json!({"parameter_one": script, "parameter_two": base}),
             )
         }
         Formula::UnderOver(first, second, third) | Formula::SubSup(first, second, third) => {

@@ -286,3 +286,33 @@ fn integral_limits_decode_as_scripts_and_sum_limits_as_under_over() {
         )])
     );
 }
+
+#[test]
+fn overset_and_underset_decode_with_the_script_first() {
+    let over = json!({
+        "class": "Math::Function::Overset",
+        "fields": {"parameter_one": symbol(json!("n")), "parameter_two": symbol(json!("x"))}
+    });
+    assert_eq!(
+        convert(over).unwrap(),
+        Formula::Over(
+            Box::new(Formula::Symbol("x".into())),
+            Box::new(Formula::Symbol("n".into())),
+        )
+    );
+    let under = json!({
+        "class": "Math::Function::Underset",
+        "fields": {
+            "parameter_one": symbol(json!("n")),
+            "parameter_two": symbol(json!("x")),
+            "options": {}
+        }
+    });
+    assert_eq!(
+        convert(under).unwrap(),
+        Formula::Under(
+            Box::new(Formula::Symbol("x".into())),
+            Box::new(Formula::Symbol("n".into())),
+        )
+    );
+}

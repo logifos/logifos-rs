@@ -1,6 +1,7 @@
 use super::{node_path, operator, Budget, LayoutError, Node, PlacedGlyph, ResolvedStyle};
 use crate::font::math::{Direction, MathConstant};
 use crate::font::FontProvider;
+use crate::geometry::{add, subtract};
 use crate::{BoxTree, Metrics, Point};
 
 /// The invisible operators (Core 3.2.4): zero advance, zero spacing, no ink.
@@ -74,6 +75,9 @@ pub(super) fn token<'a>(
         .count()
         == 1;
     let default_variant = single.then_some(logifos_model::MathVariant::Italic);
+    // Under the mathjax profile a symmetric operator — the large operators
+    // — is centred on the math axis (rs#296).
+    let symmetric = fonts.design().mathjax() && single && operator.is_some_and(operator::large);
     let mut children = Vec::new();
     let mut italic = 0.0;
     for character in display
@@ -110,14 +114,23 @@ pub(super) fn token<'a>(
         budget.glyph()?;
         let measured = fonts.measure(character, style.font_size_px)?;
         italic = measured.glyph.italics_correction_px;
-        let metrics = measured.metrics;
+        let mut metrics = measured.metrics;
+        let origin_y = metrics.baseline();
+        if symmetric {
+            // The box centres on the math axis; the glyph keeps its own
+            // ascent from the box top, filling the centred extent.
+            let total = metrics.total_height();
+            let axis = fonts.math_constant_px(MathConstant::AxisHeight, style.font_size_px)?;
+            let depth = (total / 2.0 - axis).max(0.0);
+            metrics = Metrics::new(metrics.width(), total - depth, depth)?;
+        }
         children.push((
             Node {
                 tree: BoxTree::leaf(metrics, measured.ink_bounds),
                 glyphs: vec![PlacedGlyph {
                     character,
                     glyph: measured.glyph,
-                    origin: Point::new(0.0, metrics.baseline())?,
+                    origin: Point::new(0.0, origin_y)?,
                     font_size_px: style.font_size_px,
                     color: style.color,
                     node: node_path(path),
@@ -170,6 +183,46 @@ fn display_operator<'a>(
     let axis = fonts.math_constant_px(MathConstant::AxisHeight, style.font_size_px)?;
     let stretched =
         fonts.expand_stretch(character, Direction::Vertical, minimum, style.font_size_px)?;
+    if fonts.design().mathjax() {
+        if let [piece] = stretched.pieces.as_slice() {
+            // MathJax's display large operator is its -largeop glyph (the
+            // largest fixed vertical variant), centred on the math axis with
+            // the glyph's own ascent from the box top (rs#296).
+            let ag = piece.metrics.height();
+            let dg = piece.metrics.depth();
+            let total = add(ag, dg)?;
+            let axis = fonts.math_constant_px(MathConstant::AxisHeight, style.font_size_px)?;
+            let depth = (total / 2.0 - axis).max(0.0);
+            let height = subtract(total, depth)?;
+            let tree = BoxTree::leaf(
+                Metrics::new(piece.glyph.advance_px, height, depth)?,
+                piece.ink_bounds.clone(),
+            );
+            let glyphs = vec![PlacedGlyph {
+                character,
+                glyph: piece.glyph.clone(),
+                origin: Point::new(0.0, ag)?,
+                font_size_px: style.font_size_px,
+                color: style.color,
+                node: node_path(path),
+            }];
+            return Ok(Node {
+                tree,
+                glyphs,
+                operator,
+                operator_font_size_px: Some(style.font_size_px),
+                tex_class: crate::layout::TexClass::Ord,
+                auto_op: false,
+                italic: crate::italic_width_em_largeop(character) * style.font_size_px,
+                empty: false,
+                right_space: None,
+                left_space: None,
+                stretchy_fixed: false,
+                movable_limits: None,
+                max_size_percent: None,
+            });
+        }
+    }
     let extent = stretched.extent_px;
     let ascent = (axis + extent / 2.0).max(0.0);
     let descent = (extent / 2.0 - axis).max(0.0);

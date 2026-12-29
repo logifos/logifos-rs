@@ -98,6 +98,13 @@ of its own:
   the display large operator's own italic correction, and MathJax's
   mmultiscripts placement (prescripts right-aligned after one script
   space, postscripts left-aligned after the base's width);
+* the large operators are centred on the math axis (rs#296): the display
+  form is MathJax's `-largeop` glyph (the largest fixed vertical variant,
+  drawn with its own ascent from the box top), the inline form the face's
+  glyph; and the munder/mover/munderover limits use MathJax's gaps
+  (`big_op_spacing1`..`4` 0.111/0.167/0.2/0.6 em), the 0.75 ic skew and
+  the centred placement, with `big_op_spacing5` 0.1 em added to the extent
+  above an over script and below an under script;
 * a MathML `parse` with the profile writes the source's display convention
   into the model root (rs#304): inline unless the root asks for
   `display="block"` / `displaystyle="true"` or wraps its content in a
