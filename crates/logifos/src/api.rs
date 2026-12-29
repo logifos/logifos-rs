@@ -521,6 +521,89 @@ pub fn render_latex(source: &str, options: Option<&Value>) -> Result<SvgResult, 
     )
 }
 
+/// MathJax's display style for a MathML document: display style when the
+/// root `math` asks for it (`display="block"` or `displaystyle="true"`) or
+/// wraps its content in a top-level `mstyle displaystyle="true"`, inline
+/// otherwise — MathJax renders a plain `<math>` inline, unlike the
+/// conversion's `displaystyle: true` default (rs#304).
+pub fn mathjax_display(source: &str) -> bool {
+    let Some(start) = source.find("<math") else {
+        return false;
+    };
+    let rest = &source[start..];
+    let Some(end) = rest.find('>') else {
+        return false;
+    };
+    let tag = &rest[..end];
+    if let Some(value) = attribute(tag, "displaystyle") {
+        return value == "true";
+    }
+    if let Some(value) = attribute(tag, "display") {
+        if value == "block" {
+            return true;
+        }
+        if value == "inline" {
+            return false;
+        }
+    }
+    let content = rest[end + 1..].trim_start();
+    if content
+        .get(..7)
+        .is_some_and(|head| head.eq_ignore_ascii_case("<mstyle"))
+    {
+        let mstyle = &content[..content.find('>').unwrap_or(content.len())];
+        if attribute(mstyle, "displaystyle").is_some_and(|value| value == "true") {
+            return true;
+        }
+    }
+    false
+}
+
+/// Writes the document's MathJax display style into a wire model's root
+/// `displaystyle` field, where the model carries one (rs#304): the wire's
+/// `parse` applies it for a request whose design profile is `mathjax`.
+pub fn apply_mathjax_display(source: &str, model: &mut Value) {
+    if let Some(fields) = model
+        .as_object_mut()
+        .and_then(|object| object.get_mut("fields"))
+        .and_then(Value::as_object_mut)
+    {
+        if fields.contains_key("displaystyle") {
+            fields.insert("displaystyle".into(), Value::Bool(mathjax_display(source)));
+        }
+    }
+}
+
+/// The value of an XML attribute in a start tag, lower-cased.
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    let bytes = tag.as_bytes();
+    let mut from = 0;
+    while let Some(at) = tag[from..].find(name) {
+        let start = from + at;
+        from = start + name.len();
+        let preceded = start > 0 && bytes[start - 1].is_ascii_whitespace();
+        let mut i = from;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if !preceded || i >= bytes.len() || bytes[i] != b'=' {
+            continue;
+        }
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || (bytes[i] != b'"' && bytes[i] != b'\'') {
+            return None;
+        }
+        let quote = bytes[i];
+        let value_start = i + 1;
+        let value_end = tag[value_start..].find(quote as char)? + value_start;
+        return Some(tag[value_start..value_end].to_ascii_lowercase());
+    }
+    None
+}
+
 /// `batch`: run `parse` and `render` items under one shared options block.
 pub fn batch(items: &[BatchItem], options: Option<&Value>) -> Result<BatchResult, ApiError> {
     let mut request = envelope("batch", options);
