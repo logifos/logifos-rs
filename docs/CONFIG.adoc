@@ -97,7 +97,12 @@ of its own:
   `scriptsizemultiplier` per scriptlevel capped at level 2 (floor 0.4 em),
   the display large operator's own italic correction, and MathJax's
   mmultiscripts placement (prescripts right-aligned after one script
-  space, postscripts left-aligned after the base's width).
+  space, postscripts left-aligned after the base's width);
+* a MathML `parse` with the profile writes the source's display convention
+  into the model root (rs#304): inline unless the root asks for
+  `display="block"` / `displaystyle="true"` or wraps its content in a
+  top-level `mstyle displaystyle="true"`, the way MathJax reads the
+  document (the conversion on its own carries `displaystyle: true`).
 
 Anything the design names explicitly keeps its own value. The preset leaves
 the default rendering (no profile) untouched.

@@ -148,9 +148,9 @@ fn execute(
     let text =
         std::str::from_utf8(source).map_err(|_| refusal("parse", "invalid_utf8".to_owned()))?;
     let mut model = convert_plurimath(text, kind).map_err(|failure| refused("parse", failure))?;
-    let display = settings.mathjax && kind == "mathml" && mathjax_display(text);
+    let display = settings.mathjax && kind == "mathml" && logifos::api::mathjax_display(text);
     if settings.mathjax && kind == "mathml" {
-        set_root_displaystyle(&mut model, display);
+        logifos::api::apply_mathjax_display(text, &mut model);
     }
     passed("parse", observations);
     let formula = formula_of(&model).map_err(|failure| refused("transform", failure))?;
@@ -163,90 +163,6 @@ fn execute(
         display,
         settings.mathjax,
     )
-}
-
-/// MathJax's display style for a MathML document: display style when the
-/// root `math` asks for it (`display="block"` or `displaystyle="true"`) or
-/// wraps its content in a top-level `mstyle displaystyle="true"`, inline
-/// otherwise — MathJax renders a plain `<math>` inline, unlike MathML
-/// Core's `displaystyle: true` default (rs#284).
-fn mathjax_display(source: &str) -> bool {
-    let Some(start) = source.find("<math") else {
-        return false;
-    };
-    let rest = &source[start..];
-    let Some(end) = rest.find('>') else {
-        return false;
-    };
-    let tag = &rest[..end];
-    if let Some(value) = attribute(tag, "displaystyle") {
-        return value == "true";
-    }
-    if let Some(value) = attribute(tag, "display") {
-        if value == "block" {
-            return true;
-        }
-        if value == "inline" {
-            return false;
-        }
-    }
-    let content = rest[end + 1..].trim_start();
-    if content
-        .get(..7)
-        .is_some_and(|head| head.eq_ignore_ascii_case("<mstyle"))
-    {
-        let mstyle = &content[..content.find('>').unwrap_or(content.len())];
-        if attribute(mstyle, "displaystyle").is_some_and(|value| value == "true") {
-            return true;
-        }
-    }
-    false
-}
-
-/// The value of an XML attribute in a start tag, lower-cased.
-fn attribute(tag: &str, name: &str) -> Option<String> {
-    let bytes = tag.as_bytes();
-    let mut from = 0;
-    while let Some(at) = tag[from..].find(name) {
-        let start = from + at;
-        from = start + name.len();
-        let preceded = start > 0 && bytes[start - 1].is_ascii_whitespace();
-        let mut i = from;
-        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if !preceded || i >= bytes.len() || bytes[i] != b'=' {
-            continue;
-        }
-        i += 1;
-        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i >= bytes.len() || (bytes[i] != b'"' && bytes[i] != b'\'') {
-            return None;
-        }
-        let quote = bytes[i];
-        let value_start = i + 1;
-        let value_end = tag[value_start..].find(quote as char)? + value_start;
-        return Some(tag[value_start..value_end].to_ascii_lowercase());
-    }
-    None
-}
-
-/// Plurimath's conversion carries `displaystyle: true` for every `<math>`
-/// (MathML Core's root default), which would override a layout option;
-/// the mathjax-profile canon writes the document's own display style into
-/// the root field instead.
-fn set_root_displaystyle(model: &mut Value, display: bool) {
-    if let Some(fields) = model
-        .as_object_mut()
-        .and_then(|object| object.get_mut("fields"))
-        .and_then(Value::as_object_mut)
-    {
-        if fields.contains_key("displaystyle") {
-            fields.insert("displaystyle".into(), Value::Bool(display));
-        }
-    }
 }
 
 /// A plurimath conversion refusal as one observation: its stable error code
@@ -501,7 +417,8 @@ fn render(
 
 #[cfg(test)]
 mod tests {
-    use super::{attribute, bounded_detail, mathjax_display};
+    use super::bounded_detail;
+    use logifos::api::mathjax_display;
 
     #[test]
     fn mathjax_display_follows_the_sources_display_convention() {
@@ -517,7 +434,6 @@ mod tests {
             "<math><mstyle displaystyle=\"false\"><mfrac/></mstyle></math>"
         ));
         assert!(!mathjax_display("<math display=\"inline\"><mfrac/></math>"));
-        assert_eq!(attribute("<math displaystyle=\"true\">", "display"), None);
     }
 
     #[test]

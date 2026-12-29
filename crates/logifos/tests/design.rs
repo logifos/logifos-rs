@@ -233,6 +233,70 @@ fn the_mathjax_profile_applies_on_the_wire() {
     }
 }
 
+/// Under the mathjax profile the parse boundary writes the source's MathML
+/// display convention into the model root (rs#304): a plain and a
+/// display="inline" document parse inline, so `api::render_mathml` (and the
+/// CLI) lay them out like MathJax without the caller imitating the harness.
+#[test]
+fn the_mathjax_profile_parse_applies_the_sources_display_convention() {
+    fn root_displaystyle(source: &str, options: Value) -> Option<bool> {
+        let request = json!({
+            "abi_version": 1, "schema_version": 1, "op": "parse",
+            "options": options, "format": "mathml", "source": source,
+        });
+        let reply = request_json(request.to_string().as_bytes());
+        assert_eq!(reply["ok"], true, "parse failed: {reply}");
+        reply["result"]["model"]["fields"]["displaystyle"].as_bool()
+    }
+    let profile = json!({"design": {"version": 1, "profile": "mathjax"}});
+    for source in [
+        "<math><msup><mi>x</mi><mn>2</mn></msup></math>",
+        "<math display=\"inline\"><msup><mi>x</mi><mn>2</mn></msup></math>",
+    ] {
+        assert_eq!(
+            root_displaystyle(source, profile.clone()),
+            Some(false),
+            "{source}"
+        );
+        // Without the profile the conversion's displaystyle default stays.
+        assert_eq!(root_displaystyle(source, json!({})), Some(true), "{source}");
+    }
+    for source in [
+        "<math display=\"block\"><msup><mi>x</mi><mn>2</mn></msup></math>",
+        "<math displaystyle=\"true\"><msup><mi>x</mi><mn>2</mn></msup></math>",
+        "<math><mstyle displaystyle=\"true\"><msup><mi>x</mi><mn>2</mn></msup></mstyle></math>",
+    ] {
+        assert_eq!(
+            root_displaystyle(source, profile.clone()),
+            Some(true),
+            "{source}"
+        );
+    }
+
+    // The same normalization reaches the typed render_mathml entry.
+    let font = font();
+    let options = json!({
+        "fonts": [{"id": "main", "sha256": format!("{:x}", Sha256::digest(&font)),
+                   "bytes_base64": STANDARD.encode(&font), "face_index": 0}],
+        "fallback_order": ["main"],
+        "design": {"version": 1, "profile": "mathjax"},
+    });
+    let inline = logifos::api::render_mathml(
+        "<math><msup><mi>x</mi><mn>2</mn></msup></math>",
+        Some(&options),
+    )
+    .expect("inline render");
+    let shown = logifos::api::render_mathml(
+        "<math displaystyle=\"true\"><msup><mi>x</mi><mn>2</mn></msup></math>",
+        Some(&options),
+    )
+    .expect("display render");
+    assert_ne!(
+        inline.svg, shown.svg,
+        "the display convention reaches the layout"
+    );
+}
+
 /// Unknown names, bad values and unknown keys refuse with their paths.
 #[test]
 fn bad_names_and_values_refuse_with_paths() {

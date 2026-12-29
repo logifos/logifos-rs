@@ -78,7 +78,7 @@ wire's shape exits 1.
 | `--display inline\|block` | The wire's `display` option. |
 | `--alt-text none\|mathml\|latex\|speech\|speech-ssml` | The wire's `design.alt_text`: the SVG `<desc>` and accessible `aria-label` (absent: neither is emitted). `speech-ssml` writes the SSML document with a `<mark>` per node path into the `<desc>`. |
 | `--explorer` | The wire's `design.explorer`: group the glyph layer per Formula node (`<g data-logifos-node="n/…">`, the speech marks' paths) for a keyboard explorer. |
-| `--profile mathjax` | The wire's `design.profile`: the MathJax 4 layout preset (`docs/CONFIG.adoc`). |
+| `--profile mathjax` | The wire's `design.profile`: the MathJax 4 layout preset (`docs/CONFIG.adoc`); a MathML source is read in MathJax's display convention (inline unless the root asks for `display="block"`). |
 | `--font-size-px <n>` | The wire's `font_size_px` (positive). |
 | `--color <#rrggbb>` | The wire's `color`. |
 | `--receipt [<file.json>]` | Render: write the render receipt to `<file.json>`, or beside the SVG as `<output>.receipt.json` when no path is given (needs `-o`). Batch: write `<stem>.receipt.json` beside each rendered SVG (no path). |

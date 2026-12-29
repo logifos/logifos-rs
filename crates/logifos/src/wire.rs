@@ -802,7 +802,7 @@ fn execute(
         "parse" => {
             let source = text(&request["source"], "/source")?;
             let format = text(&request["format"], "/format")?;
-            return parse_source(source, format);
+            return parse_source(source, format, design.design.mathjax());
         }
         "render" if font_count == 0 => return Err(fail("MISSING_FONT", "/options/fonts")),
         "render" => {
@@ -848,11 +848,13 @@ fn execute(
 }
 
 /// The conversion of one source through plurimath's facade: `parse`'s result
-/// shape, shared by the single request and a batch item.
-fn parse_source(source: &str, format: &str) -> Result<Value> {
+/// shape, shared by the single request and a batch item. Under the mathjax
+/// design profile the model root takes the source's MathML display
+/// convention (rs#304), as MathJax reads it.
+fn parse_source(source: &str, format: &str, mathjax: bool) -> Result<Value> {
     // The conversion is plurimath's: its facade parses the notation
     // into the Formula model this boundary re-exports (rs#211).
-    let model = plurimath_facade::parse(source, format).map_err(|error| {
+    let mut model = plurimath_facade::parse(source, format).map_err(|error| {
         let mut failure = fail("INVALID_SOURCE", "/source");
         let message = error
             .get("message")
@@ -861,6 +863,9 @@ fn parse_source(source: &str, format: &str) -> Result<Value> {
         failure.message = bounded_message(format!("parse failed: {message}"));
         failure
     })?;
+    if mathjax && format == "mathml" {
+        crate::api::apply_mathjax_display(source, &mut model);
+    }
     Ok(json!({"model": model, "formula_contract": formula_contract_value()}))
 }
 
@@ -899,7 +904,11 @@ fn batch_item(
             if source.len() > limits.get("source_bytes") {
                 return Err(fail("RESOURCE_LIMIT", "/source"));
             }
-            parse_source(source, text(&item["format"], "/format")?)
+            parse_source(
+                source,
+                text(&item["format"], "/format")?,
+                design.design.mathjax(),
+            )
         }
         _ => {
             object(&item["formula"], "/formula")?;
