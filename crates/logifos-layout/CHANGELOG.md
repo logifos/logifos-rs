@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- MathJax profile: STIX Two per-glyph italic corrections in token widths (rs#294); 2026-12-29 conformance receipt
 - Mathjax fraction: spell the extent locals out
 - MathJax profile: design preset with TeX-class row spacing and TeX fractions (rs#284)
 - Group the glyph layer per Formula node behind design.explorer (rs#266)
