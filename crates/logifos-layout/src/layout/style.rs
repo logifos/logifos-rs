@@ -27,6 +27,9 @@ pub struct ResolvedStyle {
     pub display: bool,
     /// MathML math-shift compact; selects the cramped superscript constant.
     pub cramped: bool,
+    /// MathJax's `texprimestyle`: a subscript child of msub, msubsup or
+    /// mmultiscripts, whose nested superscripts take MathJax's `sup3` shift.
+    pub prime: bool,
     /// The inherited mathcolor; glyphs carry it to the painter.
     pub color: Option<MathColor>,
     /// The mstyle floor the script-size scaling never drops below.
@@ -57,6 +60,7 @@ impl LayoutOptions {
             script_level: i16::from(self.script_level),
             display: self.display,
             cramped: false,
+            prime: false,
             color: None,
             variant: None,
             script_min_size_px: None,
@@ -134,9 +138,13 @@ impl ResolvedStyle {
         }
         let scaled = self.font_size_px
             * depth_scale(fonts, self.script_level, level, self.script_size_multiplier)?;
-        // Core 3.1.4: the script-size scaling stops at scriptminsize.
+        // Core 3.1.4: the script-size scaling stops at scriptminsize. The
+        // mathjax profile supplies MathJax's default 0.4 em floor.
         let font_size_px = match self.script_min_size_px {
             Some(min) => scaled.max(min),
+            None if fonts.design().mathjax() && level != 0 => {
+                scaled.max(crate::mathjax::SCRIPT_MINSIZE * self.base_font_size_px)
+            }
             None => scaled,
         };
         if !font_size_px.is_finite() || font_size_px <= 0.0 || font_size_px > 4096.0 {
@@ -192,6 +200,9 @@ fn schedule(fonts: &mut FontProvider, level: u8) -> Result<f64, LayoutError> {
     if level == 0 {
         return Ok(1.0);
     }
+    if fonts.design().mathjax() {
+        return Ok(mathjax_factor(i16::from(level), None));
+    }
     let (first, second) = script_percents(fonts);
     if !(1..=100).contains(&first) {
         return Err(LayoutError::InvalidMathConstants);
@@ -209,6 +220,19 @@ fn schedule(fonts: &mut FontProvider, level: u8) -> Result<f64, LayoutError> {
     Ok(factor)
 }
 
+/// MathJax's script scaling (its `getScale`): `scriptsizemultiplier`
+/// (default 1/sqrt(2)) raised to the scriptlevel capped at 2, floored at
+/// `scriptminsize`.
+fn mathjax_factor(level: i16, multiplier: Option<f64>) -> f64 {
+    let multiplier = multiplier.unwrap_or(crate::mathjax::SCRIPTSIZE_MULTIPLIER);
+    let factor = multiplier.powi(i32::from(level.min(2)));
+    if level != 0 && factor < crate::mathjax::SCRIPT_MINSIZE {
+        crate::mathjax::SCRIPT_MINSIZE
+    } else {
+        factor
+    }
+}
+
 /// Core 4.5 computes the scale between inherited and specified depths. Negative
 /// depths grow the font; they are not clamped to zero or treated as absolutes.
 fn depth_scale(
@@ -220,12 +244,17 @@ fn depth_scale(
     if from == to {
         return Ok(1.0);
     }
-    // Core 3.1.4: an authored scriptsizemultiplier replaces the face's MATH
-    // constants for every scriptlevel step.
     if let Some(multiplier) = multiplier {
         if !multiplier.is_finite() || multiplier <= 0.0 {
             return Err(LayoutError::InvalidOptions);
         }
+    }
+    if fonts.design().mathjax() {
+        return Ok(mathjax_factor(to, multiplier) / mathjax_factor(from, multiplier));
+    }
+    // Core 3.1.4: an authored scriptsizemultiplier replaces the face's MATH
+    // constants for every scriptlevel step.
+    if let Some(multiplier) = multiplier {
         return Ok(multiplier.powi(i32::from(to) - i32::from(from)));
     }
     let (a, b) = (from.min(to), from.max(to));

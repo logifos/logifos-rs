@@ -232,3 +232,57 @@ fn resolves_source_text_markers_and_folds_fence_whitespace() {
         ])
     );
 }
+
+#[test]
+fn integral_limits_decode_as_scripts_and_sum_limits_as_under_over() {
+    let integral = json!({
+        "class": "Math::Function::Int",
+        "fields": {
+            "parameter_one": symbol(json!("a")),
+            "parameter_two": symbol(json!("b")),
+            "parameter_three": symbol(json!("x")),
+        }
+    });
+    assert_eq!(
+        convert(integral).unwrap(),
+        Formula::Sequence(vec![
+            Formula::SubSup(
+                Box::new(Formula::Operator("∫".into())),
+                Box::new(Formula::Symbol("a".into())),
+                Box::new(Formula::Symbol("b".into())),
+            ),
+            Formula::Symbol("x".into()),
+        ])
+    );
+    let sum = json!({
+        "class": "Math::Function::Sum",
+        "fields": {
+            "parameter_one": symbol(json!("i")),
+            "parameter_two": symbol(json!("n")),
+            "parameter_three": Value::Null,
+        }
+    });
+    assert_eq!(
+        convert(sum).unwrap(),
+        Formula::Sequence(vec![Formula::UnderOver(
+            Box::new(Formula::Operator("∑".into())),
+            Box::new(Formula::Symbol("i".into())),
+            Box::new(Formula::Symbol("n".into())),
+        )])
+    );
+    let oint = json!({
+        "class": "Math::Function::Oint",
+        "fields": {
+            "parameter_one": symbol(json!("a")),
+            "parameter_two": Value::Null,
+            "parameter_three": Value::Null,
+        }
+    });
+    assert_eq!(
+        convert(oint).unwrap(),
+        Formula::Sequence(vec![Formula::Subscript(
+            Box::new(Formula::Operator("∮".into())),
+            Box::new(Formula::Symbol("a".into())),
+        )])
+    );
+}

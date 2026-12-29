@@ -542,13 +542,17 @@ fn build<'a>(
 }
 
 /// Core 3.4.4: a script gains a math-depth level and compact displaystyle;
-/// the subscript is also math-shift compact.
+/// the subscript is also math-shift compact. MathJax's prime style marks
+/// the subscript child of msub, msubsup and mmultiscripts.
 fn script_styles(
     fonts: &mut FontProvider,
     style: ResolvedStyle,
 ) -> Result<(ResolvedStyle, ResolvedStyle), LayoutError> {
     Ok((
-        style.raise(fonts, 1, true)?,
+        ResolvedStyle {
+            prime: true,
+            ..style.raise(fonts, 1, true)?
+        },
         style.raise(fonts, 1, style.cramped)?,
     ))
 }
@@ -589,6 +593,7 @@ fn movable(base: &Node<'_>, style: ResolvedStyle, fonts: &mut FontProvider) -> b
 #[allow(clippy::too_many_arguments)]
 fn scripted_pair<'a>(
     base: Node<'a>,
+    base_info: scripts::MathjaxBase,
     sub: Option<&'a Formula>,
     sup: Option<&'a Formula>,
     fonts: &mut FontProvider,
@@ -628,6 +633,10 @@ fn scripted_pair<'a>(
         Vec::new(),
         fonts,
         style,
+        lowered.font_size_px,
+        raised.font_size_px,
+        base_info,
+        scripts::ScriptsKind::SubSup,
     )
 }
 
@@ -831,6 +840,7 @@ fn build_construct<'a>(
             fraction::bevelled(numerator, denominator, fonts, style, path)
         }
         Formula::Superscript(base, script) => {
+            let base_info = scripts::mathjax_base(base, style, fonts);
             let base = build(base, fonts, style, budget, depth + 1, &child_path(path, 0))?;
             let raised = style.raise(fonts, 1, style.cramped)?;
             let script = build(
@@ -841,11 +851,15 @@ fn build_construct<'a>(
                 depth + 1,
                 &child_path(path, 1),
             )?;
-            scripts::superscript(base, script, fonts, style)
+            scripts::superscript(base, script, fonts, style, raised.font_size_px, base_info)
         }
         Formula::Subscript(base, script) => {
+            let base_info = scripts::mathjax_base(base, style, fonts);
             let base = build(base, fonts, style, budget, depth + 1, &child_path(path, 0))?;
-            let lowered = style.raise(fonts, 1, true)?;
+            let lowered = ResolvedStyle {
+                prime: true,
+                ..style.raise(fonts, 1, true)?
+            };
             let script = build(
                 script,
                 fonts,
@@ -854,12 +868,14 @@ fn build_construct<'a>(
                 depth + 1,
                 &child_path(path, 1),
             )?;
-            scripts::subscript(base, script, fonts, style)
+            scripts::subscript(base, script, fonts, style, lowered.font_size_px, base_info)
         }
         Formula::SubSup(base, sub, sup) => {
+            let base_info = scripts::mathjax_base(base, style, fonts);
             let base = build(base, fonts, style, budget, depth + 1, &child_path(path, 0))?;
             scripted_pair(
                 base,
+                base_info,
                 Some(sub.as_ref()),
                 Some(sup.as_ref()),
                 fonts,
@@ -874,7 +890,9 @@ fn build_construct<'a>(
             postscripts,
             prescripts,
         } => {
+            let base_info = scripts::mathjax_base(base, style, fonts);
             let base = build(base, fonts, style, budget, depth + 1, &child_path(path, 0))?;
+            let (lowered, raised) = script_styles(fonts, style)?;
             // After the base come the post-script pairs, then the pre-script
             // pairs; a pair's subscript is child 0 and its superscript 1.
             let prescript_offset = 1 + postscripts.len();
@@ -883,7 +901,6 @@ fn build_construct<'a>(
                     .iter()
                     .enumerate()
                     .map(|(index, pair)| {
-                        let (lowered, raised) = script_styles(fonts, style)?;
                         let pair_path = child_path(path, offset + index);
                         let mut one = |child: &'a Option<Box<Formula>>, at: usize, style| {
                             child
@@ -909,12 +926,26 @@ fn build_construct<'a>(
             };
             let post = script(postscripts, 1)?;
             let pre = script(prescripts.as_deref().unwrap_or(&[]), prescript_offset)?;
-            scripts::multi(base, post, pre, fonts, style)
+            scripts::multi(
+                base,
+                post,
+                pre,
+                fonts,
+                style,
+                lowered.font_size_px,
+                raised.font_size_px,
+                base_info,
+                scripts::ScriptsKind::MultiScripts,
+            )
         }
         Formula::Under(base, under) => {
+            let base_info = scripts::mathjax_base(base, style, fonts);
             let base = build(base, fonts, style, budget, depth + 1, &child_path(path, 0))?;
             if movable(&base, style, fonts) {
-                let lowered = style.raise(fonts, 1, true)?;
+                let lowered = ResolvedStyle {
+                    prime: true,
+                    ..style.raise(fonts, 1, true)?
+                };
                 let under = build(
                     under,
                     fonts,
@@ -923,7 +954,14 @@ fn build_construct<'a>(
                     depth + 1,
                     &child_path(path, 1),
                 )?;
-                return scripts::subscript(base, under, fonts, style);
+                return scripts::subscript(
+                    base,
+                    under,
+                    fonts,
+                    style,
+                    lowered.font_size_px,
+                    base_info,
+                );
             }
             let raised = style.raise(fonts, 1, style.cramped)?;
             let under = build(
@@ -937,6 +975,7 @@ fn build_construct<'a>(
             limits::limits(base, Some(under), None, false, fonts, style)
         }
         Formula::Over(base, over) => {
+            let base_info = scripts::mathjax_base(base, style, fonts);
             let base_style = ResolvedStyle {
                 cramped: style.cramped || accent,
                 ..style
@@ -952,7 +991,14 @@ fn build_construct<'a>(
             if movable(&base, style, fonts) {
                 let raised = style.raise(fonts, 1, style.cramped)?;
                 let over = build(over, fonts, raised, budget, depth + 1, &child_path(path, 1))?;
-                return scripts::superscript(base, over, fonts, style);
+                return scripts::superscript(
+                    base,
+                    over,
+                    fonts,
+                    style,
+                    raised.font_size_px,
+                    base_info,
+                );
             }
             let over_at = over_style(fonts, style, accent)?;
             let over = build(
@@ -966,6 +1012,7 @@ fn build_construct<'a>(
             limits::limits(base, None, Some(over), accent, fonts, style)
         }
         Formula::UnderOver(base, under, over) => {
+            let base_info = scripts::mathjax_base(base, style, fonts);
             let base_style = ResolvedStyle {
                 cramped: style.cramped || accent,
                 ..style
@@ -981,6 +1028,7 @@ fn build_construct<'a>(
             if movable(&base, style, fonts) {
                 return scripted_pair(
                     base,
+                    base_info,
                     Some(under.as_ref()),
                     Some(over.as_ref()),
                     fonts,

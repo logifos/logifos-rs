@@ -15,7 +15,21 @@ glyph outlines once in `<defs>` and places them with `<use href="#gN" x y>`
 profile's italic corrections are MathJax's STIX Two per-glyph values
 (`crates/logifos-layout/src/mathjax_ic.rs`, rs#294) in place of the face's
 MATH-table corrections, and every token carries its correction inside its
-width the way MathJax composes rows.
+width the way MathJax composes rows (the integral family's face advance
+already contains its ic, so none is added there). The profile's script geometry is
+MathJax's (rs#295): the shifts from MathJax's font parameters
+(`sup1`/`sup2`/`sup3` 0.413/0.363/0.289, `sub1`/`sub2` 0.15/0.247,
+`sup_drop` 0.386, `sub_drop` 0.05, `x_height` 0.479, `rule_thickness`
+0.068), the sub/sup pair's three-rule minimum separation with the 4/5
+x-height raise, the 0.033 em `extra_ic` on scripted base widths and the
+adjusted italic correction (1.05 ic + 0.05 em) for paired scripts, the
+1/sqrt(2) `scriptsizemultiplier` per scriptlevel capped at level 2, the
+`prime` style of a subscript's nested superscripts, the display large
+operator's own italic corrections, and MathJax's mmultiscripts placement
+(prescripts right-aligned after one script space, postscripts
+left-aligned after the base's width). Plurimath's script-form big
+operators (`Int`, `Oint`) decode as sub/superscripts, matching its MathML
+writer, while `Sum` and `Prod` keep under/over limits.
 
 Conformance canon for the profile (rs#284): `logifos-corpus --canon mathjax
 --profile mathjax` renders the `mathjax` profile canon under

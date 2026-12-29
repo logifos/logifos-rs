@@ -1,0 +1,28 @@
+//! MathJax 4.1.3's font parameters for the `mathjax` profile, in em: the
+//! defaults of `FontData.defaultParams` with the STIX Two Math font
+//! package's overrides (`x_height`, `rule_thickness`, `surd_height`,
+//! `separation_factor`). These are MathJax's TeX-spacing parameters, not
+//! OpenType MATH-table constants.
+
+/// `x_height` (STIX Two Math package override).
+pub(crate) const X_HEIGHT: f64 = 0.479;
+
+/// `rule_thickness` (STIX Two Math package override).
+pub(crate) const RULE_THICKNESS: f64 = 0.068;
+
+pub(crate) const SUP1: f64 = 0.413;
+pub(crate) const SUP2: f64 = 0.363;
+pub(crate) const SUP3: f64 = 0.289;
+pub(crate) const SUB1: f64 = 0.15;
+pub(crate) const SUB2: f64 = 0.247;
+pub(crate) const SUP_DROP: f64 = 0.386;
+pub(crate) const SUB_DROP: f64 = 0.05;
+
+/// The extra width MathJax adds to a scripted base's advance.
+pub(crate) const EXTRA_IC: f64 = 0.033;
+
+/// `scriptsizemultiplier`: MathJax's default is 1/sqrt(2).
+pub(crate) const SCRIPTSIZE_MULTIPLIER: f64 = std::f64::consts::FRAC_1_SQRT_2;
+
+/// `scriptminsize`, in em of the root size.
+pub(crate) const SCRIPT_MINSIZE: f64 = 0.4;
