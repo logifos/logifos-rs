@@ -100,6 +100,23 @@ function gradingFonts() {
   return fonts.filter((id) => !onlyFont || id === onlyFont);
 }
 
+// The MathML element names a source document uses (lowercased, namespace
+// prefix dropped; <math> and <mrow> carry no construct of their own and are
+// left out), and the document's leading construct: the outermost first
+// element after <math> and <mrow>. The receipt's below-99 % breakdown is
+// tallied from these, so every receipt shows which constructs remain.
+function sourceConstructs(text) {
+  const elements = new Set();
+  let leading = null;
+  for (const match of text.matchAll(/<([A-Za-z][\w:.-]*)(?=[\s/>])/g)) {
+    const name = match[1].replace(/^.*:/, '').toLowerCase();
+    if (name === 'math' || name === 'mrow') continue;
+    elements.add(name);
+    if (leading === null) leading = name;
+  }
+  return { elements: [...elements], leading };
+}
+
 function mathmlCases(corpus) {
   const manifestPath = join(corporaRoot, corpus, 'manifest.json');
   if (!existsSync(manifestPath)) throw new Error(`${corpus}: no manifest; run the canon renderers first`);
@@ -110,7 +127,12 @@ function mathmlCases(corpus) {
     .map((item) => {
       const bytes = readFileSync(join(corporaRoot, corpus, item.path));
       if (sha256(bytes) !== item.sha256) throw new Error(`${corpus}/${item.id}: corpus hash mismatch`);
-      return { corpus, id: item.id, key: `${corpus}__${flat(item.id)}` };
+      return {
+        corpus,
+        id: item.id,
+        key: `${corpus}__${flat(item.id)}`,
+        constructs: sourceConstructs(bytes.toString('utf8')),
+      };
     });
 }
 
@@ -339,6 +361,51 @@ async function rowFor(corpus, font, mathjaxFont, cases, logifosProfile = 'defaul
   };
 }
 
+const TOP_CONSTRUCTS = 15;
+
+// The below-99 % construct breakdown as Markdown: for each variant, the
+// elements whose documents fall below 99 % and the leading constructs doing
+// so, ranked by the below-99 % count (elements with none are omitted).
+function breakdownMarkdown(receipt) {
+  const breakdown = receipt.breakdown ?? {};
+  const variants = Object.keys(breakdown).filter((variant) =>
+    Object.values(breakdown[variant].by_element).some((entry) => entry.below_99 > 0),
+  );
+  if (variants.length === 0) return [];
+  const label = (variant) => {
+    const [mathjaxFont, profile] = variant.includes('/') ? variant.split('/') : [variant, 'default'];
+    return `MathJax ${mathjaxFont === 'mathjax' ? 'own fonts' : 'STIX Two'}, logifos ${profile === 'mathjax' ? 'mathjax profile' : 'default'}`;
+  };
+  const table = (entries) => [
+    '| construct | documents | below 99 % | below 95 % | share below 99 % |',
+    '| --- | ---: | ---: | ---: | ---: |',
+    ...entries
+      .filter(([, entry]) => entry.below_99 > 0)
+      .slice(0, TOP_CONSTRUCTS)
+      .map(([name, entry]) => `| ${name} | ${entry.documents} | ${entry.below_99} | ${entry.below_95} | ${entry.share_below_99} |`),
+  ];
+  const lines = [
+    '## Below 99 % by construct',
+    '',
+    'Counts from the corpus sources for every compared document: for each MathML element a document uses (a document can use several), how many of those documents fall below 99 % and below 95 % ink agreement; and the same tally by the document\'s leading construct (its outermost first element after <math> and <mrow>). Elements with no below-99 % document are omitted; each list is ranked by the below-99 % count and shows at most ' + TOP_CONSTRUCTS + '.',
+  ];
+  for (const variant of variants) {
+    lines.push(
+      '',
+      `### ${label(variant)}`,
+      '',
+      'By element:',
+      '',
+      ...table(Object.entries(breakdown[variant].by_element)),
+      '',
+      'By leading construct:',
+      '',
+      ...table(Object.entries(breakdown[variant].by_leading)),
+    );
+  }
+  return lines;
+}
+
 function markdown(receipt) {
   const { engines, rasterizer, px_per_em, dilation_px, corpora: rows, totals } = receipt;
   const label = (mathjaxFont) => (mathjaxFont === 'mathjax' ? 'own (NewCM)' : 'STIX Two (same face)');
@@ -361,6 +428,7 @@ function markdown(receipt) {
     '| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
     ...rows.map(line),
     ...Object.entries(totals).map(([variant, total]) => totalLine(variant, total)),
+    ...breakdownMarkdown(receipt),
     '',
     `Rasterizer: ${rasterizer.package} ${rasterizer.version}; platform ${receipt.platform.os} ${receipt.platform.arch}; node ${receipt.platform.node}.`,
   ].join('\n');
@@ -369,6 +437,7 @@ function markdown(receipt) {
 const started = new Date();
 const summaries = [];
 const rowsByVariant = {};
+const constructsByCase = new Map();
 // The default canon under corpus/canon/logifos/<font>/ is always read; the
 // mathjax-profile canon (corpus/canon/logifos-mathjax/<font>/, rendered with
 // profile: "mathjax" and MathJax's display convention, rs#284) joins the
@@ -382,6 +451,7 @@ const variantKey = (mathjaxFont, profile) => (profile === 'default' ? mathjaxFon
 for (const corpus of corpora()) {
   const cases = mathmlCases(corpus);
   if (cases.length === 0) continue;
+  for (const item of cases) constructsByCase.set(`${corpus}\0${item.id}`, item.constructs);
   for (const font of gradingFonts()) {
     for (const logifosProfile of profilesFor(font)) {
       for (const mathjaxFont of mathjaxFontsFor(font)) {
@@ -427,6 +497,45 @@ const totals = Object.fromEntries(
     .filter((variant) => rowsByVariant[variant].length > 0)
     .map((variant) => [variant, totalFor(variant)]),
 );
+// Below-99 % documents attributed to the constructs their corpus sources use:
+// `by_element` counts each compared document once per MathML element it uses
+// (a document can use several), `by_leading` once under its outermost first
+// construct. Each entry carries the documents, the below-99 % and below-95 %
+// counts and the below-99 % share.
+function breakdownFor(variantRows) {
+  const byElement = new Map();
+  const byLeading = new Map();
+  const bump = (map, key, agreement) => {
+    const entry = map.get(key) ?? { documents: 0, below_99: 0, below_95: 0 };
+    entry.documents += 1;
+    if (agreement < 0.99) entry.below_99 += 1;
+    if (agreement < 0.95) entry.below_95 += 1;
+    map.set(key, entry);
+  };
+  for (const row of variantRows) {
+    const constructs = constructsByCase.get(`${row.corpus}\0${row.id}`);
+    if (!constructs) continue;
+    for (const element of constructs.elements) bump(byElement, element, row.agreement);
+    bump(byLeading, constructs.leading ?? '(none)', row.agreement);
+  }
+  const ranked = (map) =>
+    Object.fromEntries(
+      [...map.entries()]
+        .map(([key, value]) => [key, { ...value, share_below_99: round(value.below_99 / value.documents) }])
+        .sort(
+          (a, b) =>
+            b[1].below_99 - a[1].below_99 ||
+            b[1].documents - a[1].documents ||
+            a[0].localeCompare(b[0]),
+        ),
+    );
+  return { by_element: ranked(byElement), by_leading: ranked(byLeading) };
+}
+const breakdown = Object.fromEntries(
+  Object.keys(rowsByVariant)
+    .filter((variant) => rowsByVariant[variant].length > 0)
+    .map((variant) => [variant, breakdownFor(rowsByVariant[variant])]),
+);
 const receipt = {
   format_version: 1,
   date: started.toISOString(),
@@ -439,6 +548,7 @@ const receipt = {
   ink_alpha: INK_ALPHA,
   max_raster_pixels: MAX_RASTER_PIXELS,
   totals,
+  breakdown,
   corpora: summaries,
 };
 const outBase = join(here, out);

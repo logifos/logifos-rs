@@ -70,7 +70,12 @@ Conformance canon for the profile (rs#284): `logifos-corpus --canon mathjax
 MathJax's display style (inline unless the root asks for `display="block"` /
 `displaystyle="true"` or wraps its content in a top-level `mstyle
 displaystyle="true"`), and `benchmarks/sota/conformance.mjs` adds the
-profile rows beside the default ones.
+profile rows beside the default ones. The receipt also carries a
+below-99 % construct breakdown (rs#317): for every variant, the compared
+documents that use each MathML element of their corpus source (and the same
+tally by the document's leading construct), how many of those fall below
+99 % and 95 % ink agreement and the below-99 % share, in `breakdown` of the
+JSON and a ranked Markdown section.
 
 Refusal lists (rs#264): `logifos-corpus --reference` now lists every refused
 document under `refusals` in the report (format version 2) — corpus, font,
