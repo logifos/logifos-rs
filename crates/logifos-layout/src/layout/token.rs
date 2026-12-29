@@ -196,7 +196,7 @@ fn display_operator<'a>(
             let height = subtract(total, depth)?;
             let tree = BoxTree::leaf(
                 Metrics::new(piece.glyph.advance_px, height, depth)?,
-                piece.ink_bounds.clone(),
+                piece.ink_bounds,
             );
             let glyphs = vec![PlacedGlyph {
                 character,
