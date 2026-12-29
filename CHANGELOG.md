@@ -64,6 +64,20 @@ of the fraction box, and MathJax's `texprimestyle` — the radicand of a
 radical and the denominator of a fraction — gives their nested
 superscripts the `sup3` shift (0.289 em).
 
+The profile's stretchy fences are MathJax's (rs#298): a row with more than
+one live child stretches each fence to the box extents of its non-fence
+children (all children when every live child is a fence), the target
+`2 * max(h - 0.25, d + 0.25)` em about the 0.25 em axis when `symmetric`
+(the dictionary default for fences) or `h + d` when `symmetric="false"`,
+eased by `delimiterfactor` 0.901 and `delimitershortfall` 0.3 em to
+`max(C * 0.901, C - 0.3)`; the first fixed size variant reaching the target
+is drawn centred on the axis, the largest variant where no assembly exists,
+and a taller fence is assembled from the OpenType MATH table's top, bottom,
+middle (`{ }`) and extender parts: the box from the base glyph's ink heights
+and the extender's advance, the extender glyph scaled to 1.5 times the gap
+the 0.07 em `VFUZZ` overlaps leave; a `stretchy="false"` fence keeps its
+glyph, centred on the axis.
+
 Conformance canon for the profile (rs#284): `logifos-corpus --canon mathjax
 --profile mathjax` renders the `mathjax` profile canon under
 `corpus/canon/logifos-mathjax/<font>/`, laying each MathML document out in

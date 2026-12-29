@@ -330,6 +330,23 @@ pub struct ResolvedStretch {
     pub min_connector_overlap: u16,
 }
 
+/// The stretch data the first face defining `character` offers along one
+/// direction: every fixed size variant and the assembly, in design units
+/// (the OpenType MATH table's glyph construction). MathJax's delimiter data
+/// mirrors it: the variant advances are its `sizes`, and the assembly parts
+/// map to its `stretch` pieces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StretchConstruction {
+    pub resource_id: String,
+    pub identity: FontIdentity,
+    /// The character's own glyph in that face.
+    pub glyph_id: u16,
+    pub units_per_em: u16,
+    pub variants: Vec<GlyphVariant>,
+    pub assembly: Option<GlyphAssembly>,
+    pub min_connector_overlap: u16,
+}
+
 /// One glyph stretched along its direction to at least the target extent.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StretchedGlyph {
@@ -564,6 +581,52 @@ impl FontProvider {
         Err(FontError::new(FontErrorKind::MissingGlyph).with_char(character))
     }
 
+    /// The first face whose MATH table defines a stretch construction for
+    /// `character` along `direction`, with every fixed variant and the
+    /// assembly. Unlike [`Self::resolve_stretch`] nothing is selected here:
+    /// the caller (the mathjax profile's fence geometry) chooses the piece.
+    pub fn stretch_construction(
+        &mut self,
+        character: char,
+        direction: Direction,
+    ) -> Option<StretchConstruction> {
+        for (i, (id, font)) in self.faces.iter().enumerate() {
+            let Some(glyph) = font.glyph_id(character) else {
+                continue;
+            };
+            let Some(construction) = font.math.construction(glyph, direction) else {
+                continue;
+            };
+            let result = StretchConstruction {
+                resource_id: id.clone(),
+                identity: font.identity.clone(),
+                glyph_id: glyph,
+                units_per_em: font.metrics.units_per_em,
+                variants: construction.variants.clone(),
+                assembly: construction.assembly.clone(),
+                min_connector_overlap: font.math.min_connector_overlap,
+            };
+            self.mark_used(i);
+            return Some(result);
+        }
+        None
+    }
+
+    /// Measures one glyph of a previously resolved construction, in its face.
+    pub fn measure_construction_part(
+        &mut self,
+        construction: &StretchConstruction,
+        glyph_id: u16,
+        font_size_px: f64,
+    ) -> Result<MeasuredGlyph> {
+        self.measure_part_in(
+            &construction.resource_id,
+            &construction.identity,
+            glyph_id,
+            font_size_px,
+        )
+    }
+
     /// Actually selected file/face identities, deduplicated in first-use order.
     pub fn fonts_used(&self) -> Vec<FontIdentity> {
         self.used
@@ -681,10 +744,25 @@ impl FontProvider {
         glyph_id: u16,
         font_size_px: f64,
     ) -> Result<MeasuredGlyph> {
+        self.measure_part_in(
+            &stretch.resource_id,
+            &stretch.identity,
+            glyph_id,
+            font_size_px,
+        )
+    }
+
+    fn measure_part_in(
+        &mut self,
+        resource_id: &str,
+        identity: &FontIdentity,
+        glyph_id: u16,
+        font_size_px: f64,
+    ) -> Result<MeasuredGlyph> {
         let font = &self
             .faces
             .iter()
-            .find(|(id, _)| *id == stretch.resource_id)
+            .find(|(id, _)| *id == resource_id)
             .ok_or_else(|| FontError::new(FontErrorKind::InvalidResources))?
             .1;
         let metrics = font.glyph_metrics(glyph_id)?;
@@ -698,8 +776,8 @@ impl FontProvider {
             Err(e) => return Err(e),
         };
         let resolved = ResolvedGlyph {
-            resource_id: stretch.resource_id.clone(),
-            identity: stretch.identity.clone(),
+            resource_id: resource_id.to_owned(),
+            identity: identity.clone(),
             glyph_id,
             advance_px: font.scale(f64::from(metrics.advance), font_size_px)?,
             left_side_bearing_px: font.scale(f64::from(metrics.left_side_bearing), font_size_px)?,

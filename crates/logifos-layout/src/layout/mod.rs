@@ -5,6 +5,7 @@ mod error;
 mod fraction;
 mod limits;
 mod longdiv;
+mod mathjax_fence;
 mod menclose;
 mod operator;
 mod radical;
@@ -128,6 +129,7 @@ fn nudged<'a>(
         stretchy_fixed: node.stretchy_fixed,
         movable_limits: node.movable_limits,
         max_size_percent: node.max_size_percent,
+        symmetric: node.symmetric,
     })
 }
 
@@ -172,6 +174,10 @@ struct Node<'a> {
     movable_limits: Option<bool>,
     /// The operator's stretch ceiling as a fraction of its natural extent.
     max_size_percent: Option<f64>,
+    /// The operator's authored `symmetric` (Core 3.2.4), overriding the
+    /// dictionary default (symmetric for fences) in the mathjax profile's
+    /// fence axis centring.
+    symmetric: Option<bool>,
 }
 
 struct Budget {
@@ -349,6 +355,7 @@ fn build<'a>(
     }
     let mut accent = false;
     let mut max_size_percent = None;
+    let mut symmetric = None;
     let mut background: Option<MathColor> = None;
     let mut movable_limits: Option<bool> = None;
     let mut numerator_align: Option<logifos_model::ColumnAlign> = None;
@@ -367,6 +374,7 @@ fn build<'a>(
         movable_limits = hints.movable_limits;
         numerator_align = hints.numerator_align;
         denominator_align = hints.denominator_align;
+        symmetric = hints.symmetric;
         if hints.right_space.is_some() || hints.left_space.is_some() {
             // Core 3.2.4: lspace/rspace in 1/18 em of the operator's own
             // size.
@@ -389,6 +397,7 @@ fn build<'a>(
             }
             node.stretchy_fixed = hints.stretchy == Some(false);
             node.movable_limits = movable_limits;
+            node.symmetric = symmetric;
             return Ok(node);
         }
         if hints.stretchy == Some(false) {
@@ -404,6 +413,7 @@ fn build<'a>(
             )?;
             node.stretchy_fixed = true;
             node.movable_limits = movable_limits;
+            node.symmetric = symmetric;
             return Ok(node);
         }
         accent = hints.accent == Some(true);
@@ -528,6 +538,7 @@ fn build<'a>(
                 path,
             )?;
             node.max_size_percent = max_size_percent;
+            node.symmetric = symmetric;
             Ok(node)
         }
     };
@@ -689,6 +700,7 @@ fn build_construct<'a>(
                 stretchy_fixed: false,
                 movable_limits: None,
                 max_size_percent: None,
+                symmetric: None,
                 tree: BoxTree::space(crate::Metrics::new(px(width), px(height), px(depth))?),
                 glyphs: Vec::new(),
                 operator: None,

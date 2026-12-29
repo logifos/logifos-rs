@@ -40,3 +40,16 @@ pub(crate) const VFUZZ: f64 = 0.07;
 /// `base + k * step` (em) so the extender scales in even steps.
 pub(crate) const RADICAL_FULL_EXT_STEP: f64 = 0.65;
 pub(crate) const RADICAL_FULL_EXT_BASE: f64 = 2.2;
+
+/// `delimiterfactor` / 1000: the smallest share of the content extent a
+/// stretched fence may take (MmlMo.getStretchedVariant's target).
+pub(crate) const DELIMITER_FACTOR: f64 = 0.901;
+
+/// `delimitershortfall`, in em: the most a stretched fence may fall short of
+/// the content extent.
+pub(crate) const DELIMITER_SHORTFALL: f64 = 0.3;
+
+/// The extender's stretch factor in MathJax's `addExtV`: the scaled
+/// extender glyph's ink is `EXTENDER_STRETCH` times the gap it fills,
+/// centred (the excess is clipped by the inner SVG viewport).
+pub(crate) const EXTENDER_STRETCH: f64 = 1.5;

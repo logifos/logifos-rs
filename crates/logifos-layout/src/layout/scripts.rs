@@ -125,6 +125,7 @@ fn scripted<'a>(
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        symmetric: None,
     })
 }
 
@@ -359,6 +360,7 @@ pub(super) fn multi<'a>(
         empty: all_empty,
         right_space: operator.and(base.right_space),
         max_size_percent: None,
+        symmetric: None,
         left_space: None,
         stretchy_fixed: false,
         movable_limits: None,
@@ -605,6 +607,7 @@ fn compose<'a>(
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        symmetric: None,
     })
 }
 

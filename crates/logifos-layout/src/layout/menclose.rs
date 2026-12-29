@@ -98,6 +98,7 @@ pub(super) fn enclose<'a>(
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        symmetric: None,
     })
 }
 
