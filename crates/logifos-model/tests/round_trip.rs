@@ -299,7 +299,7 @@ fn plurimaths_conversion_vocabulary_decodes_to_the_native_shapes() {
     let canonical_accent = |accent: &str| Formula::Operator(accent.into()).to_wire().unwrap();
     let overset = |inner: Value, accent: Value| {
         json!({"class": "Math::Function::Overset", "fields": {
-        "parameter_one": inner, "parameter_two": accent}})
+        "parameter_one": accent, "parameter_two": inner}})
     };
     decodes_to(
         &accent_shape("Math::Function::Vec", symbol("x")),
@@ -320,7 +320,7 @@ fn plurimaths_conversion_vocabulary_decodes_to_the_native_shapes() {
     };
     let underset = |inner: Value, accent: Value| {
         json!({"class": "Math::Function::Underset", "fields": {
-        "parameter_one": inner, "parameter_two": accent}})
+        "parameter_one": accent, "parameter_two": inner}})
     };
     let braced_typed = Formula::Sequence(vec![Formula::Symbol("x".into())]);
     decodes_to(
@@ -699,8 +699,8 @@ fn an_accent_under_a_displaystyle_nests_the_under_over_options() {
     // flattens the stack back into one Styled.
     let wire = json!({"class": "Math::Formula", "fields": {
         "value": [{"class": "Math::Function::Underset", "fields": {
-            "parameter_one": symbol("x"),
-            "parameter_two": symbol("a"),
+            "parameter_one": symbol("a"),
+            "parameter_two": symbol("x"),
             "options": {"accent": true}}}],
         "displaystyle": true}});
     let typed = Formula::try_from(&wire).unwrap();

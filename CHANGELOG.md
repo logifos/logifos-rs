@@ -29,7 +29,17 @@ operator's own italic corrections, and MathJax's mmultiscripts placement
 (prescripts right-aligned after one script space, postscripts
 left-aligned after the base's width). Plurimath's script-form big
 operators (`Int`, `Oint`) decode as sub/superscripts, matching its MathML
-writer, while `Sum` and `Prod` keep under/over limits. Under the profile a
+writer, while `Sum` and `Prod` keep under/over limits. The profile centres
+the large operators on the math axis (the display form is MathJax's
+`-largeop` glyph — the largest fixed vertical variant, drawn with its own
+ascent from the box top; the inline form the face's glyph), and the
+munder/mover/munderover limits take MathJax's geometry: `big_op_spacing1`
+to `5` (0.111, 0.167, 0.2, 0.6, 0.1 em), the 0.75 ic skew of the limits,
+the centred placement, and `big_op_spacing5` added above an over script
+and below an under script (rs#296). Plurimath's `Overset` and `Underset`
+carry the script in `parameter_one` and the base in `parameter_two`; the
+wire now reads and writes them in that order (a `<mover>`/`<munder>` of a
+non-accent mark previously laid out with base and script swapped). Under the profile a
 MathML `parse` writes the source's display convention into the model root
 (rs#304; `logifos::api::mathjax_display`, shared with the corpus harness):
 inline unless the root asks for `display="block"` / `displaystyle="true"` or
