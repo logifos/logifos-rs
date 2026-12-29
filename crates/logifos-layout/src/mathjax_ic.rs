@@ -203,9 +203,98 @@ pub(crate) fn italic_correction_em(character: char) -> f64 {
         .unwrap_or(0.0)
 }
 
+/// Characters whose face advance already contains MathJax's italic
+/// correction: MathJax's nominal width is the advance minus the ic (the
+/// integral family, the 2A0C-2A1B series, and a few Greek and bold
+/// letters). Sorted by code point.
+static INCLUDED: &[u32] = &[
+    0x3D2, 0x3D6, 0x222B, 0x222C, 0x222D, 0x222E, 0x222F, 0x2230, 0x2231, 0x2232, 0x2233, 0x2A0C,
+    0x2A0D, 0x2A0E, 0x2A0F, 0x2A10, 0x2A11, 0x2A13, 0x2A15, 0x2A1B, 0x1D417, 0x1D430, 0x1D6BE,
+    0x1D70F,
+];
+
+fn included(code: u32) -> bool {
+    INCLUDED.binary_search_by_key(&code, |&c| c).is_ok()
+}
+
+/// The width MathJax adds on top of the face's advance for a character, in
+/// em: its ic where the ic is extra, zero where the face advance already
+/// carries it.
+pub(crate) fn italic_width_em(character: char) -> f64 {
+    if included(character as u32) {
+        0.0
+    } else {
+        italic_correction_em(character)
+    }
+}
+
+/// The display large-operator variant's italic corrections (`largeop.js`
+/// of the MathJax STIX2 font package): the display style of a large
+/// operator uses this variant, and it overrides the normal values (the
+/// integral family carries 0.35 em where the text-size forms carry 0.02 to
+/// 0.125). Sorted by code point.
+static LARGEOPS: &[(u32, f64)] = &[
+    (0x221A, 0.035),
+    (0x222B, 0.35),
+    (0x222C, 0.35),
+    (0x222D, 0.35),
+    (0x222E, 0.35),
+    (0x222F, 0.35),
+    (0x2230, 0.35),
+    (0x2231, 0.35),
+    (0x2232, 0.35),
+    (0x2233, 0.35),
+    (0x2A0C, 0.35),
+    (0x2A0D, 0.35),
+    (0x2A0E, 0.35),
+    (0x2A0F, 0.35),
+    (0x2A10, 0.35),
+    (0x2A11, 0.35),
+    (0x2A12, 0.35),
+    (0x2A13, 0.35),
+    (0x2A14, 0.35),
+    (0x2A15, 0.35),
+    (0x2A16, 0.35),
+    (0x2A17, 0.35),
+    (0x2A18, 0.35),
+    (0x2A19, 0.35),
+    (0x2A1A, 0.35),
+    (0x2A1B, 0.35),
+];
+
+/// The display large-operator variant's italic correction for a character,
+/// in em: the large-operator table first, the shared table for characters
+/// the large-operator variant does not override.
+pub(crate) fn italic_correction_em_largeop(character: char) -> f64 {
+    let code = character as u32;
+    match LARGEOPS.binary_search_by_key(&code, |&(cp, _)| cp) {
+        Ok(i) => LARGEOPS[i].1,
+        Err(_) => italic_correction_em(character),
+    }
+}
+
+/// The width MathJax adds on top of the display large-operator variant's
+/// advance: zero for the large operators whose advance already carries the
+/// ic (the integral family and the 2A0C-2A1B series), the ic otherwise.
+pub(crate) fn italic_width_em_largeop(character: char) -> f64 {
+    let code = character as u32;
+    if code == 0x221A {
+        // The square root's large-operator variant carries its ic outside
+        // the advance; the other large-operator entries carry it inside.
+        italic_correction_em_largeop(character)
+    } else if LARGEOPS.binary_search_by_key(&code, |&(cp, _)| cp).is_ok() {
+        0.0
+    } else {
+        italic_width_em(character)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::italic_correction_em;
+    use super::{
+        italic_correction_em, italic_correction_em_largeop, italic_width_em,
+        italic_width_em_largeop,
+    };
 
     #[test]
     fn matches_mathjax_stix2_italic_corrections() {
@@ -217,5 +306,18 @@ mod tests {
         assert_eq!(italic_correction_em('\u{1d451}'), 0.0);
         // A character with no entry has no italic correction.
         assert_eq!(italic_correction_em('1'), 0.0);
+        // The display large-operator variant overrides the integral family.
+        assert_eq!(italic_correction_em_largeop('\u{222b}'), 0.35);
+        assert_eq!(italic_correction_em('\u{222b}'), 0.125);
+        assert_eq!(italic_correction_em_largeop('\u{221a}'), 0.035);
+        assert_eq!(italic_correction_em_largeop('x'), 0.003);
+        assert_eq!(italic_correction_em_largeop('\u{2211}'), 0.0);
+        // The integral family carries its ic inside the face advance: no
+        // width is added on top, while scripts still use the ic.
+        assert_eq!(italic_width_em('\u{222b}'), 0.0);
+        assert_eq!(italic_correction_em('\u{222b}'), 0.125);
+        assert_eq!(italic_width_em('f'), 0.072);
+        assert_eq!(italic_width_em_largeop('\u{222b}'), 0.0);
+        assert_eq!(italic_width_em_largeop('\u{221a}'), 0.035);
     }
 }

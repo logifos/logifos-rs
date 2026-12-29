@@ -14,6 +14,7 @@ pub mod design;
 pub mod font;
 pub mod geometry;
 pub mod layout;
+mod mathjax;
 mod mathjax_ic;
 
 pub use boxes::{
@@ -21,4 +22,6 @@ pub use boxes::{
 };
 pub use design::{Design, DesignError};
 pub use geometry::{Bounds, GeometryError, Metrics, Point};
-pub(crate) use mathjax_ic::italic_correction_em;
+pub(crate) use mathjax_ic::{
+    italic_correction_em, italic_correction_em_largeop, italic_width_em, italic_width_em_largeop,
+};

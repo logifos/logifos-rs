@@ -486,8 +486,9 @@ impl FontProvider {
                         .scale(f64::from(metrics.left_side_bearing), font_size_px)?,
                     italics_correction_px: if self.design.mathjax() {
                         // MathJax's STIX2 font data carries its own per-glyph
-                        // italic corrections (rs#294).
-                        crate::italic_correction_em(character) * font_size_px
+                        // italic corrections (rs#294); the characters whose
+                        // face advance already contains the ic add none.
+                        crate::italic_width_em(character) * font_size_px
                     } else {
                         font.scale(
                             f64::from(font.math.italics_correction(glyph_id)),

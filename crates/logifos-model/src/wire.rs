@@ -1528,8 +1528,11 @@ fn decode_node(
                 &["parameter_one", "parameter_two", "parameter_three"],
                 &fields_path,
             )?;
-            // A big operator: the sign under-over its limits, with the
-            // integrand following; either limit may be absent.
+            // A big operator: the sign with its limits and the integrand
+            // following; either limit may be absent. Plurimath's Sum and
+            // Prod are under-over operators (its MathML writer spells them
+            // munderover); Int and Oint are script-form operators
+            // (msubsup), so their limits ride as scripts (rs#295).
             let sign = Formula::Operator(
                 match class {
                     "Math::Function::Sum" => "\u{2211}",
@@ -1543,15 +1546,24 @@ fn decode_node(
             let upper = optional_node(fields, "parameter_two", &fields_path, depth, budget)?;
             let body = optional_node(fields, "parameter_three", &fields_path, depth, budget)?;
             let mut nodes = Vec::new();
+            let limits = matches!(class, "Math::Function::Sum" | "Math::Function::Prod");
             match (lower, upper) {
                 (None, None) => nodes.push(sign),
-                (Some(lower), Some(upper)) => nodes.push(Formula::UnderOver(
-                    Box::new(sign),
-                    Box::new(lower),
-                    Box::new(upper),
-                )),
-                (Some(lower), None) => nodes.push(Formula::Under(Box::new(sign), Box::new(lower))),
-                (None, Some(upper)) => nodes.push(Formula::Over(Box::new(sign), Box::new(upper))),
+                (Some(lower), Some(upper)) => nodes.push(if limits {
+                    Formula::UnderOver(Box::new(sign), Box::new(lower), Box::new(upper))
+                } else {
+                    Formula::SubSup(Box::new(sign), Box::new(lower), Box::new(upper))
+                }),
+                (Some(lower), None) => nodes.push(if limits {
+                    Formula::Under(Box::new(sign), Box::new(lower))
+                } else {
+                    Formula::Subscript(Box::new(sign), Box::new(lower))
+                }),
+                (None, Some(upper)) => nodes.push(if limits {
+                    Formula::Over(Box::new(sign), Box::new(upper))
+                } else {
+                    Formula::Superscript(Box::new(sign), Box::new(upper))
+                }),
             }
             if let Some(body) = body {
                 nodes.push(body);

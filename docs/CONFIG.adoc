@@ -85,7 +85,19 @@ of its own:
   them with `<use href="#gN" x y>` (rs#285);
 * italic corrections are MathJax's STIX Two per-glyph values (rs#294), not
   the face's MATH-table corrections, and each token carries its correction
-  inside its width as MathJax composes rows.
+  inside its width as MathJax composes rows (the integral family's face
+  advance already contains its ic, so none is added there);
+* the script geometry is MathJax's (rs#295): the shifts from its font
+  parameters (`sup1` 0.413, `sup2` 0.363, `sup3` 0.289 for a superscript
+  under a subscript, `sub1` 0.15, `sub2` 0.247, `sup_drop` 0.386,
+  `sub_drop` 0.05, `x_height` 0.479, `rule_thickness` 0.068), the sub/sup
+  pair's three-rule minimum separation with the 4/5 x-height raise,
+  `extra_ic` 0.033 on scripted base widths, the adjusted italic correction
+  (1.05 ic + 0.05 em) for paired scripts, the 1/sqrt(2)
+  `scriptsizemultiplier` per scriptlevel capped at level 2 (floor 0.4 em),
+  the display large operator's own italic correction, and MathJax's
+  mmultiscripts placement (prescripts right-aligned after one script
+  space, postscripts left-aligned after the base's width).
 
 Anything the design names explicitly keeps its own value. The preset leaves
 the default rendering (no profile) untouched.

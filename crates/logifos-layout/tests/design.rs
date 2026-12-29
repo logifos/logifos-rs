@@ -667,17 +667,158 @@ fn the_mathjax_profile_spaces_rows_and_constructs() {
     // 5/18 em spacing plus the italic-correction drop (face 0.025 -> MathJax 0).
     close_enough(plain - mathjax, 5.0 + 0.025 * 18.0);
 
-    // The MathJax script space (0.05 em) replaces the face's 0.113 em.
+    // The MathJax script space (0.05 em) and the script geometry replace the
+    // face values: the base advance plus MathJax's 0.033 em extra_ic, a
+    // script at 1/sqrt(2) scale, and the 0.05 em script space (rs#295).
     let sup = Formula::Superscript(Box::new(symbol("x")), Box::new(symbol("y")));
-    let plain = row_width(&sup, None);
     let mathjax = row_width(&sup, Some(design.clone()));
-    // The script-space drop plus both tokens' italic-correction drops.
-    close_enough(plain - mathjax, (0.113 - 0.05) * 18.0 + 2.0 * 0.025 * 18.0);
+    close_enough(
+        mathjax,
+        10.8 + 0.033 * 18.0 + 10.8 * std::f64::consts::FRAC_1_SQRT_2 + 0.05 * 18.0,
+    );
 
     // A fraction gains MathJax's 2 * 0.12 em nulldelimiterspace and its
-    // 0.2 em horizontal padding.
+    // 0.2 em horizontal padding; its inline children take the 1/sqrt(2)
+    // script scale in place of the face's 80 % (rs#295).
     let fraction = Formula::Fraction(Box::new(symbol("x")), Box::new(symbol("y")));
     let plain = row_width(&fraction, None);
     let mathjax = row_width(&fraction, Some(design));
-    close_enough(mathjax - plain, (2.0 * 0.12 + 0.2) * 18.0);
+    let child_plain = 10.8 * 0.8;
+    let child_mathjax = 10.8 * std::f64::consts::FRAC_1_SQRT_2;
+    close_enough(
+        mathjax - plain,
+        (2.0 * 0.12 + 0.2) * 18.0 + child_mathjax - child_plain,
+    );
+}
+
+/// MathJax's script placement (rs#295): the raise/lower shifts, the script
+/// size, the sub/sup pair gap, and the multiscripts layout.
+#[test]
+fn the_mathjax_profile_places_scripts_like_mathjax() {
+    let mut design = Design::new();
+    design.set_profile(logifos_layout::design::Profile::Mathjax);
+    let script_fs = 18.0 * std::f64::consts::FRAC_1_SQRT_2;
+
+    // Superscript: x^y sits at the base advance + extra_ic, raised by
+    // sup2 = .363 em (inline, non-prime).
+    let sup = laid(
+        &Formula::Superscript(Box::new(symbol("x")), Box::new(symbol("y"))),
+        Some(design.clone()),
+    );
+    let baseline = sup.tree.metrics().height();
+    let glyph = &sup.glyphs[1];
+    close_enough(glyph.font_size_px, script_fs);
+    close_enough(glyph.origin.x(), 10.8 + 0.033 * 18.0);
+    close_enough(baseline - glyph.origin.y(), 0.363 * 18.0);
+
+    // Display style takes sup1 = .413 em.
+    let display = laid_display(
+        &Formula::Superscript(Box::new(symbol("x")), Box::new(symbol("y"))),
+        Some(design.clone()),
+    );
+    let display_baseline = display.tree.metrics().height();
+    close_enough(
+        display_baseline - display.glyphs[1].origin.y(),
+        0.413 * 18.0,
+    );
+
+    // Subscript: x_y is lowered by sub1 = .15 em (the script's height
+    // minus 4/5 x-height is smaller).
+    let sub = laid(
+        &Formula::Subscript(Box::new(symbol("x")), Box::new(symbol("y"))),
+        Some(design.clone()),
+    );
+    let baseline = sub.tree.metrics().height();
+    let glyph = &sub.glyphs[1];
+    close_enough(glyph.font_size_px, script_fs);
+    close_enough(glyph.origin.x(), 10.8 + 0.033 * 18.0);
+    close_enough(glyph.origin.y() - baseline, 0.15 * 18.0);
+
+    // Sub/sup pair: x_y^y. The fixture script is .7 em high, .2 em deep at
+    // the script size; q < 3 * rule_thickness pushes the subscript down and
+    // raises the superscript until its bottom is at 4/5 x_height.
+    let pair = laid(
+        &Formula::SubSup(
+            Box::new(symbol("x")),
+            Box::new(symbol("y")),
+            Box::new(symbol("y")),
+        ),
+        Some(design.clone()),
+    );
+    let baseline = pair.tree.metrics().height();
+    let sup_d = 0.2 * script_fs;
+    let sub_h = 0.7 * script_fs;
+    let t = 3.0 * 0.068 * 18.0;
+    let u0 = 0.363 * 18.0;
+    let mut v = 0.247 * 18.0;
+    let q = u0 - sup_d - (sub_h - v);
+    v += t - q;
+    let p = 0.8 * 0.479 * 18.0 - (u0 - sup_d);
+    let u = u0 + p;
+    v -= p;
+    close_enough(pair.glyphs[1].origin.y() - baseline, v);
+    close_enough(baseline - pair.glyphs[2].origin.y(), u);
+    close_enough(pair.glyphs[1].origin.x(), 10.8 + 0.033 * 18.0);
+    close_enough(pair.glyphs[2].origin.x(), 10.8 + 0.033 * 18.0);
+
+    // Nested script: the outer script is 1/sqrt(2), the inner 1/2 — the
+    // scriptlevel caps at 2.
+    let nested = laid(
+        &Formula::Superscript(
+            Box::new(symbol("x")),
+            Box::new(Formula::Superscript(
+                Box::new(symbol("y")),
+                Box::new(symbol("y")),
+            )),
+        ),
+        Some(design.clone()),
+    );
+    close_enough(nested.glyphs[0].font_size_px, 18.0);
+    close_enough(nested.glyphs[1].font_size_px, script_fs);
+    close_enough(nested.glyphs[2].font_size_px, 9.0);
+
+    // Multiscripts: prescripts start one script space in and align right,
+    // the base follows the prescript column, postscripts align left after
+    // the base's MathJax width, and the trailing script space follows the
+    // postscripts only.
+    let pair_formula = |sub: &Formula, sup: &Formula| logifos_model::ScriptPair {
+        subscript: Some(Box::new(sub.clone())),
+        superscript: Some(Box::new(sup.clone())),
+    };
+    let multi = Formula::MultiScripts {
+        base: Box::new(symbol("x")),
+        postscripts: vec![pair_formula(&symbol("y"), &symbol("y"))],
+        prescripts: Some(vec![pair_formula(&symbol("y"), &symbol("y"))]),
+    };
+    let laid_multi = laid(&multi, Some(design));
+    let script_w = 10.8 * std::f64::consts::FRAC_1_SQRT_2;
+    let base_x = 0.05 * 18.0 + script_w;
+    let post_x = base_x + 10.8;
+    // Glyph order: pre subscript, pre superscript, base, post sub, post sup.
+    close_enough(laid_multi.glyphs[0].origin.x(), 0.05 * 18.0);
+    close_enough(laid_multi.glyphs[1].origin.x(), 0.05 * 18.0);
+    close_enough(laid_multi.glyphs[2].origin.x(), base_x);
+    close_enough(laid_multi.glyphs[3].origin.x(), post_x);
+    close_enough(laid_multi.glyphs[4].origin.x(), post_x);
+    close_enough(
+        laid_multi.tree.metrics().width(),
+        post_x + script_w + 0.05 * 18.0,
+    );
+    // Vertical: the combined box takes the same getUVQ adjustment as the
+    // pair: pre/post scripts share the shifts.
+    let baseline = laid_multi.tree.metrics().height();
+    let sup_d = 0.2 * script_fs;
+    let sub_h = 0.7 * script_fs;
+    let t = 3.0 * 0.068 * 18.0;
+    let u0 = 0.363 * 18.0;
+    let mut v = 0.247 * 18.0;
+    let q = u0 - sup_d - (sub_h - v);
+    v += t - q;
+    let p = 0.8 * 0.479 * 18.0 - (u0 - sup_d);
+    let u = u0 + p;
+    v -= p;
+    close_enough(laid_multi.glyphs[0].origin.y() - baseline, v);
+    close_enough(baseline - laid_multi.glyphs[1].origin.y(), u);
+    close_enough(laid_multi.glyphs[3].origin.y() - baseline, v);
+    close_enough(baseline - laid_multi.glyphs[4].origin.y(), u);
 }

@@ -141,7 +141,13 @@ pub(super) fn token<'a>(
     let mut node = super::rows::stack(children)?;
     node.operator = operator;
     node.operator_font_size_px = operator.map(|_| style.font_size_px);
-    node.italic = if operator.is_some() { 0.0 } else { italic };
+    // Under the mathjax profile an operator token carries its glyph's
+    // italic correction as MathJax's mo wrapper does.
+    node.italic = if operator.is_some() && !fonts.design().mathjax() {
+        0.0
+    } else {
+        italic
+    };
     Ok(node)
 }
 
@@ -183,7 +189,14 @@ fn display_operator<'a>(
         operator_font_size_px: Some(style.font_size_px),
         tex_class: crate::layout::TexClass::Ord,
         auto_op: false,
-        italic: 0.0,
+        italic: if fonts.design().mathjax() {
+            // MathJax's display large-operator variant carries its own
+            // italic corrections (rs#295); the integral family's advance
+            // already contains it.
+            crate::italic_width_em_largeop(character) * style.font_size_px
+        } else {
+            0.0
+        },
         empty: false,
         right_space: None,
         left_space: None,
