@@ -14,6 +14,7 @@ mod scripts;
 mod stack;
 mod style;
 mod table;
+mod table_mathjax;
 mod token;
 mod variant;
 

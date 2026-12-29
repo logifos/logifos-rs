@@ -30,6 +30,9 @@ pub(super) fn table<'a>(
     fonts: &mut FontProvider,
     layout_style: ResolvedStyle,
 ) -> Result<Node<'a>, LayoutError> {
+    if fonts.design().mathjax() {
+        return super::table_mathjax::table(rows, table_style, fonts, layout_style);
+    }
     let size = layout_style.font_size_px;
     // The design's matrix defaults, read before the face borrow.
     let (equal_rows, equal_cols, outside_rows, outside_cols, cell_align, row_gap_em, column_gap_em) = {

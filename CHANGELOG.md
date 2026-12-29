@@ -78,6 +78,15 @@ and the extender's advance, the extender glyph scaled to 1.5 times the gap
 the 0.07 em `VFUZZ` overlaps leave; a `stretchy="false"` fence keeps its
 glyph, centred on the axis.
 
+The profile's table geometry is MathJax's (rs#299): no cell padding, a
+0.75 em / 0.25 em strut on every cell, rowspacing 1ex (0.431 em) and
+columnspacing 0.8 em by default with the authored spacing, alignment, line,
+frame and width attributes read in MathJax's length units (ex 0.431 em, pt
+0.1 em, pc 1.2 em, px at 16.7015 px/em) and repeat-last lists, 0.07 em rules
+that consume their gap slot, framespacing 0.4 em / 0.5 ex inside a frame,
+equal rows sharing the tallest total, a fixed width spread over the auto
+columns, and the table centred on the 0.25 em axis.
+
 Conformance canon for the profile (rs#284): `logifos-corpus --canon mathjax
 --profile mathjax` renders the `mathjax` profile canon under
 `corpus/canon/logifos-mathjax/<font>/`, laying each MathML document out in

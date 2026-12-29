@@ -137,6 +137,15 @@ of its own:
   (`big_op_spacing1`..`4` 0.111/0.167/0.2/0.6 em), the 0.75 ic skew and
   the centred placement, with `big_op_spacing5` 0.1 em added to the extent
   above an over script and below an under script;
+* the table geometry is MathJax's (rs#299): no cell padding; every cell
+  reaches MathJax's 0.75 em / 0.25 em strut; the default row spacing is 1ex
+  (0.431 em) and column spacing 0.8 em, with authored `rowspacing` /
+  `columnspacing` read in MathJax's length units (`ex` 0.431 em, `pt`
+  0.1 em, `pc` 1.2 em, `px`/`in`/`cm`/`mm` at 16.7015 px/em) and its
+  repeat-last lists; rules are 0.07 em and consume their own gap slot, a
+  frame sits inside a 0.4 em / 0.5 ex framespacing, equal rows share the
+  tallest total while keeping each baseline, an authored width spreads its
+  leftover over the auto columns, and the table centres on the math axis;
 * a MathML `parse` with the profile writes the source's display convention
   into the model root (rs#304): inline unless the root asks for
   `display="block"` / `displaystyle="true"` or wraps its content in a
