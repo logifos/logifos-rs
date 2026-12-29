@@ -122,9 +122,9 @@ dependencies = [
 
 [[package]]
 name = "bitflags"
-version = "2.13.2"
+version = "2.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+checksum = "3b5a669bcc736fea33ebf6dd91582933f8a3a409fec6b08e0a36d401736a86a6"
 
 [[package]]
 name = "block-buffer"
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "logifos"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "base64",
  "criterion",
@@ -704,7 +704,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-cli"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "base64",
  "logifos",
@@ -714,7 +714,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-corpus"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "logifos",
  "logifos-json",
@@ -729,7 +729,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-ffi"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "logifos",
  "magnus",
@@ -738,7 +738,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-json"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -746,7 +746,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-layout"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "fontisan",
  "logifos-model",
@@ -755,7 +755,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-model"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "logifos-json",
  "serde_json",
@@ -763,7 +763,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-svg"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "logifos-layout",
  "xmlparser",
@@ -771,7 +771,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-wasm"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "logifos",
  "wasm-bindgen",
@@ -932,9 +932,9 @@ dependencies = [
 
 [[package]]
 name = "parsanol"
-version = "1.8.31"
+version = "1.8.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc9c42109daa7a5a557dcbe01ff5fb187c19ab1db5c227a96a94b5c261ba5093"
+checksum = "9cb4bd9a00d2d6357fafcc838cecfbfec8011d974eb43597b1bd67fca9d85d51"
 dependencies = [
  "ahash",
  "getrandom 0.3.4",
@@ -952,9 +952,9 @@ dependencies = [
 
 [[package]]
 name = "parsanol-derive"
-version = "1.8.31"
+version = "1.8.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ac1c5f5ce025d8de737b7331e1ce6a8e52cbefdd3ba44e8302dc591ce4ac9665"
+checksum = "6d3339330b936dab4b45b6abf6bab2b580e4af9be2b46da7c4cdc24bfd41a306"
 dependencies = [
  "proc-macro2",
  "quote",
