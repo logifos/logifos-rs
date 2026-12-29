@@ -7,5 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.6
 - Emit the speech narration as SSML: alt_text speech-ssml (closes #265)
 - Refresh the facade README, stale limit comments and crate metadata

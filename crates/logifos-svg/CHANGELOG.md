@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.6
 - MathJax profile canon and conformance receipt; glyph reuse under the profile (rs#284, rs#285)
 - Keep the accessible name plainer than the SSML: aria-label is the narration
 - Group the glyph layer per Formula node behind design.explorer (rs#266)
