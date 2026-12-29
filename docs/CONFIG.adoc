@@ -76,9 +76,10 @@ of its own:
 * the fraction geometry is MathJax's TeX one: shifts `num1`/`num2` and
   `denom1`/`denom2` (0.676/0.394, 0.686/0.345 em) cleared by 3.5 (display)
   or 1.5 (text) rule thicknesses around the axis, the rule centred on the
-  axis at 0.25 em, 0.12 em (`nulldelimiterspace`) and 0.1 em horizontal
-  padding on each side; a barless fraction uses `num1`/`num3` and
-  `denom1`/`denom2` with the 7/3 rule-thickness minimum separation;
+  axis at 0.25 em and spanning the children plus 0.1 em padding, inset by
+  0.12 em (`nulldelimiterspace`) on each side of the fraction box; a
+  barless fraction uses `num1`/`num3` and `denom1`/`denom2` with the 7/3
+  rule-thickness minimum separation;
 * where the design names no such constant: `axis_height` is 0.25 em and
   `space_after_script` is 0.05 em;
 * the emission shares identical glyph outlines once in `<defs>` and places
@@ -97,7 +98,23 @@ of its own:
   `scriptsizemultiplier` per scriptlevel capped at level 2 (floor 0.4 em),
   the display large operator's own italic correction, and MathJax's
   mmultiscripts placement (prescripts right-aligned after one script
-  space, postscripts left-aligned after the base's width);
+  space, postscripts left-aligned after the base's width); MathJax's
+  `texprimestyle` — a subscript, a fraction's denominator and a radical's
+  radicand — gives the nested superscripts of those the `sup3` shift
+  (rs#297);
+* the radical geometry is MathJax's (rs#297): the surd is stretched to
+  the radicand's height and depth plus `rule_thickness` (0.068 em),
+  `surd_height` (0.068 em) and a quarter of `x_height` (0.479 em, display)
+  or of the rule thickness (inline); the first fixed variant at or above
+  that height is drawn at its own ink, and a taller radical is assembled
+  as MathJax's STIX Two font data does — heights round up to
+  `2.2 + k * 0.65` em (`fullExt`), the stretched box takes the normal
+  surd's depth share, the top and bottom pieces hug the box and the
+  extender glyph is scaled to the gap left after 0.07 em (`VFUZZ`) on
+  each end; the overbar rule sits MathJax's `getPQ` clearance above the
+  radicand, and a root's degree takes MathJax's `getRootDimens`/
+  `rootHeight` placement (0.6 em, or 0.5 em of an assembled surd's width,
+  with the 1.9 em assembled root height);
 * the large operators are centred on the math axis (rs#296): the display
   form is MathJax's `-largeop` glyph (the largest fixed vertical variant,
   drawn with its own ascent from the box top), the inline form the face's

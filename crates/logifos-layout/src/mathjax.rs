@@ -10,6 +10,9 @@ pub(crate) const X_HEIGHT: f64 = 0.479;
 /// `rule_thickness` (STIX Two Math package override).
 pub(crate) const RULE_THICKNESS: f64 = 0.068;
 
+/// `surd_height` (STIX Two Math package override).
+pub(crate) const SURD_HEIGHT: f64 = 0.068;
+
 pub(crate) const SUP1: f64 = 0.413;
 pub(crate) const SUP2: f64 = 0.363;
 pub(crate) const SUP3: f64 = 0.289;
@@ -26,3 +29,14 @@ pub(crate) const SCRIPTSIZE_MULTIPLIER: f64 = std::f64::consts::FRAC_1_SQRT_2;
 
 /// `scriptminsize`, in em of the root size.
 pub(crate) const SCRIPT_MINSIZE: f64 = 0.4;
+
+/// MathJax's vertical stretch fuzz (`VFUZZ`), in em: the corner pieces of an
+/// assembled stretch overlap the extender by this much on each end.
+pub(crate) const VFUZZ: f64 = 0.07;
+
+/// The STIX Two Math font data's `fullExt` for the radical surd
+/// (`@mathjax/mathjax-stix2-font` delimiters, U+221A): a height above
+/// `RADICAL_FULL_EXT_BASE` rounds up to the next
+/// `base + k * step` (em) so the extender scales in even steps.
+pub(crate) const RADICAL_FULL_EXT_STEP: f64 = 0.65;
+pub(crate) const RADICAL_FULL_EXT_BASE: f64 = 2.2;

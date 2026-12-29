@@ -691,6 +691,58 @@ fn the_mathjax_profile_spaces_rows_and_constructs() {
     );
 }
 
+/// MathJax's fraction rule spans the children plus its 0.2 em padding and
+/// is inset by `nulldelimiterspace` (0.12 em) on each side of the fraction
+/// box (`makeFraction`: width L + 0.2, x = pad), and its denominator takes
+/// the prime style so a nested superscript uses `sup3` (rs#297).
+#[test]
+fn the_mathjax_profile_insets_the_fraction_rule() {
+    let mut design = Design::new();
+    design.set_profile(logifos_layout::design::Profile::Mathjax);
+    let fraction = Formula::Fraction(Box::new(symbol("x")), Box::new(symbol("y")));
+    let fraction_laid = laid(&fraction, Some(design.clone()));
+    let child = 10.8 * std::f64::consts::FRAC_1_SQRT_2;
+    // The root row holds the fraction vbox: the numerator row, the rule's
+    // row, the denominator row.
+    let fraction_box = fraction_laid.tree.children()[0].node();
+    let children = fraction_box.children();
+    assert_eq!(children.len(), 3);
+    let rule_row = &children[1];
+    close_enough(rule_row.offset().x(), 0.0);
+    close_enough(
+        rule_row.node().metrics().width(),
+        child + (2.0 * 0.12 + 0.2) * 18.0,
+    );
+    // The rule itself sits `nulldelimiterspace` inside the row.
+    let rule = &rule_row.node().children()[0];
+    close_enough(rule.offset().x(), 0.12 * 18.0);
+    close_enough(rule.node().metrics().width(), child + 0.2 * 18.0);
+
+    // The denominator's superscript uses sup3 (.289 em of the fraction
+    // child's size) instead of sup2 (.363 em, text style); the numerator's
+    // keeps sup2.
+    let base_and_script = || Formula::Superscript(Box::new(symbol("y")), Box::new(symbol("y")));
+    let script_fs = 18.0 * std::f64::consts::FRAC_1_SQRT_2;
+    let denominator_laid = laid(
+        &Formula::Fraction(Box::new(symbol("x")), Box::new(base_and_script())),
+        Some(design.clone()),
+    );
+    // Glyph order: numerator x, denominator base y, denominator superscript y.
+    close_enough(
+        denominator_laid.glyphs[1].origin.y() - denominator_laid.glyphs[2].origin.y(),
+        0.289 * script_fs,
+    );
+    let numerator_laid = laid(
+        &Formula::Fraction(Box::new(base_and_script()), Box::new(symbol("x"))),
+        Some(design),
+    );
+    // Glyph order: numerator base y, numerator superscript y, denominator x.
+    close_enough(
+        numerator_laid.glyphs[0].origin.y() - numerator_laid.glyphs[1].origin.y(),
+        0.363 * script_fs,
+    );
+}
+
 /// MathJax's script placement (rs#295): the raise/lower shifts, the script
 /// size, the sub/sup pair gap, and the multiscripts layout.
 #[test]
