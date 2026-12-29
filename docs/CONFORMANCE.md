@@ -59,7 +59,7 @@ receipts in [`docs/BENCHMARKS.md`](BENCHMARKS.md).
   MathJax); width and height ratios are the rasters' pixel extents
   (logifos / MathJax).
 
-## The 2026-12-29 receipt (darwin arm64, logifos 0.1.4, MathJax 4.1.3)
+## The 2026-12-28 receipt (darwin arm64, logifos 0.1.4, MathJax 4.1.3)
 
 | corpus | logifos font | logifos profile | MathJax font | documents | both rendered | multi-line, not compared | over budget, not compared | ≥ 99 % | ≥ 95 % | < 95 % | median ink difference | median size ratio | median width ratio | median height ratio | refused: logifos, MathJax |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -131,6 +131,6 @@ own-font rows and 2.4 on the STIX Two rows under the profile (2.2 and 2.6
 without) — glyph reuse shares identical outlines, while MathJax's glyph
 cache also covers the boxes it pads.
 
-[The receipt](../benchmarks/sota/results/2026-12-29-conformance.md) ·
+[The receipt](../benchmarks/sota/results/2026-12-28-conformance.md) ·
 [`benchmarks/sota/README.md`](../benchmarks/sota/README.md)
 
