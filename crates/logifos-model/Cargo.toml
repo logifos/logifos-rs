@@ -17,5 +17,5 @@ categories = ["mathematics", "text-processing"]
 ignored = ["logifos-json"]
 
 [dependencies]
-logifos-json = { path = "../logifos-json", version = "0.1.7" }
+logifos-json = { path = "../logifos-json", version = "0.1.8" }
 serde_json = { workspace = true }

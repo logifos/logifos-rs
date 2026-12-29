@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Mathjax large operators: drop the redundant clone of copy ink bounds
+- MathJax profile: large-operator axis centring, limit gaps and Overset/Underset wire order (rs#296)
 - MathJax profile: TeX script geometry for sub/sup/subsup/multiscripts (rs#295)
 - MathJax profile: STIX Two per-glyph italic corrections in token widths (rs#294); 2026-12-29 conformance receipt
 - Mathjax fraction: spell the extent locals out
