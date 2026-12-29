@@ -78,6 +78,11 @@ manifest.
   MathJax's display convention into `corpus/canon/logifos-mathjax/<font>/`;
   the driver adds a `mathjax` profile row beside the default one wherever
   that directory exists (rs#284).
+- **Below-99 % by construct.** The receipt's `breakdown` (rs#317) tallies
+  the compared documents of each variant by the MathML elements their corpus
+  sources use and by their leading construct (documents, below 99 %, below
+  95 %, share below 99 %); the Markdown ranks the top constructs per
+  variant.
 
 `results/<date>-conformance.{json,md}` is the receipt; `docs/CONFORMANCE.md`
 carries the current tables.

@@ -59,6 +59,12 @@ receipts in [`docs/BENCHMARKS.md`](BENCHMARKS.md).
 - **Ratios.** Byte-size ratio is the SVG artifact length (logifos /
   MathJax); width and height ratios are the rasters' pixel extents
   (logifos / MathJax).
+- **Below-99 % by construct.** The receipt's `breakdown` (rs#317) attributes
+  every compared document to the MathML element names its corpus source
+  uses (a document can use several) and to its leading construct (the
+  outermost first element after `<math>` and `<mrow>`), reporting the
+  documents, how many fall below 99 % and 95 % agreement, and the below-99 %
+  share; the Markdown lists the top constructs per variant.
 
 ## The 2026-12-29 logifos 0.1.9 receipt (darwin arm64, logifos 0.1.9, MathJax 4.1.3)
 
