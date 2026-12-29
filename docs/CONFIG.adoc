@@ -115,6 +115,21 @@ of its own:
   radicand, and a root's degree takes MathJax's `getRootDimens`/
   `rootHeight` placement (0.6 em, or 0.5 em of an assembled surd's width,
   with the 1.9 em assembled root height);
+* the stretchy fences are MathJax's (rs#298): every fence of a row with
+  more than one live child stretches to the box extents of the row's
+  non-fence children (all children when every live child is a fence),
+  centred on the `axis_height` 0.25 em when `symmetric` (the dictionary
+  default for fences) — the target `2 * max(h - 0.25, d + 0.25)` em, or
+  `h + d` when `symmetric="false"` — eased by `delimiterfactor` 0.901 and
+  `delimitershortfall` 0.3 em to `max(C * 0.901, C - 0.3)`; the first fixed
+  size variant at or above that target is drawn at its own ink with the
+  glyph centred on the axis (the glyph's own ascent from the box top), the
+  largest variant when no assembly exists, and a taller fence is assembled
+  from the MATH table's parts — top, bottom, a brace's middle piece riding
+  the axis, and extenders placed without corner pieces — with the box from
+  the base glyph's ink heights and the extender's advance (`HDW`), the
+  extender glyph scaled 1.5 times the gap the 0.07 em `VFUZZ` overlaps
+  leave; a `stretchy="false"` fence keeps its glyph, centred on the axis;
 * the large operators are centred on the math axis (rs#296): the display
   form is MathJax's `-largeop` glyph (the largest fixed vertical variant,
   drawn with its own ascent from the box top), the inline form the face's

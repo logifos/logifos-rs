@@ -1,6 +1,7 @@
+use super::mathjax_fence::{self, FenceSpec};
 use super::radical;
 use super::{build, child_path, operator, Budget, LayoutError, Node, ResolvedStyle, TexClass};
-use crate::font::math::Direction;
+use crate::font::math::{Direction, MathConstant};
 use crate::font::FontProvider;
 use crate::geometry::add;
 use crate::geometry::subtract;
@@ -39,6 +40,7 @@ pub(super) fn stack(parts: Vec<(Node<'_>, f64, f64)>) -> Result<Node<'_>, Layout
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        symmetric: None,
     })
 }
 
@@ -138,6 +140,7 @@ pub(super) fn lined<'a>(
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        symmetric: None,
     }))
 }
 
@@ -151,6 +154,7 @@ pub(super) fn row<'a>(
     fonts: &mut FontProvider,
     style: ResolvedStyle,
 ) -> Result<Node<'a>, LayoutError> {
+    let mathjax = fonts.design().mathjax();
     // Core 3.3.1.1: the fences (stretchy operators with block stretch axis)
     // re-lay at the other children's ink extents; with only fences present
     // the constraint is (0, 0).
@@ -167,9 +171,22 @@ pub(super) fn row<'a>(
     // fence equally around the axis; center-on-axis shifts the row after
     // assembly.
     let symmetric_extent = fonts.design().bracket_extent_symmetric() == Some(true);
+    // MathJax's Mrow.stretchChildren: every fence of a row with more than one
+    // live child takes the box extents of its non-fence children (all
+    // children when every live child is a fence).
+    let mathjax_target = if mathjax {
+        Some(mathjax_fence_target(&children))
+    } else {
+        None
+    };
     let children = children
         .into_iter()
         .map(|node| {
+            if let Some(target) = mathjax_target {
+                if node.operator.is_some_and(operator::is_fence) {
+                    return mathjax_fence_node(node, target, fonts, style);
+                }
+            }
             match node
                 .operator
                 .filter(|t| operator::is_fence(t) && !node.stretchy_fixed)
@@ -246,7 +263,6 @@ pub(super) fn row<'a>(
     } else {
         None
     };
-    let mathjax = fonts.design().mathjax();
     // The TeX-class sequence the mathjax profile spaces with: each live
     // child's class from its atom (an operator from the dictionary for its
     // position, else the class the child carries), then MathJax's TeXBook
@@ -452,7 +468,130 @@ fn center_on_axis<'a>(
         stretchy_fixed: node.stretchy_fixed,
         movable_limits: node.movable_limits,
         max_size_percent: node.max_size_percent,
+        symmetric: node.symmetric,
     })
+}
+
+/// MathJax's Mrow.stretchChildren target: the box extents of the row's
+/// non-fence children (every child when all live children are stretchy
+/// fences and there are more than one), in CSS pixels; a row with one live
+/// child stretches its fence to nothing, so the fence takes its natural
+/// variant centred on the axis.
+fn mathjax_fence_target(children: &[Node<'_>]) -> (f64, f64) {
+    let stretchy =
+        |node: &Node<'_>| node.operator.is_some_and(operator::is_fence) && !node.stretchy_fixed;
+    let live = children.iter().filter(|node| !node.empty).count();
+    let stretchy_live = children
+        .iter()
+        .filter(|node| !node.empty && stretchy(node))
+        .count();
+    if live <= 1 || stretchy_live == 0 {
+        return (0.0, 0.0);
+    }
+    let all = stretchy_live == live;
+    let mut height = 0.0f64;
+    let mut depth = 0.0f64;
+    for node in children {
+        if node.empty || (!all && stretchy(node)) {
+            continue;
+        }
+        height = height.max(node.tree.metrics().height());
+        depth = depth.max(node.tree.metrics().depth());
+    }
+    (height, depth)
+}
+
+/// One fence child under the mathjax profile: a stretchy fence takes
+/// MathJax's variant or assembly (rs#298); a `stretchy="false"` fence keeps
+/// its token, centred on the axis when symmetric (the dictionary default).
+fn mathjax_fence_node<'a>(
+    node: Node<'a>,
+    target: (f64, f64),
+    fonts: &mut FontProvider,
+    style: ResolvedStyle,
+) -> Result<Node<'a>, LayoutError> {
+    let Some(text) = node.operator.filter(|t| operator::is_fence(t)) else {
+        return Ok(node);
+    };
+    let size = node.operator_font_size_px.unwrap_or(style.font_size_px);
+    let symmetric = node.symmetric.unwrap_or(true);
+    if node.stretchy_fixed {
+        return center_on_axis_fence(node, symmetric, fonts, size);
+    }
+    let ch = text.chars().next().unwrap_or('(');
+    let axis = fonts.math_constant_px(MathConstant::AxisHeight, size)?;
+    let color = node.glyphs.first().and_then(|glyph| glyph.color);
+    let node_name = node.glyphs.first().and_then(|glyph| glyph.node.clone());
+    let spec = FenceSpec {
+        character: ch,
+        font_size_px: size,
+        axis_px: axis,
+        content_h: target.0,
+        content_d: target.1,
+        symmetric,
+        // A percentage maxsize resolves to its share of one em.
+        max_size_em: node.max_size_percent,
+        color,
+        node: node_name.as_deref(),
+    };
+    let Some(stretched) = mathjax_fence::stretch(&spec, fonts)? else {
+        return center_on_axis_fence(node, symmetric, fonts, size);
+    };
+    let mut out = Node {
+        tree: stretched.tree,
+        glyphs: stretched.glyphs,
+        operator: Some(text),
+        operator_font_size_px: Some(size),
+        tex_class: TexClass::Ord,
+        auto_op: false,
+        italic: 0.0,
+        empty: false,
+        right_space: None,
+        left_space: None,
+        stretchy_fixed: false,
+        movable_limits: None,
+        max_size_percent: node.max_size_percent,
+        symmetric: node.symmetric,
+    };
+    // Invisible embellished operators still stretch and space, but re-layout
+    // must not restore their painted output.
+    if node.tree.ink_bounds().is_none() && node.glyphs.is_empty() {
+        out.tree = BoxTree::space(out.tree.metrics());
+        out.glyphs.clear();
+    }
+    Ok(out)
+}
+
+/// MathJax's symmetric mo centring for a fence that is not stretched: the
+/// glyph's box centres on the math axis while the glyph keeps its own ascent
+/// from the box top (`computeBBox`'s centre offset; a `stretchy="false"`
+/// paren renders `translate(0, -0.02 em)` in the canon).
+fn center_on_axis_fence<'a>(
+    node: Node<'a>,
+    symmetric: bool,
+    fonts: &mut FontProvider,
+    size: f64,
+) -> Result<Node<'a>, LayoutError> {
+    if !symmetric || node.tree.ink_bounds().is_none() && node.glyphs.is_empty() {
+        return Ok(node);
+    }
+    let metrics = node.tree.metrics();
+    let total = metrics.total_height();
+    let axis = fonts.math_constant_px(MathConstant::AxisHeight, size)?;
+    let depth = (total / 2.0 - axis).max(0.0);
+    let height = subtract(total, depth)?;
+    if height == metrics.height() && depth == metrics.depth() {
+        return Ok(node);
+    }
+    let tree = BoxTree::composed(
+        crate::BoxKind::HBox,
+        Metrics::new(metrics.width(), height, depth)?,
+        vec![crate::PositionedBox::place(
+            Point::new(0.0, 0.0)?,
+            node.tree,
+        )],
+    )?;
+    Ok(Node { tree, ..node })
 }
 
 /// Re-lays one fence as a vertically stretched glyph box spanning the row's
@@ -502,6 +641,7 @@ fn stretched_fence<'a>(
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        symmetric: None,
     })
 }
 

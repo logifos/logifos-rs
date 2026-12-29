@@ -120,6 +120,7 @@ pub(super) fn root<'a>(
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        symmetric: None,
     })
 }
 
@@ -207,6 +208,7 @@ fn surd_row<'a>(
             stretchy_fixed: false,
             movable_limits: None,
             max_size_percent: None,
+            symmetric: None,
         },
         rule,
         extra,
@@ -522,6 +524,7 @@ fn mathjax_radical<'a>(
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        symmetric: None,
     })
 }
 
