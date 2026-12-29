@@ -22,6 +22,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import { setFlagsFromString } from 'node:v8';
 import { Resvg } from '@resvg/resvg-js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -48,6 +50,28 @@ const INK_ALPHA = 8; // alpha above this is ink
 // corpora carry pathological documents (a crashtest with a 179-million-unit
 // viewBox, the 1000-element torture test), counted as over budget, not compared.
 const MAX_RASTER_PIXELS = 64_000_000;
+// The comparison canvases are reused across documents (see `compare`), and
+// once RSS passes this ceiling a full GC runs: the resvg pixel buffers and
+// the masks are large ArrayBuffers that V8 reclaims lazily, and the sweep
+// runs over tens of thousands of documents.
+const RSS_GC_THRESHOLD = 512 * 1024 * 1024;
+let forceGc = null;
+try {
+  setFlagsFromString('--expose_gc');
+  forceGc = runInNewContext('gc');
+} catch {
+  forceGc = null;
+}
+
+// Frees the large buffers once RSS has grown: the resvg pixel buffers are
+// released by napi finalizers that run on an event-loop turn, so a single
+// synchronous GC is not enough — collect, yield, collect again. Without this
+// the sweep grew to tens of gigabytes of resident memory.
+async function collect() {
+  forceGc();
+  await new Promise((resolve) => setImmediate(resolve));
+  forceGc();
+}
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const flat = (id) => id.replaceAll('/', '__');
@@ -138,38 +162,65 @@ function rasterize(svg, scale) {
   return { width: rendered.width, height: rendered.height, mask };
 }
 
-// A raster placed at the top-left of a width×height canvas.
-function place(raster, width, height) {
-  if (raster.width === width && raster.height === height) return raster.mask;
-  const out = new Uint8Array(width * height);
+// The comparison canvases, reused across documents: the two ink masks, the
+// two dilated masks and one intermediate. Allocating fresh full-canvas typed
+// arrays per document let RSS climb to tens of gigabytes over the sweep (the
+// largest rasters reach the 64 M-pixel budget); these buffers size once to
+// the largest canvas and are rewritten per comparison.
+const canvases = {
+  a: new Uint8Array(0),
+  b: new Uint8Array(0),
+  nearA: new Uint8Array(0),
+  nearB: new Uint8Array(0),
+  temp: new Uint8Array(0),
+};
+
+function canvas(name, size) {
+  if (canvases[name].length < size) canvases[name] = new Uint8Array(size);
+  return canvases[name];
+}
+
+// A raster placed at the top-left of a zeroed width×height canvas.
+function placeInto(raster, width, height, out) {
+  out.fill(0, 0, width * height);
   for (let y = 0; y < raster.height; y += 1) {
     out.set(raster.mask.subarray(y * raster.width, (y + 1) * raster.width), y * width);
   }
-  return out;
 }
 
-// Square dilation of a width×height mask by `radius` pixels.
-function dilate(mask, width, height, radius) {
-  const out = new Uint8Array(width * height);
+// Square dilation of a width×height mask by `radius` pixels into `out`,
+// through `temp`: a horizontal pass then a vertical pass, the same square
+// neighbourhood as a direct scan.
+function dilateInto(mask, width, height, radius, out, temp) {
   for (let y = 0; y < height; y += 1) {
+    const row = y * width;
     for (let x = 0; x < width; x += 1) {
       let hit = 0;
-      for (let dy = -radius; dy <= radius && !hit; dy += 1) {
-        const yy = y + dy;
-        if (yy < 0 || yy >= height) continue;
-        for (let dx = -radius; dx <= radius; dx += 1) {
-          const xx = x + dx;
-          if (xx < 0 || xx >= width) continue;
-          if (mask[yy * width + xx]) {
-            hit = 1;
-            break;
-          }
+      const from = Math.max(0, x - radius);
+      const to = Math.min(width - 1, x + radius);
+      for (let xx = from; xx <= to; xx += 1) {
+        if (mask[row + xx]) {
+          hit = 1;
+          break;
+        }
+      }
+      temp[row + x] = hit;
+    }
+  }
+  for (let y = 0; y < height; y += 1) {
+    const from = Math.max(0, y - radius);
+    const to = Math.min(height - 1, y + radius);
+    for (let x = 0; x < width; x += 1) {
+      let hit = 0;
+      for (let yy = from; yy <= to; yy += 1) {
+        if (temp[yy * width + x]) {
+          hit = 1;
+          break;
         }
       }
       out[y * width + x] = hit;
     }
   }
-  return out;
 }
 
 // Ink agreement between logifos's SVG and MathJax's for one document.
@@ -179,13 +230,19 @@ function compare(logifosSvg, mathjaxSvg) {
   if (ours === null || theirs === null) return { too_large: true };
   const width = Math.max(ours.width, theirs.width);
   const height = Math.max(ours.height, theirs.height);
-  const a = place(ours, width, height);
-  const b = place(theirs, width, height);
-  const nearA = dilate(a, width, height, DILATION_PX);
-  const nearB = dilate(b, width, height, DILATION_PX);
+  const size = width * height;
+  const a = canvas('a', size);
+  const b = canvas('b', size);
+  const nearA = canvas('nearA', size);
+  const nearB = canvas('nearB', size);
+  const temp = canvas('temp', size);
+  placeInto(ours, width, height, a);
+  placeInto(theirs, width, height, b);
+  dilateInto(a, width, height, DILATION_PX, nearA, temp);
+  dilateInto(b, width, height, DILATION_PX, nearB, temp);
   let union = 0;
   let differing = 0;
-  for (let i = 0; i < a.length; i += 1) {
+  for (let i = 0; i < size; i += 1) {
     if (a[i] || b[i]) union += 1;
     if ((a[i] && !nearB[i]) || (b[i] && !nearA[i])) differing += 1;
   }
@@ -207,7 +264,7 @@ const band = (agreement) => (agreement >= 0.99 ? 'at_least_99' : agreement >= 0.
 // stix-two-math face, which isolates the layout from the glyph design.
 const mathjaxFontsFor = (font) => (font === 'stix-two-math' ? ['mathjax', 'mathjax-stix2'] : ['mathjax']);
 
-function rowFor(corpus, font, mathjaxFont, cases, logifosProfile = 'default') {
+async function rowFor(corpus, font, mathjaxFont, cases, logifosProfile = 'default') {
   const rows = [];
   let logifosRendered = 0;
   let mathjaxRendered = 0;
@@ -245,6 +302,7 @@ function rowFor(corpus, font, mathjaxFont, cases, logifosProfile = 'default') {
       continue;
     }
     const compared = compare(logifosSegments[0], mathjaxSegments[0]);
+    if (forceGc && process.memoryUsage().rss > RSS_GC_THRESHOLD) await collect();
     if (compared.too_large) {
       overBudget += 1;
       continue;
@@ -327,7 +385,7 @@ for (const corpus of corpora()) {
   for (const font of gradingFonts()) {
     for (const logifosProfile of profilesFor(font)) {
       for (const mathjaxFont of mathjaxFontsFor(font)) {
-        const { summary, rows } = rowFor(corpus, font, mathjaxFont, cases, logifosProfile);
+        const { summary, rows } = await rowFor(corpus, font, mathjaxFont, cases, logifosProfile);
         summaries.push(summary);
         const key = variantKey(mathjaxFont, logifosProfile);
         (rowsByVariant[key] ??= []).push(...rows);
