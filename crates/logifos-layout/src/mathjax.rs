@@ -30,6 +30,48 @@ pub(crate) const SCRIPTSIZE_MULTIPLIER: f64 = std::f64::consts::FRAC_1_SQRT_2;
 /// `scriptminsize`, in em of the root size.
 pub(crate) const SCRIPT_MINSIZE: f64 = 0.4;
 
+/// MathJax's MathML `ex` length parameter, in em: the fixed RELUNITS value
+/// (`length2em`), not the face's x-height.
+pub(crate) const MATHML_EX: f64 = 0.431;
+
+/// MathJax's mtable rule thickness (row lines, column lines, frame), in em:
+/// 0.07, hard-coded (not the face's fraction rule thickness).
+pub(crate) const TABLE_RULE: f64 = 0.07;
+
+/// MathJax's mtable defaults, in em: rowspacing "1ex", columnspacing
+/// ".8em", framespacing "0.4em 0.5ex", and the strut every cell's measured
+/// height and depth reach.
+pub(crate) const ROWSPACING: f64 = MATHML_EX;
+pub(crate) const COLUMNSPACING: f64 = 0.8;
+pub(crate) const FRAMESPACING_X: f64 = 0.4;
+pub(crate) const FRAMESPACING_Y: f64 = 0.5 * MATHML_EX;
+pub(crate) const STRUT_H: f64 = 0.75;
+pub(crate) const STRUT_D: f64 = 0.25;
+
+/// MathJax's `length2em` in em for a model length: `em`, `ex` (0.431 em),
+/// `pt` (0.1 em, TeX point), `pc` (1.2 em), `px`/`in`/`cm`/`mm`/`q` at the
+/// canon page's 16.7015 px/em (16 px em, ex factor 0.5, x_height 0.479), and
+/// a percentage or unitless share of `base_em`.
+pub(crate) fn length_em(length: &logifos_model::Length, base_em: f64) -> f64 {
+    use logifos_model::LengthUnit;
+    // 1 px in em: 1 / (8 / x_height).
+    const PX_EM: f64 = X_HEIGHT / 8.0;
+    let v = length.value;
+    match length.unit {
+        LengthUnit::Em => v,
+        LengthUnit::Ex => v * MATHML_EX,
+        LengthUnit::Pt => v * 0.1,
+        LengthUnit::Pc => v * 1.2,
+        LengthUnit::Px => v * PX_EM,
+        LengthUnit::In => v * 96.0 * PX_EM,
+        LengthUnit::Cm => v * (96.0 / 2.54) * PX_EM,
+        LengthUnit::Mm => v * (96.0 / 25.4) * PX_EM,
+        LengthUnit::Q => v * (96.0 / 101.6) * PX_EM,
+        LengthUnit::Percent => v / 100.0 * base_em,
+        LengthUnit::Width | LengthUnit::Height | LengthUnit::Depth => 0.0,
+    }
+}
+
 /// MathJax's vertical stretch fuzz (`VFUZZ`), in em: the corner pieces of an
 /// assembled stretch overlap the extender by this much on each end.
 pub(crate) const VFUZZ: f64 = 0.07;
