@@ -484,10 +484,16 @@ impl FontProvider {
                     advance_px: font.scale(f64::from(metrics.advance), font_size_px)?,
                     left_side_bearing_px: font
                         .scale(f64::from(metrics.left_side_bearing), font_size_px)?,
-                    italics_correction_px: font.scale(
-                        f64::from(font.math.italics_correction(glyph_id)),
-                        font_size_px,
-                    )?,
+                    italics_correction_px: if self.design.mathjax() {
+                        // MathJax's STIX2 font data carries its own per-glyph
+                        // italic corrections (rs#294).
+                        crate::italic_correction_em(character) * font_size_px
+                    } else {
+                        font.scale(
+                            f64::from(font.math.italics_correction(glyph_id)),
+                            font_size_px,
+                        )?
+                    },
                     top_accent_px: font.scale(
                         font.math
                             .top_accent(glyph_id)

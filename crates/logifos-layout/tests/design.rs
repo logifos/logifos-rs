@@ -638,6 +638,19 @@ fn the_big_operator_growth_default_applies() {
     );
 }
 
+/// The mathjax profile replaces the face's MATH italic corrections with
+/// MathJax's STIX Two per-glyph values (rs#294): the plane-1 italic x has
+/// none in MathJax, so a lone italic identifier loses the face's correction.
+#[test]
+fn the_mathjax_profile_uses_mathjax_italic_corrections() {
+    let mut design = Design::new();
+    design.set_profile(logifos_layout::design::Profile::Mathjax);
+    let plain = row_width(&symbol("x"), None);
+    let mathjax = row_width(&symbol("x"), Some(design));
+    // The fixture face records 0.025 em (25 design units).
+    close_enough(plain - mathjax, 0.025 * 18.0);
+}
+
 /// The mathjax profile spaces rows with the TeXBook table and supplies
 /// MathJax's script space and fraction padding where the design names no
 /// value of its own.
@@ -651,13 +664,15 @@ fn the_mathjax_profile_spaces_rows_and_constructs() {
     let relation = Formula::Sequence(vec![operator("="), symbol("x")]);
     let plain = row_width(&relation, None);
     let mathjax = row_width(&relation, Some(design.clone()));
-    close_enough(plain - mathjax, 5.0);
+    // 5/18 em spacing plus the italic-correction drop (face 0.025 -> MathJax 0).
+    close_enough(plain - mathjax, 5.0 + 0.025 * 18.0);
 
     // The MathJax script space (0.05 em) replaces the face's 0.113 em.
     let sup = Formula::Superscript(Box::new(symbol("x")), Box::new(symbol("y")));
     let plain = row_width(&sup, None);
     let mathjax = row_width(&sup, Some(design.clone()));
-    close_enough(plain - mathjax, (0.113 - 0.05) * 18.0);
+    // The script-space drop plus both tokens' italic-correction drops.
+    close_enough(plain - mathjax, (0.113 - 0.05) * 18.0 + 2.0 * 0.025 * 18.0);
 
     // A fraction gains MathJax's 2 * 0.12 em nulldelimiterspace and its
     // 0.2 em horizontal padding.
