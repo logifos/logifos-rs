@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- MathJax profile canon and conformance receipt; glyph reuse under the profile (rs#284, rs#285)
 - MathJax profile: design preset with TeX-class row spacing and TeX fractions (rs#284)
 - SSML alt text, explorer groups and a verify subcommand
 - Keep the accessible name plainer than the SSML: aria-label is the narration
