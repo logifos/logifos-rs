@@ -366,11 +366,21 @@ fn mathjax_fraction<'a>(
         items.push(StackItem::Kern(Kern::new(
             rule_top - (numerator_height + numerator_depth),
         )?));
-        let rule = crate::Metrics::new(width, t, 0.0)?;
-        items.push(StackItem::Box(match style.color {
+        // MathJax's rule spans the children's own width plus its 0.1 em
+        // padding only, inset by `nulldelimiterspace` on each side of the
+        // fraction box (`makeFraction`: width L + 0.2, x = pad).
+        let rule_width = width - 2.0 * pad;
+        let rule = crate::Metrics::new(rule_width, t, 0.0)?;
+        let bar_tree = match style.color {
             Some(color) => BoxTree::colored_rule(rule, color)?,
-            None => BoxTree::rule(width, t, 0.0)?,
-        }));
+            None => BoxTree::rule(rule_width, t, 0.0)?,
+        };
+        let wrapped = BoxTree::hbox(vec![
+            StackItem::Kern(Kern::new(pad)?),
+            StackItem::Box(bar_tree),
+            StackItem::Kern(Kern::new(pad)?),
+        ])?;
+        items.push(StackItem::Box(wrapped));
         let rule_bottom = baseline - axis + t / 2.0;
         items.push(StackItem::Kern(Kern::new(denominator_top_y - rule_bottom)?));
     } else {

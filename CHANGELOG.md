@@ -46,7 +46,23 @@ inline unless the root asks for `display="block"` / `displaystyle="true"` or
 wraps its content in a top-level `mstyle displaystyle="true"`, as MathJax
 reads it — so `logifos::api::render_mathml` and `logifos render --profile
 mathjax` lay inline sources out like MathJax; parsing without the profile
-keeps the conversion's `displaystyle: true` default.
+keeps the conversion's `displaystyle: true` default. The profile's radical
+geometry is MathJax's (rs#297): the surd is stretched to the radicand's
+height and depth plus `rule_thickness`, `surd_height` (0.068 em) and a
+quarter of `x_height` (display) or of the rule thickness (inline); the
+first fixed variant at or above that height keeps its own ink, and a
+taller radical is assembled in MathJax's STIX Two way — heights round up
+to `2.2 + k * 0.65` em (`fullExt`), the stretched box takes the normal
+surd's depth share, the top and bottom pieces hug the box and the
+extender glyph is scaled vertically to the gap the 0.07 em `VFUZZ`
+overlap leaves; the overbar rule sits MathJax's `getPQ` clearance above
+the radicand and a root's degree takes `getRootDimens`/`rootHeight`
+(0.6 em, or 0.5 em of an assembled surd's width, and the 1.9 em assembled
+root height). MathJax's fraction rule spans only the children's width plus
+the 0.1 em padding, inset by the 0.12 em `nulldelimiterspace` on each side
+of the fraction box, and MathJax's `texprimestyle` — the radicand of a
+radical and the denominator of a fraction — gives their nested
+superscripts the `sup3` shift (0.289 em).
 
 Conformance canon for the profile (rs#284): `logifos-corpus --canon mathjax
 --profile mathjax` renders the `mathjax` profile canon under

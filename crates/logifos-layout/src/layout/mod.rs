@@ -746,6 +746,8 @@ fn build_construct<'a>(
         Formula::Fraction(numerator, denominator) => {
             // Core 3.3.2: compact children, auto-add depth only when the
             // fraction is already compact, and a cramped denominator.
+            // MathJax's mfrac also gives its denominator the prime style
+            // (`texprimestyle`, so nested superscripts take `sup3`).
             let child_style = style.raise(fonts, u8::from(!style.display), style.cramped)?;
             let numerator = build(
                 numerator,
@@ -760,6 +762,7 @@ fn build_construct<'a>(
                 fonts,
                 ResolvedStyle {
                     cramped: true,
+                    prime: true,
                     ..child_style
                 },
                 budget,
@@ -803,6 +806,7 @@ fn build_construct<'a>(
                 fonts,
                 ResolvedStyle {
                     cramped: true,
+                    prime: true,
                     ..child_style
                 },
                 budget,
@@ -832,7 +836,10 @@ fn build_construct<'a>(
             let denominator = build(
                 denominator,
                 fonts,
-                child_style,
+                ResolvedStyle {
+                    prime: true,
+                    ..child_style
+                },
                 budget,
                 depth + 1,
                 &child_path(path, 1),
@@ -1060,9 +1067,11 @@ fn build_construct<'a>(
         }
         Formula::Sqrt(radicand) => {
             // msqrt and mroot set math-shift compact on themselves and so on
-            // their whole content (Core 3.3.3 stylesheet rules).
+            // their whole content (Core 3.3.3 stylesheet rules); MathJax's
+            // radicand is also in the prime style (`texprimestyle`).
             let style = ResolvedStyle {
                 cramped: true,
+                prime: true,
                 ..style
             };
             let radicand = build(
@@ -1080,10 +1089,16 @@ fn build_construct<'a>(
                 cramped: true,
                 ..style
             };
+            // MathJax's radicand is in the prime style; the index keeps the
+            // root's own.
+            let radicand_style = ResolvedStyle {
+                prime: true,
+                ..style
+            };
             let radicand = build(
                 radicand,
                 fonts,
-                style,
+                radicand_style,
                 budget,
                 depth + 1,
                 &child_path(path, 0),
