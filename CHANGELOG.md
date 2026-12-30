@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+The conformance harness scores a blank-vs-blank document as agreeing
+(rs#337): when neither raster draws any ink there is no disagreeing pixel,
+so agreement is 1 (it was 0). Receipt-8 (`2026-12-30-conformance-8`)
+regenerates the 0.1.13 scoreboard with the rule: the STIX Two mathjax-profile
+rows move from 2,256 to 2,443 at >= 99 % ink agreement (4,472 to 4,285 below
+95 %) and the median ink difference from 0.4975 to 0.4134; the own-font
+profile rows from 9 to 367 and the default rows from 1 to 357 (own fonts)
+and 1,174 to 1,353 (STIX Two). A blank logifos render against a document
+MathJax inks still scores 0 (274 rows, mostly `mspace` with a
+`mathbackground`).
+
 Literal text (`mtext`) decodes as its own node (`Formula::Text`) instead of a
 symbol carrying a synthetic normal variant (rs#301 follow-up): a `mathvariant`
 on an `<mtext>` token — an explicit attribute or an enclosing `<mstyle>`, which
