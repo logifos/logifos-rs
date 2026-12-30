@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Menclose tests: skip when the grading face is absent (CI carries no font)
+- MathJax profile: menclose notation table, extenders and renderers (rs#301)
 - MathJax profile: accents and over/under script geometry (rs#300)
 - MathJax profile: table geometry — strut, spacing, rules and frame (rs#299)
 - MathJax profile: stretchy fence target, axis centring and assembler (rs#298)
