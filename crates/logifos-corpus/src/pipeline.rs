@@ -359,7 +359,7 @@ fn render(
     observations: &mut Vec<Observation>,
     captured: &mut Option<Capture>,
     display: bool,
-    reuse_glyphs_flag: bool,
+    mathjax_profile: bool,
 ) -> Result<(), Observation> {
     let refusal = |category: String| Observation::new("layout", Outcome::Refusal, category);
     let fonts = fonts.ok_or_else(|| refusal("font_not_configured".to_owned()))?;
@@ -381,7 +381,8 @@ fn render(
     })?;
     passed("layout", observations);
     let options = SvgOptions {
-        reuse_glyphs: reuse_glyphs_flag,
+        reuse_glyphs: mathjax_profile,
+        metrics_viewport: mathjax_profile,
         ..SvgOptions::default()
     };
     let svg = emit(&boxes.tree, &boxes.glyphs, &options).map_err(|e| {

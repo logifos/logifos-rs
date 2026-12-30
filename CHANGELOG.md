@@ -1140,6 +1140,14 @@ no longer writes the full binary64 expansion of a script scale or layout
 position, while the emission stays deterministic and byte-stable and the
 default profile's pinned snapshots are updated with it.
 
+The `mathjax` profile keeps the emitted root viewBox at the laid-out
+metrics box (rs#324): glyph ink beyond the logical box (an italic glyph's
+left overhang) no longer widens the viewBox, matching MathJax's
+`0 -h w h+d` root viewBox, which clips the overhang. `SvgOptions` carries
+`metrics_viewport` for it, set by the wire boundary and the corpus
+pipeline under the profile; the default profile still unions the ink bounds
+into the viewport, and canvas padding applies about the metrics box.
+
 ## 0.1.1 (2026-12-06)
 
 Three MathML spellings now read back as the identical tree, restoring the

@@ -459,6 +459,54 @@ fn negative_kerns_expand_viewport_on_all_four_sides() {
 }
 
 #[test]
+fn metrics_viewport_keeps_the_logical_box_over_ink() {
+    // A glyph's ink may reach outside the logical box (an italic glyph's
+    // left overhang): the default emission widens the viewBox to hold it,
+    // while the mathjax profile keeps the laid-out metrics box, as MathJax's
+    // own root viewBox does.
+    let logical = Metrics::new(24.0, 2.0, 1.0).unwrap();
+    let ink = Bounds::new(-3.0, 0.0, 27.0, 4.0).unwrap();
+    let tree = BoxTree::leaf(logical, Some(ink));
+    let plain = emit_default(&tree);
+    parse(&plain).assert_viewport([-3.0, 0.0, 27.0, 4.0]);
+    let document = emit(
+        &tree,
+        &[],
+        &SvgOptions {
+            metrics_viewport: true,
+            ..SvgOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        document.viewport(),
+        Bounds::new(0.0, 0.0, 24.0, 3.0).unwrap()
+    );
+    assert!(
+        document
+            .as_str()
+            .contains("width=\"24px\" height=\"3px\" viewBox=\"0 0 24 3\""),
+        "{}",
+        document.as_str()
+    );
+    // Canvas padding still applies about the metrics box.
+    let padded = emit(
+        &tree,
+        &[],
+        &SvgOptions {
+            metrics_viewport: true,
+            padding_px: 1.0,
+            ..SvgOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        padded.viewport(),
+        Bounds::new(-1.0, -1.0, 26.0, 5.0).unwrap()
+    );
+}
+
+#[test]
 fn positive_spacing_keeps_logical_area_beyond_ink() {
     let tree = BoxTree::hbox(vec![kern(2.0), rule(3.0, 1.0, 0.0).into(), kern(4.0)]).unwrap();
     let document = emit_default(&tree);
