@@ -294,7 +294,10 @@ function compare(logifosSvg, mathjaxSvg) {
     if (a[i] || b[i]) union += 1;
     if ((a[i] && !nearB[i]) || (b[i] && !nearA[i])) differing += 1;
   }
-  const inkDifference = union === 0 ? 1 : differing / union;
+  // Blank against blank: neither mask has a pixel the other lacks, so the
+  // document agrees (rs#337). A blank render against a document with ink
+  // still differs on every inked pixel.
+  const inkDifference = union === 0 ? 0 : differing / union;
   const ratio = (ours_, theirs_) => (theirs_ === 0 ? null : ours_ / theirs_);
   return {
     ink_difference: inkDifference,
@@ -452,7 +455,7 @@ function markdown(receipt) {
   return [
     `# Visual conformance receipt, ${receipt.date.slice(0, 10)}`,
     '',
-    `Ink agreement of logifos's SVG against MathJax's for the same MathML, per corpus per grading font, rasterized at ${px_per_em} px/em with ${rasterizer.package} ${rasterizer.version}: each SVG from its viewBox, aligned at the viewBox origin, ink = alpha > ${receipt.ink_alpha}; a pixel of one mask without ink in the other's ${dilation_px} px dilation is a disagreement; agreement = 1 − disagreeing / union ink; the bands are documents at or above 99 % and 95 % agreement and below. A document MathJax lays out on several lines (one <svg> per line), whose raster would exceed ${receipt.max_raster_pixels.toLocaleString('en-US')} pixels, or whose MathJax SVG embeds HTML the rasterizer cannot parse (an <annotation-xml> rendered in a foreignObject) is counted as rendered and not compared. A MathJax <text> element (a character its SVG font lacks) is rasterized with the pinned STIX Two Math face. The size ratio is the SVG byte length (logifos / MathJax), the width and height ratios the rasters' pixel extents (logifos / MathJax). Refusals of either engine stay in the denominator: losses as prominent as wins.`,
+    `Ink agreement of logifos's SVG against MathJax's for the same MathML, per corpus per grading font, rasterized at ${px_per_em} px/em with ${rasterizer.package} ${rasterizer.version}: each SVG from its viewBox, aligned at the viewBox origin, ink = alpha > ${receipt.ink_alpha}; a pixel of one mask without ink in the other's ${dilation_px} px dilation is a disagreement; agreement = 1 − disagreeing / union ink (a document where neither raster draws ink has no disagreeing pixel and agrees); the bands are documents at or above 99 % and 95 % agreement and below. A document MathJax lays out on several lines (one <svg> per line), whose raster would exceed ${receipt.max_raster_pixels.toLocaleString('en-US')} pixels, or whose MathJax SVG embeds HTML the rasterizer cannot parse (an <annotation-xml> rendered in a foreignObject) is counted as rendered and not compared. A MathJax <text> element (a character its SVG font lacks) is rasterized with the pinned STIX Two Math face. The size ratio is the SVG byte length (logifos / MathJax), the width and height ratios the rasters' pixel extents (logifos / MathJax). Refusals of either engine stay in the denominator: losses as prominent as wins.`,
     '',
     `logifos ${engines.logifos} (the corpus layout at ${receipt.logifos_layout_px} px/em, STIX Two Math and Cambria Math), MathJax ${engines.mathjax}. MathJax is rendered twice: with its own fonts (mathjax-newcm) beside every logifos face, and with the STIX Two Math font package (mathjax-stix2, the same design as logifos's stix-two-math grading face) beside the stix-two-math rows, which isolates the layout from the glyph design. The own-font rows compare different outlines and advances, so their agreement is a floor, not a layout verdict. Where the mathjax-profile canon exists (corpus/canon/logifos-mathjax/<font>/, rendered with profile: "mathjax" and MathJax's display convention), its rows sit beside the default ones.`,
     '',
