@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Plurimath 0.1.9 follow-ups: background panel on any content, updated tests and docs
+- Move the conversion boundary to plurimath 0.1.9 (rs#326)
 - MathJax profile: menclose notation table, extenders and renderers (rs#301)
 - MathJax profile: accents and over/under script geometry (rs#300)
 - MathJax profile: large-operator axis centring, limit gaps and Overset/Underset wire order (rs#296)
