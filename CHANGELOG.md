@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+The conformance harness counts a document whose MathJax SVG embeds HTML the
+rasterizer cannot parse (`<annotation-xml>` rendered in a `foreignObject` as
+`<mjx-html>`) as rendered and not compared (`raster_unparseable` in the
+receipt rows and totals); the receipt table gains an `unparseable, not
+compared` column.
+
 MathJax profile (rs#284): a named design preset, `profile: "mathjax"`, lays a
 formula out with MathJax 4's TeX rules — the TeXBook atom-class row spacing
 table (an `mo` from the operator dictionary mapped to the TeX classes, a
