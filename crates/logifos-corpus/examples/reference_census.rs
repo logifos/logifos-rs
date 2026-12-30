@@ -296,7 +296,7 @@ fn main() {
                 continue;
             };
             cases += 1;
-            let model = match plurimath_facade::parse(text, case.kind) {
+            let model = match plurimath::parse(text, case.kind) {
                 Ok(model) => model,
                 Err(_) => {
                     conversion_refusals += 1;

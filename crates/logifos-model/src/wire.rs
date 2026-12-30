@@ -26,8 +26,8 @@ pub struct ContractPin {
 /// Source authority for this boundary. See the crate's migration notes for the subset.
 pub const FORMULA_CONTRACT: ContractPin = ContractPin {
     origin: "https://github.com/plurimath/plurimath-rs",
-    revision: "1b814417eca56434b3b47762617217d9a6b80475",
-    definition_path: "plurimath-facade/src/model.rs",
+    revision: "defb54f1a56c4114297ec1a31ceef264f38f24ec",
+    definition_path: "plurimath/src/model.rs",
     sha256: "6fc084ad002863b5910b556b8a18b3ebf666b147b8a4d700202460fa3402e7e1",
 };
 
@@ -304,6 +304,50 @@ fn group_content(nodes: Vec<Formula>) -> Formula {
     }
 }
 
+/// A stack row's own geometry options (`position`, `length`, `shift`),
+/// which an mstack reads from the row: outside a stack the row paints as
+/// its sequence or as nothing, so the keys are validated and ignored
+/// (rs#326, plurimath 0.1.9 keeps them on the MathML rows).
+fn accept_row_geometry(
+    fields: &Map<String, Value>,
+    fields_path: &str,
+    allowed: &[&str],
+) -> Result<(), WireError> {
+    let options_path = pointer(fields_path, "options");
+    let Some(options) = fields.get("options") else {
+        return Ok(());
+    };
+    // An options map that carries no geometry is additional information the
+    // row does not support, refused like any other unknown field.
+    let map = match options.as_object() {
+        Some(map) if !map.is_empty() => map,
+        _ => return Err(refusal(WireErrorCode::UnsupportedField, &options_path)),
+    };
+    for (key, value) in map {
+        if !allowed.contains(&key.as_str()) {
+            return Err(refusal(
+                WireErrorCode::UnsupportedField,
+                &pointer(&options_path, key),
+            ));
+        }
+        let valid = if key == "location" {
+            value.is_string()
+        } else {
+            value
+                .as_i64()
+                .and_then(|number| i32::try_from(number).ok())
+                .is_some()
+        };
+        if !valid {
+            return Err(refusal(
+                WireErrorCode::InvalidValue,
+                &pointer(&options_path, key),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Wraps `content` in a Styled node, flattening an inner Styled wrapper
 /// into one hint set (plurimath stacks its wrappers; nested Styled refuses
 /// at the layout).
@@ -406,7 +450,14 @@ fn parse_mpadded_length(text: &str) -> Option<crate::Length> {
         "depth" => crate::LengthUnit::Depth,
         _ => return None,
     };
-    let value: f64 = number.parse().ok()?;
+    // The bare pseudo-unit word is one content dimension (MathML 3
+    // `width`, `height`, `depth`); a lone sign is one signed dimension.
+    let value: f64 = match number.trim() {
+        "" => 1.0,
+        "+" => 1.0,
+        "-" => -1.0,
+        number => number.parse().ok()?,
+    };
     if !value.is_finite() {
         return None;
     }
@@ -995,7 +1046,40 @@ fn decode_node(
         .as_object()
         .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &fields_path))?;
     if class == "Math::Function::Color" {
-        closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
+        closed(
+            fields,
+            &["parameter_one", "parameter_two", "options"],
+            &fields_path,
+        )?;
+        // Plurimath's mstyle mathbackground spelling: a Color whose options
+        // mark backgroundcolor true paints the panel behind the content
+        // instead of coloring the ink (rs#326).
+        let background = match fields.get("options") {
+            None => false,
+            Some(options) => {
+                let options_path = pointer(&fields_path, "options");
+                let map = options
+                    .as_object()
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &options_path))?;
+                for key in map.keys() {
+                    if key != "backgroundcolor" {
+                        return Err(refusal(
+                            WireErrorCode::UnsupportedField,
+                            &pointer(&options_path, key),
+                        ));
+                    }
+                }
+                match map.get("backgroundcolor") {
+                    None => false,
+                    Some(value) => value.as_bool().ok_or_else(|| {
+                        refusal(
+                            WireErrorCode::InvalidValue,
+                            &pointer(&options_path, "backgroundcolor"),
+                        )
+                    })?,
+                }
+            }
+        };
         let name_node = required(fields, "parameter_one", &fields_path)?;
         let name_object = name_node.as_object().ok_or_else(|| {
             refusal(
@@ -1041,9 +1125,16 @@ fn decode_node(
             budget,
         )?;
         return Ok(wrap_styled(
-            PresentationStyle {
-                math_color: Some(color),
-                ..PresentationStyle::default()
+            if background {
+                PresentationStyle {
+                    math_background: Some(color),
+                    ..PresentationStyle::default()
+                }
+            } else {
+                PresentationStyle {
+                    math_color: Some(color),
+                    ..PresentationStyle::default()
+                }
             },
             content,
         ));
@@ -1195,10 +1286,12 @@ fn decode_node(
                     "input_string",
                     "left_right_wrapper",
                     "is_mrow",
+                    "options",
                 ],
                 &fields_path,
             )?;
             accept_descriptive(fields, &fields_path)?;
+            accept_row_geometry(fields, &fields_path, &["position"])?;
             match fields.get("is_mrow") {
                 None => {}
                 Some(value) if value.is_boolean() => {}
@@ -2192,7 +2285,7 @@ fn decode_node(
                     decode_value(child, &child_path, depth + 1, budget)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let mut extents = [None; 5];
+            let mut extents = [None; 6];
             if let Some(options) = fields.get("options") {
                 let map = options.as_object().ok_or_else(|| {
                     refusal(
@@ -2207,7 +2300,8 @@ fn decode_node(
                         "height" => 1,
                         "depth" => 2,
                         "lspace" => 3,
-                        "voffset" => 4,
+                        "rspace" => 4,
+                        "voffset" => 5,
                         _ => return Err(refusal(WireErrorCode::UnsupportedField, &key_path)),
                     };
                     let text = value
@@ -2219,7 +2313,7 @@ fn decode_node(
                     );
                 }
             }
-            let [width, height, depth, left_space, vertical_offset] = extents;
+            let [width, height, depth, left_space, right_space, vertical_offset] = extents;
             Ok(if extents.iter().all(Option::is_none) {
                 Formula::Padded(nodes)
             } else {
@@ -2229,6 +2323,7 @@ fn decode_node(
                     height,
                     depth,
                     left_space,
+                    right_space,
                     vertical_offset,
                 }
             })
@@ -2372,7 +2467,7 @@ fn decode_node(
             )
         }
         "Math::Function::Ms" => {
-            closed(fields, &["parameter_one"], &fields_path)?;
+            closed(fields, &["parameter_one", "options"], &fields_path)?;
             let text = match required(fields, "parameter_one", &fields_path)? {
                 Value::Null => "",
                 Value::String(text) => text.as_str(),
@@ -2383,10 +2478,33 @@ fn decode_node(
                     ))
                 }
             };
+            // plurimath 0.1.9 keeps the ms lquote/rquote attributes in the
+            // node's options map (rs#326).
+            let (mut left_quote, mut right_quote) = (None, None);
+            if let Some(options) = fields.get("options") {
+                let options_path = pointer(&fields_path, "options");
+                let map = options
+                    .as_object()
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &options_path))?;
+                for (key, value) in map {
+                    let key_path = pointer(&options_path, key);
+                    let slot = match key.as_str() {
+                        "lquote" => &mut left_quote,
+                        "rquote" => &mut right_quote,
+                        _ => return Err(refusal(WireErrorCode::UnsupportedField, &key_path)),
+                    };
+                    *slot = Some(
+                        value
+                            .as_str()
+                            .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?
+                            .to_owned(),
+                    );
+                }
+            }
             Ok(Formula::StringLiteral {
                 text: text.to_owned(),
-                left_quote: None,
-                right_quote: None,
+                left_quote,
+                right_quote,
             })
         }
         "Math::Function::Intent" => {
@@ -2409,7 +2527,8 @@ fn decode_node(
             )
         }
         "Math::Function::Msgroup" => {
-            closed(fields, &["parameter_one"], &fields_path)?;
+            closed(fields, &["parameter_one", "options"], &fields_path)?;
+            accept_row_geometry(fields, &fields_path, &["position", "shift"])?;
             let children_path = pointer(&fields_path, "parameter_one");
             let children = required(fields, "parameter_one", &fields_path)?
                 .as_array()
@@ -2426,7 +2545,8 @@ fn decode_node(
             Ok(Formula::Sequence(nodes))
         }
         "Math::Function::Msline" => {
-            closed(fields, &["parameter_one"], &fields_path)?;
+            closed(fields, &["parameter_one", "options"], &fields_path)?;
+            accept_row_geometry(fields, &fields_path, &["position", "length"])?;
             if !required(fields, "parameter_one", &fields_path)?.is_null() {
                 return Err(refusal(
                     WireErrorCode::UnsupportedField,
@@ -3288,7 +3408,6 @@ fn encode_node(
                 || style.numerator_align.is_some()
                 || style.denominator_align.is_some()
                 || style.indent_align.is_some()
-                || style.math_background.is_some()
                 || style.column_align.is_some()
                 || style.row_align.is_some();
             if carries {
@@ -3335,6 +3454,22 @@ fn encode_node(
                     }
                 });
             }
+            // The background panel wraps the color: plurimath's own spelling
+            // of mstyle mathbackground, a Color marked backgroundcolor
+            // (rs#326).
+            if let Some(color) = style.math_background {
+                content = json!({
+                    "class": "Math::Function::Color",
+                    "fields": {
+                        "parameter_one": {
+                            "class": "Math::Function::Text",
+                            "fields": {"parameter_one": color.spelling()},
+                        },
+                        "parameter_two": content,
+                        "options": {"backgroundcolor": true},
+                    }
+                });
+            }
             if let Some(displaystyle) = displaystyle {
                 content = json!({
                     "class": "Math::Formula",
@@ -3354,7 +3489,11 @@ fn encode_node(
             }
             // The bare carriers are themselves nodes: a lone color, the
             // accent-bearing construct or a displaystyle row crosses directly.
-            if style.math_color.is_some() || style.accent.is_some() || displaystyle.is_some() {
+            if style.math_color.is_some()
+                || style.math_background.is_some()
+                || style.accent.is_some()
+                || displaystyle.is_some()
+            {
                 return Ok(content);
             }
             return Err(refusal(WireErrorCode::UnsupportedClass, path));
@@ -3396,6 +3535,7 @@ fn encode_node(
             height,
             depth: box_depth,
             left_space,
+            right_space,
             vertical_offset,
         } => {
             let value_path = pointer(&fields_path, "parameter_one");
@@ -3418,6 +3558,7 @@ fn encode_node(
             extent("height", height);
             extent("depth", box_depth);
             extent("lspace", left_space);
+            extent("rspace", right_space);
             extent("voffset", vertical_offset);
             (
                 "Math::Function::Mpadded",
@@ -3479,12 +3620,21 @@ fn encode_node(
             left_quote,
             right_quote,
         } => {
-            // The Ms class carries the text only; an authored quote has no
-            // slot and refuses rather than dropping the spelling.
-            if left_quote.is_some() || right_quote.is_some() {
-                return Err(refusal(WireErrorCode::UnsupportedField, &fields_path));
+            // plurimath 0.1.9 carries the authored quotes in the options
+            // map (rs#326).
+            let mut fields = Map::new();
+            fields.insert("parameter_one".into(), json!(text));
+            let mut options = Map::new();
+            if let Some(quote) = left_quote {
+                options.insert("lquote".into(), json!(quote));
             }
-            ("Math::Function::Ms", json!({"parameter_one": text}))
+            if let Some(quote) = right_quote {
+                options.insert("rquote".into(), json!(quote));
+            }
+            if !options.is_empty() {
+                fields.insert("options".into(), Value::Object(options));
+            }
+            ("Math::Function::Ms", Value::Object(fields))
         }
         Formula::Symbol(text) => ("Math::Symbols::Symbol", json!({"value": text})),
         Formula::Operator(text) => {

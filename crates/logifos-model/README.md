@@ -1,15 +1,16 @@
 # Formula wire boundary, revision 1
 
 The existing six-variant `Formula` tree accepts a strict subset of the
-[Plurimath Rust facade](https://github.com/plurimath/plurimath-rs/tree/1b814417eca56434b3b47762617217d9a6b80475/plurimath-facade)
-common-node contract at revision `1b814417eca56434b3b47762617217d9a6b80475`.
+[Plurimath Rust facade](https://github.com/plurimath/plurimath-rs/tree/defb54f1a56c4114297ec1a31ceef264f38f24ec/plurimath)
+common-node contract at revision `defb54f1a56c4114297ec1a31ceef264f38f24ec`.
 `FORMULA_CONTRACT` exposes the immutable repository, revision, definition path
-and SHA-256 of `plurimath-facade/src/model.rs`:
+and SHA-256 of `plurimath/src/model.rs`:
 `6fc084ad002863b5910b556b8a18b3ebf666b147b8a4d700202460fa3402e7e1`.
 
 Field and class definitions were checked directly in that revision's
-`src/model.rs`, `src/parser.rs`, `src/xml_parse.rs`, `src/symbols.rs` and
-`src/writer.rs`, relative to `plurimath-facade`. The upstream authority is Rust
+`plurimath/src/model.rs`, `plurimath/src/parser.rs`,
+`plurimath/src/xml_parse.rs`, `plurimath/src/symbols.rs` and
+`plurimath/src/writer.rs`. The upstream authority is Rust
 source, not a standalone JSON schema. This pin must not be advertised as an
 upstream schema path/hash or as qualification of a portable facade envelope.
 

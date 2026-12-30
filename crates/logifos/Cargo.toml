@@ -22,10 +22,11 @@ logifos-json = { path = "../logifos-json", version = "0.1.11" }
 logifos-model = { path = "../logifos-model", version = "0.1.11" }
 logifos-layout = { path = "../logifos-layout", version = "0.1.11" }
 logifos-svg = { path = "../logifos-svg", version = "0.1.11" }
-# The git rev is the crates.io 0.1.1 release (the published crate's
+# The git rev is the crates.io 0.1.9 release (the published crate's
 # .cargo_vcs_info.json names the same revision); publishing uses the
-# registry version.
-plurimath-facade = { version = "=0.1.1", git = "https://github.com/plurimath/plurimath-rs", rev = "1b814417eca56434b3b47762617217d9a6b80475" }
+# registry version. Only the facade is enabled: the engine converts through
+# it and never evaluates (rs#211).
+plurimath = { version = "=0.1.9", git = "https://github.com/plurimath/plurimath-rs", rev = "defb54f1a56c4114297ec1a31ceef264f38f24ec", default-features = false, features = ["facade"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 base64 = "=0.22.1"

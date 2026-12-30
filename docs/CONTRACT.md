@@ -19,8 +19,8 @@ a mutable URL. Resolve references relative to that pinned schema; record their
 pins too before validation is enabled.
 
 The Formula origin is the upstream Plurimath Rust project. `contracts/pins.json`
-pins it to `plurimath-facade/src/model.rs` at revision
-`1b814417eca56434b3b47762617217d9a6b80475` with the SHA-256 of the exact file —
+pins it to `plurimath/src/model.rs` at revision
+`defb54f1a56c4114297ec1a31ceef264f38f24ec` with the SHA-256 of the exact file —
 the identity the engine declares as `FORMULA_CONTRACT` in `logifos-model` and
 returns in every `formula_contract`. A `render` naming any other identity
 refuses `UNSUPPORTED_CONTRACT`. The engine has no syntax contract: syntax

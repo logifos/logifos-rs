@@ -31,7 +31,7 @@ fn print_parse_refusals_over_the_corpus() {
         let parsed = std::str::from_utf8(&bytes)
             .map_err(|_| "invalid_utf8".to_owned())
             .and_then(|source| {
-                plurimath_facade::parse(source, "mathml").map_err(|error| {
+                plurimath::parse(source, "mathml").map_err(|error| {
                     let code = error
                         .get("code")
                         .and_then(serde_json::Value::as_str)

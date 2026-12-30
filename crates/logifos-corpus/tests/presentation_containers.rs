@@ -38,7 +38,7 @@ fn render(body: &str) -> Result<Layout, LayoutError> {
     )
     .unwrap();
     let source = format!("<math>{body}</math>");
-    let model = plurimath_facade::parse(&source, "mathml").unwrap();
+    let model = plurimath::parse(&source, "mathml").unwrap();
     let formula = Formula::from_wire(model.as_object().unwrap()).unwrap();
     layout(
         &formula,

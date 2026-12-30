@@ -455,6 +455,7 @@ fn build<'a>(
         height,
         depth: box_depth,
         left_space,
+        right_space: _,
         vertical_offset,
     } = formula
     {

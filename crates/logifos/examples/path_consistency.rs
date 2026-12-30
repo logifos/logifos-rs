@@ -31,7 +31,7 @@ use std::{
 /// Formula on plurimath's side.
 fn convert(bytes: &[u8]) -> Result<Formula, String> {
     let source = std::str::from_utf8(bytes).map_err(|_| "parse: invalid utf8".to_owned())?;
-    let model = plurimath_facade::parse(source, "mathml").map_err(|e| format!("parse: {e:?}"))?;
+    let model = plurimath::parse(source, "mathml").map_err(|e| format!("parse: {e:?}"))?;
     let object = model
         .as_object()
         .ok_or_else(|| "parse: invalid model".to_owned())?;
@@ -223,7 +223,7 @@ fn main() {
                         .as_ref()
                         .map_err(|error| format!("encode: {error}"))
                         .and_then(|wire| {
-                            plurimath_facade::writer::write(wire, "mathml", &json!({}))
+                            plurimath::writer::write(wire, "mathml", &json!({}))
                                 .map_err(|error| format!("write: {error}"))
                         });
                     match written {

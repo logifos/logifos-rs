@@ -401,7 +401,7 @@ fn carry(model: &serde_json::Value) {
 /// plurimath's writer spells the model in the notation (rs#211).
 fn write_spelled(formula: &Formula) -> Result<String, String> {
     let wire = formula.to_wire().map_err(|error| format!("{error:?}"))?;
-    plurimath_facade::writer::write(&wire, "mathml", &serde_json::json!({}))
+    plurimath::writer::write(&wire, "mathml", &serde_json::json!({}))
 }
 
 #[test]
@@ -423,7 +423,7 @@ fn mutations_of_mathml_never_panic_the_syntax_parser() {
                 mutator.mutate(source.as_bytes())
             };
             let text = String::from_utf8_lossy(&bytes);
-            if let Ok(model) = plurimath_facade::parse(&text, "mathml") {
+            if let Ok(model) = plurimath::parse(&text, "mathml") {
                 carry(&model);
             }
         }

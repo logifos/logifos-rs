@@ -1161,6 +1161,18 @@ left overhang) no longer widens the viewBox, matching MathJax's
 pipeline under the profile; the default profile still unions the ink bounds
 into the viewport, and canvas padding applies about the metrics box.
 
+The conversion boundary moves to plurimath 0.1.9 (rs#326): the single
+`plurimath` crate's `facade` feature at revision
+`defb54f1a56c4114297ec1a31ceef264f38f24ec` (crates.io 0.1.9). The formula
+contract moves to `plurimath/src/model.rs`; the file is byte-identical (same
+SHA-256). The new conversion keeps `mpadded` `lspace`, `rspace` and
+`voffset` (the model carries `right_space`, which MathML and MathJax do not
+lay out), reads `<maction>` as its shown child, keeps the `ms`
+`lquote`/`rquote` spelling, turns `<mstyle mathbackground>` into a `Color`
+whose `backgroundcolor` option decodes as the presentation style's
+background panel, reads `<annotation-xml>` semantics entries as text, and
+reads unknown MathML elements as absent.
+
 ## 0.1.1 (2026-12-06)
 
 Three MathML spellings now read back as the identical tree, restoring the
