@@ -2315,9 +2315,9 @@ fn decode_node(
             closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
             let blank = required(fields, "parameter_one", &fields_path);
             let notation = match blank? {
-                // An absent notation is the element's default enclosure (a
-                // box; the old parser resolved it the same way).
-                Value::Null => "box",
+                // An absent notation is MathML's default enclosure, the
+                // long division symbol (MathJax's `longdiv` default).
+                Value::Null => "longdiv",
                 Value::String(text) => text.as_str(),
                 _ => {
                     return Err(refusal(

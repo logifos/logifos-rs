@@ -86,7 +86,7 @@ fn typed_refusals_and_integrity_failures_are_counted_without_skips() {
     assert_eq!(report["counts"], json!({"pass":0,"refusal":5,"failure":1}));
     for (category, count) in [
         // plurimath's parse refuses the malformed and the DOCTYPE source;
-        // the empty menclose falls to its default box and stops at the
+        // the empty menclose falls to its default longdiv and stops at the
         // layout gate; the fontsize source parses and stops there too.
         ("refusal:parse:PARSE_ERROR", 2),
         ("refusal:layout:font_not_configured", 3),

@@ -1502,6 +1502,33 @@ fn menclose_round_trips_with_its_verbatim_notation() {
 }
 
 #[test]
+fn an_absent_menclose_notation_decodes_as_longdiv() {
+    // MathML's default enclosure is the long division symbol (MathJax's
+    // `longdiv` default); the wire carries the absent notation as null.
+    let absent = json!({
+        "class": "Math::Function::Menclose",
+        "fields": {
+            "parameter_one": Value::Null,
+            "parameter_two": symbol("x")
+        }
+    });
+    decodes_to(
+        &absent,
+        &Formula::Menclose {
+            notation: "longdiv".into(),
+            content: Box::new(Formula::Symbol("x".into())),
+        },
+        &json!({
+            "class": "Math::Function::Menclose",
+            "fields": {
+                "parameter_one": "longdiv",
+                "parameter_two": symbol("x")
+            }
+        }),
+    );
+}
+
+#[test]
 fn stack_geometry_round_trips_in_the_extension_map() {
     // The Stackrel chain has no upstream slot for the stack geometry, so
     // each level's options map carries its row's position, rule length or

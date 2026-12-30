@@ -7,6 +7,7 @@ mod limits;
 mod longdiv;
 mod mathjax_accent;
 mod mathjax_fence;
+mod mathjax_menclose;
 mod menclose;
 mod operator;
 mod radical;
@@ -433,6 +434,13 @@ fn build<'a>(
     };
     if let Formula::Menclose { notation, content } = formula {
         let inner: &Formula = content;
+        if fonts.design().mathjax() {
+            if let Some(node) =
+                mathjax_menclose::enclose(notation, inner, fonts, style, budget, depth, path)?
+            {
+                return Ok(node);
+            }
+        }
         return menclose::enclose(notation, inner, fonts, style, budget, depth, path);
     }
     if let Formula::Stack(align, rows) = formula {
