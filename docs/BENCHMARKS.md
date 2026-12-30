@@ -31,7 +31,7 @@ pixel agreement of the rendered SVGs against MathJax 4 — has its own page,
   same render through the native stages with the font loaded once
   beforehand. MathJax loads its fonts at startup.
 - **The LaTeX column.** On the LaTeX corpus logifos's number is the
-  plurimath conversion (`plurimath-facade`, LaTeX) followed by the native
+  plurimath conversion (`plurimath`, LaTeX) followed by the native
   stages with the font loaded once, the end-to-end path the corpus's LaTeX
   kind grades; the facade's `parse` op takes MathML, so that corpus has no
   facade boundary leg.

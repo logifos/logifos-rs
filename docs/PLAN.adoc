@@ -73,7 +73,7 @@ source ──plurimath conversion──▶ Formula ──layout──▶ box tre
 
 | logifos
 | JSON request facade (`op: "negotiate" | "parse" | "render" | "batch"`); delegates
-conversion to plurimath-facade; owns request behavior and errors.
+conversion to plurimath's facade; owns request behavior and errors.
 
 | logifos-ffi
 | Unpublished C-ABI `cdylib` producer depending on the facade, plus the
@@ -101,7 +101,7 @@ registry `version = "=0.1.0"` beside its git pin at the 0.1.0 release commit
 (fontisan is on crates.io; fontist/fontisan-rs#25), so the publish records
 the registry crate. The wire boundary is the documented portable
 contract (`docs/CONTRACT.md`, `contracts/`); the syntax layer belongs to
-`plurimath-facade` (rs#211).
+`plurimath`'s facade (rs#211).
 
 == Runtimes (per-language repos, parsanol pattern)
 
@@ -167,7 +167,7 @@ contract (`docs/CONTRACT.md`, `contracts/`); the syntax layer belongs to
 * Naming and lineage: we ship `logifos`. No Lasem relation, no Lasem code,
   no Lasem API compatibility.
 * Syntax belongs to plurimath (rs#211): logifos mirrors the Formula model,
-  converts through `plurimath-facade`, and owns layout and SVG; it ships no
+  converts through plurimath's facade, and owns layout and SVG; it ships no
   math-syntax parser or writer. The corpus pipeline therefore grades
   wire decode → layout → emit, not plurimath's writer round-trip.
 * Identifier semantics: MathML Core 3.2.1's single-character identifier

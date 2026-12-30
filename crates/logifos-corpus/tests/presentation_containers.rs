@@ -59,13 +59,14 @@ fn svg(layout: &Layout) -> String {
 }
 
 #[test]
-fn mathbackground_is_dropped_by_the_plurimath_conversion() {
-    // Core 3.3.6.2's mathbackground panel used to ride the internal
-    // pipeline; plurimath's mathml conversion drops the attribute
-    // (plurimath-rs#70), so no panel reaches the layout.
+fn mathbackground_paints_the_mstyle_panel() {
+    // plurimath 0.1.9 keeps mstyle's mathbackground as a Color marked
+    // backgroundcolor (rs#326), so the panel paints behind the content
+    // (Core 3.3.6.2); an mpadded mathbackground is still dropped by the
+    // conversion.
     let laid = render("<mstyle mathbackground='red'><mi>x</mi></mstyle>").unwrap();
     let mstyle_svg = svg(&laid);
-    assert!(!mstyle_svg.contains("fill=\"red\""), "{mstyle_svg}");
+    assert!(mstyle_svg.contains("fill=\"red\""), "{mstyle_svg}");
     assert!(mstyle_svg.matches("<path").count() >= 1, "{mstyle_svg}");
     let padded = render("<mpadded width='2em' mathbackground='red'><mi>x</mi></mpadded>").unwrap();
     let padded_svg = svg(&padded);
