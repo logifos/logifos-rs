@@ -132,6 +132,387 @@ impl Length {
     }
 }
 
+/// The MathML dimension an mpadded pseudo-unit names (`width`, `height`,
+/// `depth`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaddedDimension {
+    Width,
+    Height,
+    Depth,
+}
+
+impl PaddedDimension {
+    /// The pseudo-unit word.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Width => "width",
+            Self::Height => "height",
+            Self::Depth => "depth",
+        }
+    }
+
+    /// The first `width`, `height` or `depth` word in an authored spelling.
+    pub fn find(text: &str) -> Option<Self> {
+        [
+            (text.find("width"), Self::Width),
+            (text.find("height"), Self::Height),
+            (text.find("depth"), Self::Depth),
+        ]
+        .into_iter()
+        .filter_map(|(index, dimension)| index.map(|index| (index, dimension)))
+        .min_by_key(|(index, _)| *index)
+        .map(|(_, dimension)| dimension)
+    }
+}
+
+/// MathJax's named rule-thickness lengths: `thin` (2/3), `medium` (1) and
+/// `thick` (5/3) times the rule thickness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleThickness {
+    Thin,
+    Medium,
+    Thick,
+}
+
+impl RuleThickness {
+    pub fn parse(word: &str) -> Option<Self> {
+        Some(match word {
+            "thin" => Self::Thin,
+            "medium" => Self::Medium,
+            "thick" => Self::Thick,
+            _ => return None,
+        })
+    }
+
+    pub fn spelling(self) -> &'static str {
+        match self {
+            Self::Thin => "thin",
+            Self::Medium => "medium",
+            Self::Thick => "thick",
+        }
+    }
+
+    /// The multiplier of the rule thickness.
+    pub fn multiplier(self) -> f64 {
+        match self {
+            Self::Thin => 2.0 / 3.0,
+            Self::Medium => 1.0,
+            Self::Thick => 5.0 / 3.0,
+        }
+    }
+}
+
+/// MathJax's named em lengths (its `Dn` table, reached by `length2em`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NamedLength {
+    Normal,
+    Big,
+    Small,
+    Infinity,
+    VeryVeryThinMathSpace,
+    VeryThinMathSpace,
+    ThinMathSpace,
+    MediumMathSpace,
+    ThickMathSpace,
+    VeryThickMathSpace,
+    VeryVeryThickMathSpace,
+    NegativeVeryVeryThinMathSpace,
+    NegativeVeryThinMathSpace,
+    NegativeThinMathSpace,
+    NegativeMediumMathSpace,
+    NegativeThickMathSpace,
+    NegativeVeryThickMathSpace,
+    NegativeVeryVeryThickMathSpace,
+}
+
+impl NamedLength {
+    pub fn parse(word: &str) -> Option<Self> {
+        Some(match word {
+            "normal" => Self::Normal,
+            "big" => Self::Big,
+            "small" => Self::Small,
+            "infinity" => Self::Infinity,
+            "veryverythinmathspace" => Self::VeryVeryThinMathSpace,
+            "verythinmathspace" => Self::VeryThinMathSpace,
+            "thinmathspace" => Self::ThinMathSpace,
+            "mediummathspace" => Self::MediumMathSpace,
+            "thickmathspace" => Self::ThickMathSpace,
+            "verythickmathspace" => Self::VeryThickMathSpace,
+            "veryverythickmathspace" => Self::VeryVeryThickMathSpace,
+            "negativeveryverythinmathspace" => Self::NegativeVeryVeryThinMathSpace,
+            "negativeverythinmathspace" => Self::NegativeVeryThinMathSpace,
+            "negativethinmathspace" => Self::NegativeThinMathSpace,
+            "negativemediummathspace" => Self::NegativeMediumMathSpace,
+            "negativethickmathspace" => Self::NegativeThickMathSpace,
+            "negativeverythickmathspace" => Self::NegativeVeryThickMathSpace,
+            "negativeveryverythickmathspace" => Self::NegativeVeryVeryThickMathSpace,
+            _ => return None,
+        })
+    }
+
+    pub fn spelling(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Big => "big",
+            Self::Small => "small",
+            Self::Infinity => "infinity",
+            Self::VeryVeryThinMathSpace => "veryverythinmathspace",
+            Self::VeryThinMathSpace => "verythinmathspace",
+            Self::ThinMathSpace => "thinmathspace",
+            Self::MediumMathSpace => "mediummathspace",
+            Self::ThickMathSpace => "thickmathspace",
+            Self::VeryThickMathSpace => "verythickmathspace",
+            Self::VeryVeryThickMathSpace => "veryverythickmathspace",
+            Self::NegativeVeryVeryThinMathSpace => "negativeveryverythinmathspace",
+            Self::NegativeVeryThinMathSpace => "negativeverythinmathspace",
+            Self::NegativeThinMathSpace => "negativethinmathspace",
+            Self::NegativeMediumMathSpace => "negativemediummathspace",
+            Self::NegativeThickMathSpace => "negativethickmathspace",
+            Self::NegativeVeryThickMathSpace => "negativeverythickmathspace",
+            Self::NegativeVeryVeryThickMathSpace => "negativeveryverythickmathspace",
+        }
+    }
+
+    /// The length in em.
+    pub fn em(self) -> f64 {
+        let space = |units: f64| units / 18.0;
+        match self {
+            Self::Normal => 1.0,
+            Self::Big => 2.0,
+            Self::Small => std::f64::consts::FRAC_1_SQRT_2,
+            Self::Infinity => 1.0e6,
+            Self::VeryVeryThinMathSpace => space(1.0),
+            Self::VeryThinMathSpace => space(2.0),
+            Self::ThinMathSpace => space(3.0),
+            Self::MediumMathSpace => space(4.0),
+            Self::ThickMathSpace => space(5.0),
+            Self::VeryThickMathSpace => space(6.0),
+            Self::VeryVeryThickMathSpace => space(7.0),
+            Self::NegativeVeryVeryThinMathSpace => -space(1.0),
+            Self::NegativeVeryThinMathSpace => -space(2.0),
+            Self::NegativeThinMathSpace => -space(3.0),
+            Self::NegativeMediumMathSpace => -space(4.0),
+            Self::NegativeThickMathSpace => -space(5.0),
+            Self::NegativeVeryThickMathSpace => -space(6.0),
+            Self::NegativeVeryVeryThickMathSpace => -space(7.0),
+        }
+    }
+}
+
+/// The unit of an mpadded extent in MathJax's `length2em` grammar: a CSS or
+/// MathML length, a percentage, a pseudo-unit word, a named length, or no
+/// unit (a multiple of the base dimension).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PaddedUnit {
+    /// A number with no unit: a multiple of the base dimension.
+    Unitless,
+    Em,
+    Ex,
+    Px,
+    Pt,
+    Pc,
+    In,
+    Cm,
+    Mm,
+    /// MathJax's `mu`: one eighteenth of an em.
+    Mu,
+    /// A CSS quarter-millimetre (Core's spelling; MathJax has no `q`).
+    Q,
+    /// A percentage of the base dimension.
+    Percent,
+    /// A pseudo-unit word: a multiple of the content's width, height or
+    /// depth.
+    Width,
+    Height,
+    Depth,
+    /// MathJax's named rule-thickness lengths.
+    RuleThickness(RuleThickness),
+    /// MathJax's named em lengths.
+    Named(NamedLength),
+}
+
+/// An authored mpadded extent (`width`, `height`, `depth`, `lspace` or
+/// `voffset`), kept in its authored form: Core 3.3.6.2 folds a signed
+/// extent into an absolute one, while MathJax's `dimen` adds the content's
+/// own dimension for a leading sign and resolves pseudo-units and
+/// percentages against the content (rs#301). `value` is `None` for a bare
+/// pseudo-unit word (`width`, `+height`) and for a named length.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PaddedExtent {
+    /// The authored number, with its sign.
+    pub value: Option<f64>,
+    /// The unit.
+    pub unit: PaddedUnit,
+    /// The spelling starts with `+` or `-`.
+    pub relative: bool,
+    /// The first `width`/`height`/`depth` word the spelling names, if any:
+    /// selects the content dimension a percentage or unitless number
+    /// resolves against, and the base a leading sign adds.
+    pub word: Option<PaddedDimension>,
+}
+
+impl PaddedExtent {
+    /// The authored spelling in MathJax's `length2em` grammar (rs#301): a
+    /// CSS or MathML length (`em`, `ex`, `px`, `pt`, `pc`, `in`, `cm`, `mm`,
+    /// `mu`, `q`), a percentage, a pseudo-unit word (`width`, `height`,
+    /// `depth`), a named length (`thin`, `normal`, `thinmathspace`, …) or a
+    /// unitless multiple, with the authored sign kept.
+    pub fn parse(text: &str) -> Option<Self> {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        if let Some(kind) = RuleThickness::parse(trimmed) {
+            return Some(PaddedExtent {
+                value: None,
+                unit: PaddedUnit::RuleThickness(kind),
+                relative: false,
+                word: None,
+            });
+        }
+        if let Some(named) = NamedLength::parse(trimmed) {
+            return Some(PaddedExtent {
+                value: None,
+                unit: PaddedUnit::Named(named),
+                relative: false,
+                word: None,
+            });
+        }
+        let relative = trimmed.starts_with('+') || trimmed.starts_with('-');
+        let word = PaddedDimension::find(trimmed);
+        // The authored number: `[-+]?(?:\.\d+|\d+(?:\.\d*)?)`, at the start.
+        let bytes = trimmed.as_bytes();
+        let mut index = 0;
+        if index < bytes.len() && (bytes[index] == b'+' || bytes[index] == b'-') {
+            index += 1;
+        }
+        let integer_start = index;
+        while index < bytes.len() && bytes[index].is_ascii_digit() {
+            index += 1;
+        }
+        if index == integer_start {
+            // No integer part: a leading `.` needs at least one digit.
+            index = 0;
+            if index < bytes.len() && bytes[index] == b'.' {
+                index += 1;
+                let fraction_start = index;
+                while index < bytes.len() && bytes[index].is_ascii_digit() {
+                    index += 1;
+                }
+                if index == fraction_start {
+                    index = 0;
+                }
+            }
+        } else if index < bytes.len() && bytes[index] == b'.' {
+            index += 1;
+            while index < bytes.len() && bytes[index].is_ascii_digit() {
+                index += 1;
+            }
+        }
+        let (number, after) = if index > 0 {
+            let value: f64 = trimmed[..index].parse().ok()?;
+            if !value.is_finite() {
+                return None;
+            }
+            (Some(value), &trimmed[index..])
+        } else {
+            (None, trimmed)
+        };
+        // The CSS/MathML unit directly after the number, no space.
+        let css = [
+            ("pt", PaddedUnit::Pt),
+            ("em", PaddedUnit::Em),
+            ("ex", PaddedUnit::Ex),
+            ("mu", PaddedUnit::Mu),
+            ("px", PaddedUnit::Px),
+            ("pc", PaddedUnit::Pc),
+            ("in", PaddedUnit::In),
+            ("mm", PaddedUnit::Mm),
+            ("cm", PaddedUnit::Cm),
+            ("q", PaddedUnit::Q),
+            ("%", PaddedUnit::Percent),
+        ]
+        .into_iter()
+        .find(|(suffix, _)| after.starts_with(suffix));
+        let (unit, word) = match (css, word) {
+            (Some((_, unit)), word) => (unit, word),
+            (None, Some(dimension)) => {
+                let unit = match dimension {
+                    PaddedDimension::Width => PaddedUnit::Width,
+                    PaddedDimension::Height => PaddedUnit::Height,
+                    PaddedDimension::Depth => PaddedUnit::Depth,
+                };
+                (unit, Some(dimension))
+            }
+            (None, None) => match number {
+                Some(_) => (PaddedUnit::Unitless, None),
+                None => return None,
+            },
+        };
+        Some(PaddedExtent {
+            value: number,
+            unit,
+            relative,
+            word,
+        })
+    }
+
+    /// The spelling the wire carries: the authored units, canonicalised
+    /// (a pseudo-unit word after a number is separated by a space).
+    pub fn to_css(&self) -> String {
+        let number = |value: f64| {
+            if self.relative && value >= 0.0 {
+                format!("+{value}")
+            } else {
+                format!("{value}")
+            }
+        };
+        match self.unit {
+            PaddedUnit::RuleThickness(kind) => kind.spelling().to_owned(),
+            PaddedUnit::Named(named) => named.spelling().to_owned(),
+            PaddedUnit::Width | PaddedUnit::Height | PaddedUnit::Depth => {
+                let word = match self.unit {
+                    PaddedUnit::Width => "width",
+                    PaddedUnit::Height => "height",
+                    _ => "depth",
+                };
+                match self.value {
+                    Some(value) => format!("{} {word}", number(value)),
+                    None => format!("{}{word}", if self.relative { "+" } else { "" }),
+                }
+            }
+            _ => {
+                let value = self.value.unwrap_or(0.0);
+                let mut text = match self.unit {
+                    PaddedUnit::Unitless => number(value),
+                    PaddedUnit::Em => format!("{}em", number(value)),
+                    PaddedUnit::Ex => format!("{}ex", number(value)),
+                    PaddedUnit::Px => format!("{}px", number(value)),
+                    PaddedUnit::Pt => format!("{}pt", number(value)),
+                    PaddedUnit::Pc => format!("{}pc", number(value)),
+                    PaddedUnit::In => format!("{}in", number(value)),
+                    PaddedUnit::Cm => format!("{}cm", number(value)),
+                    PaddedUnit::Mm => format!("{}mm", number(value)),
+                    PaddedUnit::Mu => format!("{}mu", number(value)),
+                    PaddedUnit::Q => format!("{}q", number(value)),
+                    PaddedUnit::Percent => format!("{}%", number(value)),
+                    PaddedUnit::RuleThickness(_)
+                    | PaddedUnit::Named(_)
+                    | PaddedUnit::Width
+                    | PaddedUnit::Height
+                    | PaddedUnit::Depth => unreachable!(),
+                };
+                if self.unit != PaddedUnit::Unitless {
+                    if let Some(word) = self.word {
+                        text.push_str(word.as_str());
+                    }
+                }
+                text
+            }
+        }
+    }
+}
+
 /// The typed formula node shared by syntax, layout and wire conversion.
 /// A stage refuses variants it cannot represent without losing information.
 #[derive(Debug, Clone, PartialEq)]
@@ -151,24 +532,25 @@ pub enum Formula {
     /// An attribute-free MathML padded group with unchanged dimensions.
     Padded(Vec<Formula>),
     /// An mpadded group whose content keeps its own layout while the box
-    /// reports adjusted metrics (Core 3.3.6.2). Each extent is `None` when
-    /// the attribute is absent, which resolves to the content's own extent.
+    /// reports adjusted metrics (Core 3.3.6.2; MathJax's `dimen` under the
+    /// `mathjax` profile). Each extent is `None` when the attribute is
+    /// absent, which resolves to the content's own extent.
     PaddedBox {
         /// The content, laid out as a row.
         content: Vec<Formula>,
-        /// The box width; a percentage resolves against the content width.
-        width: Option<Length>,
+        /// The box width.
+        width: Option<PaddedExtent>,
         /// The box height above the content baseline.
-        height: Option<Length>,
+        height: Option<PaddedExtent>,
         /// The box depth below the content baseline.
-        depth: Option<Length>,
+        depth: Option<PaddedExtent>,
         /// The space inserted before the content.
-        left_space: Option<Length>,
+        left_space: Option<PaddedExtent>,
         /// The space after the content (plurimath keeps `rspace`; MathML and
         /// MathJax define no such extent, so it is carried, not laid out).
-        right_space: Option<Length>,
+        right_space: Option<PaddedExtent>,
         /// The content's shift relative to the box baseline, positive up.
-        vertical_offset: Option<Length>,
+        vertical_offset: Option<PaddedExtent>,
     },
     /// A row whose contents contribute dimensions but no painted output.
     Phantom(Vec<Formula>),
@@ -1156,22 +1538,22 @@ mod tests {
                 ..
             } => {
                 assert_eq!(
-                    height.map(|length| (length.value, length.unit)),
-                    Some((1.5, LengthUnit::Height))
+                    height.map(|extent| (extent.value, extent.unit)),
+                    Some((Some(150.0), PaddedUnit::Percent))
                 );
                 assert_eq!(
-                    width.map(|length| (length.value, length.unit)),
-                    Some((3.0, LengthUnit::Width))
+                    width.map(|extent| (extent.value, extent.unit)),
+                    Some((Some(3.0), PaddedUnit::Width))
                 );
                 assert_eq!(
-                    depth.map(|length| (length.value, length.unit)),
-                    Some((0.5, LengthUnit::Depth))
+                    depth.map(|extent| (extent.value, extent.unit)),
+                    Some((Some(0.5), PaddedUnit::Depth))
                 );
             }
             other => panic!("expected PaddedBox, got {other:?}"),
         }
         let wire = formula.to_wire().unwrap();
-        assert_eq!(wire["fields"]["options"]["height"], json!("1.5 height"));
+        assert_eq!(wire["fields"]["options"]["height"], json!("150%height"));
         assert_eq!(
             Formula::from_wire(wire.as_object().unwrap()).unwrap(),
             formula

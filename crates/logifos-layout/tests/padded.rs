@@ -4,14 +4,19 @@ mod support;
 use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutOptions};
 use logifos_layout::BoxKind;
-use logifos_model::{Formula, Length, LengthUnit};
+use logifos_model::{Formula, PaddedExtent, PaddedUnit};
 
 fn symbol(text: &str) -> Formula {
     Formula::Symbol(text.into())
 }
 
-fn length(value: f64, unit: LengthUnit) -> Option<Length> {
-    Some(Length { value, unit })
+fn length(value: f64, unit: PaddedUnit) -> Option<PaddedExtent> {
+    Some(PaddedExtent {
+        value: Some(value),
+        unit,
+        relative: false,
+        word: None,
+    })
 }
 
 fn options() -> LayoutOptions {
@@ -52,12 +57,12 @@ fn mpadded_metrics_adjust_the_box_and_keep_the_content() {
     let (_bytes, mut fonts) = provider();
     let formula = Formula::Sequence(vec![Formula::PaddedBox {
         content: vec![symbol("x")],
-        width: length(2.0, LengthUnit::Em),
-        height: length(1.0, LengthUnit::Em),
-        depth: length(1.0, LengthUnit::Em),
-        left_space: length(1.0, LengthUnit::Em),
+        width: length(2.0, PaddedUnit::Em),
+        height: length(1.0, PaddedUnit::Em),
+        depth: length(1.0, PaddedUnit::Em),
+        left_space: length(1.0, PaddedUnit::Em),
         right_space: None,
-        vertical_offset: length(-1.0, LengthUnit::Em),
+        vertical_offset: length(-1.0, PaddedUnit::Em),
     }]);
     let laid = layout(&formula, &mut fonts, options()).unwrap();
     let metrics = laid.tree.metrics();
@@ -82,7 +87,7 @@ fn an_authored_height_shorter_than_the_content_keeps_the_baseline() {
     let formula = Formula::Sequence(vec![Formula::PaddedBox {
         content: vec![symbol("x")],
         width: None,
-        height: length(0.5, LengthUnit::Em),
+        height: length(0.5, PaddedUnit::Em),
         depth: None,
         left_space: None,
         right_space: None,
@@ -103,7 +108,7 @@ fn percentages_resolve_against_the_content_extent() {
     let (_bytes, mut fonts) = provider();
     let formula = Formula::Sequence(vec![Formula::PaddedBox {
         content: vec![symbol("x")],
-        width: length(200.0, LengthUnit::Percent),
+        width: length(200.0, PaddedUnit::Percent),
         height: None,
         depth: None,
         left_space: None,

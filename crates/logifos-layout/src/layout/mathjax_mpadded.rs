@@ -1,0 +1,132 @@
+//! MathJax 4's mpadded under the `mathjax` profile (rs#301):
+//! `CommonMpaddedMixin.dimen`'s extent resolution — MathJax's `length2em`
+//! grammar over the content's own box, a percentage or unitless number
+//! against the content dimension the spelling names (the attribute's own
+//! dimension when it names none), a pseudo-unit word as a multiple of the
+//! content dimension, the rule-thickness and named lengths, and a leading
+//! sign adding the content dimension for an extent — the box reporting
+//! exactly the resolved width, height and depth, and the content placed at
+//! `lspace` and `voffset` inside it.
+
+use super::{build, child_path, Budget, LayoutError, Node, ResolvedStyle};
+use crate::font::FontProvider;
+use crate::mathjax::{MATHML_EX, RULE_THICKNESS, X_HEIGHT};
+use crate::{BoxKind, BoxTree, Metrics, Point, PositionedBox};
+use logifos_model::{Formula, PaddedDimension, PaddedExtent, PaddedUnit};
+
+/// One pixel in em: `metrics.ex / x_height` = 8 / 0.479 (the canon page's
+/// 16 px em and 8 px ex against the STIX Two Math `x_height`).
+const PX_EM: f64 = X_HEIGHT / 8.0;
+
+/// The content's own box in em (the authored extents resolve against it).
+#[derive(Debug, Clone, Copy)]
+struct ContentBox {
+    width: f64,
+    height: f64,
+    depth: f64,
+}
+
+/// MathJax's `dimen(value, childBBox, axis, floor)`: the extent in em. An
+/// extent (`axis` given) is floored at zero; `lspace` and `voffset` (no
+/// axis) are signed and take no leading-sign addition.
+fn dimen(extent: &PaddedExtent, axis: Option<PaddedDimension>, content: ContentBox) -> f64 {
+    let base = match extent.word.or(axis) {
+        Some(PaddedDimension::Width) => content.width,
+        Some(PaddedDimension::Height) => content.height,
+        Some(PaddedDimension::Depth) => content.depth,
+        None => 0.0,
+    };
+    let value = extent.value.unwrap_or(1.0);
+    let mut resolved = match extent.unit {
+        PaddedUnit::Unitless => value * base,
+        PaddedUnit::Em => value,
+        PaddedUnit::Ex => value * MATHML_EX,
+        PaddedUnit::Pt => value * 0.1,
+        PaddedUnit::Pc => value * 1.2,
+        PaddedUnit::Px => value * PX_EM,
+        // MathJax's grammar has no `q`: the number reads unitless, a
+        // multiple of the base dimension.
+        PaddedUnit::Q => value * base,
+        PaddedUnit::In => value * 96.0 * PX_EM,
+        PaddedUnit::Cm => value * (96.0 / 2.54) * PX_EM,
+        PaddedUnit::Mm => value * (96.0 / 25.4) * PX_EM,
+        PaddedUnit::Mu => value / 18.0,
+        PaddedUnit::Percent => value / 100.0 * base,
+        PaddedUnit::Width | PaddedUnit::Height | PaddedUnit::Depth => value * base,
+        PaddedUnit::RuleThickness(kind) => kind.multiplier() * RULE_THICKNESS,
+        PaddedUnit::Named(named) => named.em(),
+    };
+    if extent.relative && axis.is_some() {
+        resolved += base;
+    }
+    if axis.is_some() {
+        resolved = resolved.max(0.0);
+    }
+    resolved
+}
+
+pub(super) fn padded_box<'a>(
+    content: &'a [Formula],
+    extents: &super::PaddedExtents<'a>,
+    fonts: &mut FontProvider,
+    style: ResolvedStyle,
+    budget: &mut Budget,
+    depth_index: usize,
+    path: &str,
+) -> Result<Node<'a>, LayoutError> {
+    let children = content
+        .iter()
+        .enumerate()
+        .map(|(index, child)| {
+            build(
+                child,
+                fonts,
+                style,
+                budget,
+                depth_index + 1,
+                &child_path(path, index),
+            )
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut node = super::rows::row(children, fonts, style)?;
+    let fs = style.font_size_px;
+    let metrics = node.tree.metrics();
+    let content_box = ContentBox {
+        width: metrics.width() / fs,
+        height: metrics.height() / fs,
+        depth: metrics.depth() / fs,
+    };
+    let width = extents.width.as_ref().map_or(metrics.width(), |extent| {
+        dimen(extent, Some(PaddedDimension::Width), content_box) * fs
+    });
+    let height = extents.height.as_ref().map_or(metrics.height(), |extent| {
+        dimen(extent, Some(PaddedDimension::Height), content_box) * fs
+    });
+    let depth = extents.depth.as_ref().map_or(metrics.depth(), |extent| {
+        dimen(extent, Some(PaddedDimension::Depth), content_box) * fs
+    });
+    let lspace = extents
+        .left_space
+        .as_ref()
+        .map_or(0.0, |extent| dimen(extent, None, content_box) * fs);
+    let voffset = extents
+        .vertical_offset
+        .as_ref()
+        .map_or(0.0, |extent| dimen(extent, None, content_box) * fs);
+    // The content keeps its own baseline: the box's height sets where the
+    // baseline sits from the top, and the vertical offset moves the content
+    // up inside it.
+    let shift_y = height - metrics.height() - voffset;
+    node.tree = BoxTree::composed(
+        BoxKind::HBox,
+        Metrics::new(width, height, depth)?,
+        vec![PositionedBox::place(
+            Point::new(lspace, shift_y)?,
+            node.tree,
+        )],
+    )?;
+    for glyph in &mut node.glyphs {
+        glyph.origin = glyph.origin.translated(Point::new(lspace, shift_y)?)?;
+    }
+    Ok(node)
+}

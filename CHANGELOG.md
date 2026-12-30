@@ -1173,6 +1173,25 @@ whose `backgroundcolor` option decodes as the presentation style's
 background panel, reads `<annotation-xml>` semantics entries as text, and
 reads unknown MathML elements as absent.
 
+The `mathjax` profile lays `mpadded` out with MathJax's geometry (rs#301):
+the authored `width`/`height`/`depth`/`lspace`/`voffset` extents resolve in
+MathJax's `length2em` grammar — a percentage or unitless number against the
+content dimension the spelling names (the attribute's own dimension when it
+names none), a pseudo-unit word (`width`/`height`/`depth`) as a multiple of
+the content dimension, the named lengths (`thin`/`medium`/`thick` as
+fractions of the rule thickness, `normal`/`big`/`small`, the mathspace
+names and their negatives), `mu`, and the CSS lengths at the canon page's
+16.7015 px/em — a leading sign on an extent adds the content dimension
+(MathJax's quirk: a bare pseudo-unit word is one base, so `+width` and
+`-width` are two), the extents floor at zero, `lspace` and `voffset` are
+signed and take no leading-sign addition, the box reports exactly the
+resolved width, height and depth (no `lspace` in the width), and the
+content is placed at `lspace` and `voffset` inside it. The model carries
+each extent as its authored form (`PaddedExtent`: the number, unit, sign
+and named dimension word) instead of a folded CSS length, so the Core
+path keeps its 3.3.6.2 resolution unchanged; the wire accepts the pseudo-unit
+and named spellings it previously refused.
+
 ## 0.1.1 (2026-12-06)
 
 Three MathML spellings now read back as the identical tree, restoring the

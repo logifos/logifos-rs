@@ -427,46 +427,6 @@ fn parse_css_length(text: &str) -> Option<crate::Length> {
     value.is_finite().then_some(crate::Length { value, unit })
 }
 
-/// An mpadded extent: a CSS length or a MathML 3 pseudo-unit — a number
-/// (optionally a percentage) followed by `width`, `height` or `depth`, e.g.
-/// `1.5 height` (a multiple of the content's own dimension).
-fn parse_mpadded_length(text: &str) -> Option<crate::Length> {
-    if let Some(length) = parse_css_length(text) {
-        return Some(length);
-    }
-    let trimmed = text.trim();
-    let split = trimmed
-        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+'))
-        .unwrap_or(trimmed.len());
-    let (number, rest) = trimmed.split_at(split);
-    let rest = rest.trim_start();
-    let (rest, percent) = match rest.strip_prefix('%') {
-        Some(rest) => (rest, true),
-        None => (rest, false),
-    };
-    let unit = match rest.trim() {
-        "width" => crate::LengthUnit::Width,
-        "height" => crate::LengthUnit::Height,
-        "depth" => crate::LengthUnit::Depth,
-        _ => return None,
-    };
-    // The bare pseudo-unit word is one content dimension (MathML 3
-    // `width`, `height`, `depth`); a lone sign is one signed dimension.
-    let value: f64 = match number.trim() {
-        "" => 1.0,
-        "+" => 1.0,
-        "-" => -1.0,
-        number => number.parse().ok()?,
-    };
-    if !value.is_finite() {
-        return None;
-    }
-    Some(crate::Length {
-        value: if percent { value / 100.0 } else { value },
-        unit,
-    })
-}
-
 /// A MathML rule list (`rowlines`/`columnlines`): space-separated spellings
 /// cycled over the boundaries; an unknown word refuses.
 fn line_list(text: &str) -> Option<Vec<TableLines>> {
@@ -2308,7 +2268,7 @@ fn decode_node(
                         .as_str()
                         .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
                     extents[slot] = Some(
-                        parse_mpadded_length(text)
+                        crate::PaddedExtent::parse(text)
                             .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
                     );
                 }
@@ -3549,9 +3509,9 @@ fn encode_node(
                 )?);
             }
             let mut options = serde_json::Map::new();
-            let mut extent = |name: &str, length: &Option<crate::Length>| {
-                if let Some(length) = length {
-                    options.insert(name.to_owned(), json!(length.to_css()));
+            let mut extent = |name: &str, extent: &Option<crate::PaddedExtent>| {
+                if let Some(extent) = extent {
+                    options.insert(name.to_owned(), json!(extent.to_css()));
                 }
             };
             extent("width", width);

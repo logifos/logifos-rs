@@ -8,6 +8,7 @@ mod longdiv;
 mod mathjax_accent;
 mod mathjax_fence;
 mod mathjax_menclose;
+mod mathjax_mpadded;
 mod menclose;
 mod operator;
 mod radical;
@@ -25,8 +26,8 @@ pub use logifos_model::MathColor;
 pub use style::{LayoutOptions, ResolvedStyle};
 
 use crate::font::{FontProvider, ResolvedGlyph};
-use crate::{BoxTree, Kern, Point, StackItem};
-use logifos_model::{Formula, Length, LengthUnit, MAX_DEPTH, MAX_NODES};
+use crate::{BoxTree, Kern, Metrics, Point, StackItem};
+use logifos_model::{Formula, LengthUnit, PaddedExtent, PaddedUnit, MAX_DEPTH, MAX_NODES};
 
 /// One selected glyph, in input order, with its pen on the result's baseline.
 #[derive(Debug, Clone, PartialEq)]
@@ -240,11 +241,47 @@ impl Budget {
 
 /// The authored mpadded extents, borrowed from the formula.
 struct PaddedExtents<'a> {
-    width: &'a Option<Length>,
-    height: &'a Option<Length>,
-    depth: &'a Option<Length>,
-    left_space: &'a Option<Length>,
-    vertical_offset: &'a Option<Length>,
+    width: &'a Option<PaddedExtent>,
+    height: &'a Option<PaddedExtent>,
+    depth: &'a Option<PaddedExtent>,
+    left_space: &'a Option<PaddedExtent>,
+    vertical_offset: &'a Option<PaddedExtent>,
+}
+
+/// Core 3.3.6.2 resolution of an authored mpadded extent against the
+/// content's box: a percentage of the content extent, a pseudo-unit
+/// multiple of the content dimension, or a CSS length at the content font
+/// size. A leading sign is part of the number (Core has no relative form).
+fn resolve_padded_extent(
+    extent: &Option<PaddedExtent>,
+    content_extent: f64,
+    metrics: &Metrics,
+    size: f64,
+    ex: f64,
+) -> f64 {
+    let Some(extent) = extent else {
+        return content_extent;
+    };
+    let value = extent.value.unwrap_or(0.0);
+    match extent.unit {
+        PaddedUnit::Percent => value / 100.0 * content_extent,
+        PaddedUnit::Width => value * metrics.width(),
+        PaddedUnit::Height => value * metrics.height(),
+        PaddedUnit::Depth => value * metrics.depth(),
+        PaddedUnit::Unitless | PaddedUnit::Px | PaddedUnit::Q => value,
+        PaddedUnit::Em => value * size,
+        PaddedUnit::Ex => value * ex,
+        PaddedUnit::Pt => value * 96.0 / 72.0,
+        PaddedUnit::Pc => value * 16.0,
+        PaddedUnit::In => value * 96.0,
+        PaddedUnit::Cm => value * 96.0 / 2.54,
+        PaddedUnit::Mm => value * 96.0 / 25.4,
+        PaddedUnit::Mu => value * size / 18.0,
+        PaddedUnit::RuleThickness(kind) => {
+            kind.multiplier() * crate::mathjax::RULE_THICKNESS * size
+        }
+        PaddedUnit::Named(named) => named.em() * size,
+    }
 }
 
 /// mpadded (Core 3.3.6.2): the content lays out exactly as it would alone,
@@ -263,6 +300,17 @@ fn padded_box<'a>(
     depth_index: usize,
     path: &str,
 ) -> Result<Node<'a>, LayoutError> {
+    if fonts.design().mathjax() {
+        return mathjax_mpadded::padded_box(
+            content,
+            &extents,
+            fonts,
+            style,
+            budget,
+            depth_index,
+            path,
+        );
+    }
     let children = content
         .iter()
         .enumerate()
@@ -284,17 +332,8 @@ fn padded_box<'a>(
         f64::from(units) * size / f64::from(font.metrics.units_per_em)
     });
     let metrics = node.tree.metrics();
-    let resolve = |length: &Option<Length>, content_extent: f64| match length {
-        None => content_extent,
-        Some(length) => match length.unit {
-            LengthUnit::Percent => length.value / 100.0 * content_extent,
-            // MathML 3 mpadded pseudo-units: multiples of the content's own
-            // width, height or depth.
-            LengthUnit::Width => length.value * metrics.width(),
-            LengthUnit::Height => length.value * metrics.height(),
-            LengthUnit::Depth => length.value * metrics.depth(),
-            _ => length.px(size, ex),
-        },
+    let resolve = |extent: &Option<PaddedExtent>, content_extent: f64| {
+        resolve_padded_extent(extent, content_extent, &metrics, size, ex)
     };
     let leading = resolve(extents.left_space, 0.0).max(0.0);
     let offset = resolve(extents.vertical_offset, 0.0);
