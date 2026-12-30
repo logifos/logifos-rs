@@ -87,6 +87,19 @@ that consume their gap slot, framespacing 0.4 em / 0.5 ex inside a frame,
 equal rows sharing the tallest total, a fixed width spread over the auto
 columns, and the table centred on the 0.25 em axis.
 
+The profile's enclosures are MathJax's (rs#301): the notation list is
+filtered against MathJax's table and its `remove` rules (a box drops the
+single-side notations, actuarial the top and right, madruwb the bottom and
+right), and each notation extends the box on only the sides it draws —
+`thickness` 0.067 em plus `padding` 0.2 em, the 0.2 em band of the
+horizontal and vertical strikes, the long division symbol's
+[0.267, 0.2, 0.2, 0.4335] em. The border is a 0.067 em rule, roundedbox
+rounds its corners with radius 0.267 em, circle is the inscribed ellipse,
+the diagonal strikes run between the half-thickness-inset corners, and
+longdiv draws its top bar and left bowl as the SVG arc's half ellipse with
+the radii scaled up to the chord. The wire decodes a menclose without a
+notation as `longdiv`, MathML's default enclosure, in both profiles.
+
 Conformance canon for the profile (rs#284): `logifos-corpus --canon mathjax
 --profile mathjax` renders the `mathjax` profile canon under
 `corpus/canon/logifos-mathjax/<font>/`, laying each MathML document out in

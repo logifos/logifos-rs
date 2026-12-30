@@ -159,6 +159,14 @@ of its own:
   frame sits inside a 0.4 em / 0.5 ex framespacing, equal rows share the
   tallest total while keeping each baseline, an authored width spreads its
   leftover over the auto columns, and the table centres on the math axis;
+* enclosures are MathJax's (rs#301): the notation list filtered by
+  MathJax's table and `remove` rules, each notation extending the box on
+  only the sides it draws (`thickness` 0.067 em + `padding` 0.2 em, the
+  0.2 em strike band, the long division symbol's [0.267, 0.2, 0.2,
+  0.4335] em), the 0.067 em border, the roundedbox radius 0.267 em, the
+  circle ellipse, the half-thickness-inset diagonal strikes, and the
+  longdiv top bar with its left half-ellipse bowl; a menclose without a
+  notation is MathML's `longdiv` default;
 * a MathML `parse` with the profile writes the source's display convention
   into the model root (rs#304): inline unless the root asks for
   `display="block"` / `displaystyle="true"` or wraps its content in a
