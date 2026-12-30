@@ -67,10 +67,20 @@ fn render(notation: &str) -> Option<Layout> {
     Some(layout(&formula, &mut fonts, options()).unwrap())
 }
 
+/// Skips the test when the fetched grading face is absent (CI carries no
+/// font for the layout tests).
+fn skip_unless_font() -> bool {
+    if stix().is_some() {
+        return false;
+    }
+    eprintln!("STIX Two Math not fetched; skipping");
+    true
+}
+
 /// The rendered enclosure against `<mi>x</mi>`'s MathJax box (w .559,
 /// ascent .479, depth .010): the outer width/ascent/depth in em, the
-/// content offset `(left, top)` in em, and whether the layout is returned
-/// for further shape assertions.
+/// content offset `(left, top)` in em, and the layout for further shape
+/// assertions.
 #[track_caller]
 fn expect(
     name: &str,
@@ -80,8 +90,8 @@ fn expect(
     depth: f64,
     left: f64,
     top: f64,
-) -> Option<Layout> {
-    let rendered = render(notation)?;
+) -> Layout {
+    let rendered = render(notation).expect("grading face present");
     let metrics = rendered.tree.metrics();
     close_enough(metrics.width() / FS, width);
     close_enough(metrics.height() / FS, ascent);
@@ -94,7 +104,7 @@ fn expect(
     let content = &enclosure.children()[0];
     close_enough(content.offset().x() / FS, left);
     close_enough(content.offset().y() / FS, top);
-    Some(rendered)
+    rendered
 }
 
 /// The drawn shapes of the enclosure (the row's first child): everything
@@ -105,9 +115,12 @@ fn shapes(rendered: &Layout) -> &[logifos_layout::PositionedBox] {
 
 #[test]
 fn box_extends_every_side_by_thickness_plus_padding() {
+    if skip_unless_font() {
+        return;
+    }
     // MathJax vector: box over x -> viewBox 0 -746 1093 1023, content at
     // (267, 267), the rect's stroke as four 0.067 rules at the outer edges.
-    let rendered = expect("box", "box", 1.093, 0.746, 0.277, 0.267, 0.267).unwrap();
+    let rendered = expect("box", "box", 1.093, 0.746, 0.277, 0.267, 0.267);
     let drawn = shapes(&rendered);
     assert_eq!(drawn.len(), 4);
     assert!(drawn
@@ -127,17 +140,23 @@ fn box_extends_every_side_by_thickness_plus_padding() {
 
 #[test]
 fn single_sided_notations_extend_only_their_side() {
-    expect("top", "top", 0.559, 0.746, 0.010, 0.0, 0.267).unwrap();
-    expect("right", "right", 0.826, 0.479, 0.010, 0.0, 0.0).unwrap();
-    expect("bottom", "bottom", 0.559, 0.479, 0.277, 0.0, 0.0).unwrap();
-    expect("left", "left", 0.826, 0.479, 0.010, 0.267, 0.0).unwrap();
+    if skip_unless_font() {
+        return;
+    }
+    expect("top", "top", 0.559, 0.746, 0.010, 0.0, 0.267);
+    expect("right", "right", 0.826, 0.479, 0.010, 0.0, 0.0);
+    expect("bottom", "bottom", 0.559, 0.479, 0.277, 0.0, 0.0);
+    expect("left", "left", 0.826, 0.479, 0.010, 0.267, 0.0);
 }
 
 #[test]
 fn actuarial_and_madruwb_draw_two_straight_borders() {
+    if skip_unless_font() {
+        return;
+    }
     // actuarial: top and right extenders, plain lines (no rounded corner);
     // vector viewBox 0 -746 826 756.
-    let actuarial = expect("actuarial", "actuarial", 0.826, 0.746, 0.010, 0.0, 0.267).unwrap();
+    let actuarial = expect("actuarial", "actuarial", 0.826, 0.746, 0.010, 0.0, 0.267);
     let drawn = shapes(&actuarial);
     assert_eq!(drawn.len(), 2);
     assert!(drawn
@@ -147,12 +166,15 @@ fn actuarial_and_madruwb_draw_two_straight_borders() {
     close_enough(drawn[1].offset().x() / FS, 0.826 - 0.067);
     close_enough(drawn[1].node().metrics().height() / FS, 0.756);
     // madruwb: bottom and right extenders; vector viewBox 0 -479 826 756.
-    let madruwb = expect("madruwb", "madruwb", 0.826, 0.479, 0.277, 0.0, 0.0).unwrap();
+    let madruwb = expect("madruwb", "madruwb", 0.826, 0.479, 0.277, 0.0, 0.0);
     assert_eq!(shapes(&madruwb).len(), 2);
 }
 
 #[test]
 fn strikes_span_the_full_box_or_their_own_band() {
+    if skip_unless_font() {
+        return;
+    }
     // horizontalstrike: extenders [0, p, 0, p] only; vector 0 -479 959 489.
     let horizontal = expect(
         "horizontalstrike",
@@ -162,8 +184,7 @@ fn strikes_span_the_full_box_or_their_own_band() {
         0.010,
         0.200,
         0.0,
-    )
-    .unwrap();
+    );
     let drawn = shapes(&horizontal);
     assert_eq!(drawn.len(), 1);
     close_enough(drawn[0].offset().y() / FS, 0.489 / 2.0 - 0.067 / 2.0);
@@ -177,8 +198,7 @@ fn strikes_span_the_full_box_or_their_own_band() {
         0.210,
         0.0,
         0.200,
-    )
-    .unwrap();
+    );
     let drawn = shapes(&vertical);
     assert_eq!(drawn.len(), 1);
     close_enough(drawn[0].offset().x() / FS, 0.559 / 2.0 - 0.067 / 2.0);
@@ -193,8 +213,7 @@ fn strikes_span_the_full_box_or_their_own_band() {
         0.277,
         0.267,
         0.267,
-    )
-    .unwrap();
+    );
     let drawn = shapes(&up);
     assert_eq!(drawn.len(), 1);
     assert_eq!(drawn[0].node().kind(), BoxKind::AntiDiagonal);
@@ -211,15 +230,17 @@ fn strikes_span_the_full_box_or_their_own_band() {
         0.277,
         0.267,
         0.267,
-    )
-    .unwrap();
+    );
     assert_eq!(shapes(&down)[0].node().kind(), BoxKind::Diagonal);
 }
 
 #[test]
 fn circle_and_roundedbox_follow_mathjaxs_stroked_shapes() {
+    if skip_unless_font() {
+        return;
+    }
     // circle: rx (w-t)/2 = .513, ry (total-t)/2 = .478, centred.
-    let circle = expect("circle", "circle", 1.093, 0.746, 0.277, 0.267, 0.267).unwrap();
+    let circle = expect("circle", "circle", 1.093, 0.746, 0.277, 0.267, 0.267);
     let drawn = shapes(&circle);
     assert_eq!(drawn.len(), 1);
     assert_eq!(drawn[0].node().kind(), BoxKind::Ellipse);
@@ -238,8 +259,7 @@ fn circle_and_roundedbox_follow_mathjaxs_stroked_shapes() {
         0.277,
         0.267,
         0.267,
-    )
-    .unwrap();
+    );
     let drawn = shapes(&rounded);
     assert_eq!(drawn.len(), 8, "four rules and four corner arcs");
     let arcs: Vec<_> = drawn
@@ -277,9 +297,12 @@ fn circle_and_roundedbox_follow_mathjaxs_stroked_shapes() {
 
 #[test]
 fn longdiv_draws_a_top_bar_and_a_left_half_ellipse() {
+    if skip_unless_font() {
+        return;
+    }
     // MathJax vector: viewBox 0 -746 1192.5 956; TRBL [267, 200, 200,
     // 433.5]; the path's half ellipse is cut into its two quarter arcs.
-    let rendered = expect("longdiv", "longdiv", 1.1925, 0.746, 0.210, 0.4335, 0.267).unwrap();
+    let rendered = expect("longdiv", "longdiv", 1.1925, 0.746, 0.210, 0.4335, 0.267);
     let drawn = shapes(&rendered);
     assert_eq!(drawn.len(), 3, "the bar and two arcs");
     let bar = &drawn[0];
@@ -306,19 +329,25 @@ fn longdiv_draws_a_top_bar_and_a_left_half_ellipse() {
 
 #[test]
 fn empty_and_unknown_notations_draw_nothing() {
+    if skip_unless_font() {
+        return;
+    }
     // notation="" and an unknown word leave the bare base: viewBox
     // 0 -479 559 489.
     for notation in ["", "frobnicate"] {
-        let rendered = expect(notation, notation, 0.559, 0.479, 0.010, 0.0, 0.0).unwrap();
+        let rendered = expect(notation, notation, 0.559, 0.479, 0.010, 0.0, 0.0);
         assert!(shapes(&rendered).is_empty(), "{notation:?} draws nothing");
     }
 }
 
 #[test]
 fn redundant_notations_are_removed_like_mathjax() {
+    if skip_unless_font() {
+        return;
+    }
     // box removes left right top bottom; actuarial removes top right;
     // madruwb removes bottom right.
-    let boxed = expect("box left", "box left", 1.093, 0.746, 0.277, 0.267, 0.267).unwrap();
+    let boxed = expect("box left", "box left", 1.093, 0.746, 0.277, 0.267, 0.267);
     assert_eq!(shapes(&boxed).len(), 4);
     let actuarial = expect(
         "actuarial top right",
@@ -328,8 +357,7 @@ fn redundant_notations_are_removed_like_mathjax() {
         0.010,
         0.0,
         0.267,
-    )
-    .unwrap();
+    );
     assert_eq!(shapes(&actuarial).len(), 2);
     let madruwb = expect(
         "madruwb bottom right",
@@ -339,20 +367,22 @@ fn redundant_notations_are_removed_like_mathjax() {
         0.277,
         0.0,
         0.0,
-    )
-    .unwrap();
+    );
     assert_eq!(shapes(&madruwb).len(), 2);
     // A repeated word is one notation (MathJax's map keys).
-    let repeated = expect("box box", "box box", 1.093, 0.746, 0.277, 0.267, 0.267).unwrap();
+    let repeated = expect("box box", "box box", 1.093, 0.746, 0.277, 0.267, 0.267);
     assert_eq!(shapes(&repeated).len(), 4);
 }
 
 #[test]
 fn notations_outside_the_port_fall_back_to_the_core_enclosure() {
+    if skip_unless_font() {
+        return;
+    }
     // phasorangle is a MathJax construct this port leaves to the Core
     // path: its thickness-padded box (0.068 on every side, content at
     // (0.068, 0.068)) rather than MathJax's [200, 100, 167, 367].
-    let rendered = expect(
+    expect(
         "phasorangle",
         "phasorangle",
         0.695,
@@ -361,5 +391,4 @@ fn notations_outside_the_port_fall_back_to_the_core_enclosure() {
         0.068,
         0.068,
     );
-    assert!(rendered.is_some());
 }
