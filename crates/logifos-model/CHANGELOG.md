@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- MathJax profile: menclose notation table, extenders and renderers (rs#301)
 - MathJax profile: accents and over/under script geometry (rs#300)
 - MathJax profile: large-operator axis centring, limit gaps and Overset/Underset wire order (rs#296)
 - MathJax profile: TeX script geometry for sub/sup/subsup/multiscripts (rs#295)

@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- MathJax profile: root viewBox is the metrics box (rs#324)
 - SVG emission: round coordinates and lengths to thousandths (rs#316)
 - MathJax profile: parse writes the source's display convention into the model root (rs#304)
 - MathJax profile canon and conformance receipt; glyph reuse under the profile (rs#284, rs#285)
