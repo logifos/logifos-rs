@@ -392,7 +392,7 @@ pub(super) struct MathjaxBase {
 }
 
 /// Unwraps singleton wrappers the way CommonScriptbase.getBaseCore does.
-fn core_of(formula: &Formula) -> &Formula {
+pub(super) fn core_of(formula: &Formula) -> &Formula {
     let mut core = formula;
     loop {
         core = match core {
@@ -443,7 +443,7 @@ pub(super) fn mathjax_base(
     }
 }
 
-fn mj_width(node: &Node<'_>) -> f64 {
+pub(super) fn mj_width(node: &Node<'_>) -> f64 {
     node.tree.metrics().width() + node.italic
 }
 
@@ -451,7 +451,7 @@ fn mj_width(node: &Node<'_>) -> f64 {
 /// (the wrapper bbox's ic), read from the base glyph rather than the width
 /// addition, which is zero for the characters whose advance already carries
 /// the ic.
-fn mj_base_ic(base: &Node<'_>, info: MathjaxBase) -> f64 {
+pub(super) fn mj_base_ic(base: &Node<'_>, info: MathjaxBase) -> f64 {
     if !info.core_token {
         return 0.0;
     }

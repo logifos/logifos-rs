@@ -1115,6 +1115,25 @@ refuse; a `selection` that is not a positive integer refuses at its
 attribute. Over the reference corpora this renders 146 outcomes that refused
 (13,266 to 13,412, no failures).
 
+The mathjax profile lays accents and over/under scripts out as MathJax 4.1.3
+does (rs#300): the operator dictionary's `accent` and `stretchy` flags and
+`defaultAccentMap` (a `mover` without an explicit accent attribute remaps
+`^` to the spacing circumflex, `~` to the spacing tilde, `\u{2192}` to the
+combining arrow, and the other eleven pairs); the accent keeps the base's
+script level and size, raises the base bbox to `x_height`, sits the
+`separation_factor * rule_thickness` 0.102 em gap (0.204 em for the
+horizontal bar) with the stacked-accent gap reset; the signed script ink
+extents, `skewIcFactor` 0.75 italic correction and the base's `sk`/`ic`
+skew shift, the script's `dx` option and `mathaccent` width zeroing;
+non-accent over/under scripts take `big_op_spacing1`..`4` and script level
+one; and stretchy dictionary accents select MathJax's fixed size (the
+`mathaccent` ease `min(C/0.901, C + 0.3)` with a one-size step-back, else
+`max(0.901 C, C - 0.3)`) or assemble across the base's width from the MATH
+table's horizontal parts with the `HDW`/`hd` blend and the base-width
+target. The accent classes `Dot` and `Ddot` decode to their accent marks
+(`\u{02d9}`, `\u{00a8}`), `Ul` to `_`, and an `attributes` accent flag on
+the accent classes now crosses as the accent hint.
+
 ## 0.1.1 (2026-12-06)
 
 Three MathML spellings now read back as the identical tree, restoring the
