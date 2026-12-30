@@ -1134,6 +1134,12 @@ target. The accent classes `Dot` and `Ddot` decode to their accent marks
 (`\u{02d9}`, `\u{00a8}`), `Ul` to `_`, and an `attributes` accent flag on
 the accent classes now crosses as the accent hint.
 
+SVG coordinates, lengths and viewBox numbers are emitted rounded to a
+thousandth of a CSS pixel with trailing zeros trimmed (rs#316): the emitter
+no longer writes the full binary64 expansion of a script scale or layout
+position, while the emission stays deterministic and byte-stable and the
+default profile's pinned snapshots are updated with it.
+
 ## 0.1.1 (2026-12-06)
 
 Three MathML spellings now read back as the identical tree, restoring the
