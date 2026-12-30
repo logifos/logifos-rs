@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- MathJax profile: accents and over/under script geometry (rs#300)
+- MathJax profile: table geometry — strut, spacing, rules and frame (rs#299)
+- MathJax profile: stretchy fence target, axis centring and assembler (rs#298)
 - MathJax profile: radical geometry, fraction rule inset and prime-style scripts (rs#297)
 - Mathjax large operators: drop the redundant clone of copy ink bounds
 - MathJax profile: large-operator axis centring, limit gaps and Overset/Underset wire order (rs#296)
