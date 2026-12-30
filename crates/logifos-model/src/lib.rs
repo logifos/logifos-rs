@@ -1033,7 +1033,7 @@ mod tests {
             ("Math::Function::Bar", "\u{00af}", false),
             ("Math::Function::Tilde", "~", false),
             ("Math::Function::Obrace", "\u{23de}", false),
-            ("Math::Function::Ul", "\u{00af}", true),
+            ("Math::Function::Ul", "_", true),
         ] {
             let node = json!({
                 "class": class,
@@ -1041,10 +1041,17 @@ mod tests {
             });
             let content = Box::new(Formula::Symbol("x".into()));
             let accent = Box::new(Formula::Operator(accent.into()));
-            let expected = if under {
+            let construct = if under {
                 Formula::Under(content, accent)
             } else {
                 Formula::Over(content, accent)
+            };
+            let expected = Formula::Styled {
+                style: crate::PresentationStyle {
+                    accent: Some(true),
+                    ..crate::PresentationStyle::default()
+                },
+                content: Box::new(construct),
             };
             assert_eq!(
                 Formula::from_wire(node.as_object().unwrap()).unwrap(),

@@ -15,6 +15,7 @@ pub mod font;
 pub mod geometry;
 pub mod layout;
 mod mathjax;
+mod mathjax_accents;
 mod mathjax_ic;
 
 pub use boxes::{

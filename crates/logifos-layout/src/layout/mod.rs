@@ -5,6 +5,7 @@ mod error;
 mod fraction;
 mod limits;
 mod longdiv;
+mod mathjax_accent;
 mod mathjax_fence;
 mod menclose;
 mod operator;
@@ -355,6 +356,7 @@ fn build<'a>(
         return Err(LayoutError::ResourceLimit);
     }
     let mut accent = false;
+    let mut accent_hint: Option<bool> = None;
     let mut max_size_percent = None;
     let mut symmetric = None;
     let mut background: Option<MathColor> = None;
@@ -386,6 +388,7 @@ fn build<'a>(
                 budget,
                 depth,
                 false,
+                hints.accent,
                 FractionAlign::default(),
                 path,
             )?;
@@ -409,6 +412,7 @@ fn build<'a>(
                 budget,
                 depth,
                 false,
+                hints.accent,
                 FractionAlign::default(),
                 path,
             )?;
@@ -418,6 +422,7 @@ fn build<'a>(
             return Ok(node);
         }
         accent = hints.accent == Some(true);
+        accent_hint = hints.accent;
         max_size_percent = hints.max_size.and_then(|length| match length.unit {
             LengthUnit::Percent => Some(f64::from(length.value as i32) / 100.0),
             _ => None,
@@ -535,6 +540,7 @@ fn build<'a>(
                 budget,
                 depth,
                 accent,
+                accent_hint,
                 fraction_align,
                 path,
             )?;
@@ -584,6 +590,50 @@ fn over_style(
     } else {
         raised
     })
+}
+
+/// Which side of an under/over construct an accent stack is checked on.
+#[derive(Clone, Copy)]
+enum Side {
+    Over,
+    Under,
+}
+
+/// MathJax's baseHasAccentOver / baseHasAccentUnder: whether the base's
+/// accent stack carries an accent on the given side (the gap reset r).
+fn base_has_side_accent(formula: &Formula, side: Side) -> bool {
+    let mut hint = None;
+    let mut current = formula;
+    loop {
+        current = match current {
+            Formula::Styled { style, content } => {
+                if style.accent.is_some() {
+                    hint = style.accent;
+                }
+                content
+            }
+            Formula::Sequence(items)
+            | Formula::Style(items)
+            | Formula::ErrorGroup(items)
+            | Formula::Padded(items)
+            | Formula::Phantom(items)
+                if items.len() == 1 =>
+            {
+                &items[0]
+            }
+            Formula::PaddedBox { content, .. } if content.len() == 1 => &content[0],
+            _ => break,
+        };
+    }
+    match (side, current) {
+        (Side::Over, Formula::Over(_, over)) => mathjax_accent::decide(over, hint).accent,
+        (Side::Over, Formula::UnderOver(_, _, over)) => mathjax_accent::decide(over, hint).accent,
+        (Side::Under, Formula::Under(_, under)) => mathjax_accent::decide(under, hint).accent,
+        (Side::Under, Formula::UnderOver(_, under, _)) => {
+            mathjax_accent::decide(under, hint).accent
+        }
+        _ => false,
+    }
 }
 
 /// Core 3.4.2.1: compact limits over an embellished operator with
@@ -667,6 +717,7 @@ fn build_construct<'a>(
     budget: &mut Budget,
     depth: usize,
     accent: bool,
+    accent_hint: Option<bool>,
     fraction_align: FractionAlign,
     path: &str,
 ) -> Result<Node<'a>, LayoutError> {
@@ -960,7 +1011,25 @@ fn build_construct<'a>(
         }
         Formula::Under(base, under) => {
             let base_info = scripts::mathjax_base(base, style, fonts);
-            let base = build(base, fonts, style, budget, depth + 1, &child_path(path, 0))?;
+            let mathjax = fonts.design().mathjax();
+            let decision = if mathjax {
+                mathjax_accent::decide(under, accent_hint)
+            } else {
+                mathjax_accent::Decision::default()
+            };
+            let base_style = ResolvedStyle {
+                cramped: if mathjax { style.cramped } else { accent },
+                ..style
+            };
+            let nested_under = base_has_side_accent(base, Side::Under);
+            let base = build(
+                base,
+                fonts,
+                base_style,
+                budget,
+                depth + 1,
+                &child_path(path, 0),
+            )?;
             if movable(&base, style, fonts) {
                 let lowered = ResolvedStyle {
                     prime: true,
@@ -983,6 +1052,34 @@ fn build_construct<'a>(
                     base_info,
                 );
             }
+            if mathjax {
+                let under_at = mathjax_accent::under_script_style(fonts, style, decision.accent)?;
+                let under = build(
+                    under,
+                    fonts,
+                    under_at,
+                    budget,
+                    depth + 1,
+                    &child_path(path, 1),
+                )?;
+                let property = decision
+                    .effective()
+                    .and_then(crate::mathjax_accents::mathaccent_property);
+                return limits::mathjax_limits(
+                    base,
+                    Some(limits::LimitSide {
+                        node: under,
+                        decision,
+                        property,
+                    }),
+                    None,
+                    false,
+                    nested_under,
+                    base_info,
+                    fonts,
+                    style,
+                );
+            }
             let raised = style.raise(fonts, 1, style.cramped)?;
             let under = build(
                 under,
@@ -996,10 +1093,18 @@ fn build_construct<'a>(
         }
         Formula::Over(base, over) => {
             let base_info = scripts::mathjax_base(base, style, fonts);
+            let mathjax = fonts.design().mathjax();
+            let decision = if mathjax {
+                mathjax_accent::decide(over, accent_hint)
+            } else {
+                mathjax_accent::Decision::default()
+            };
+            let accent_over = if mathjax { decision.accent } else { accent };
             let base_style = ResolvedStyle {
-                cramped: style.cramped || accent,
+                cramped: style.cramped || accent_over || mathjax,
                 ..style
             };
+            let nested_over = base_has_side_accent(base, Side::Over);
             let base = build(
                 base,
                 fonts,
@@ -1020,6 +1125,34 @@ fn build_construct<'a>(
                     base_info,
                 );
             }
+            if mathjax {
+                let over_at = mathjax_accent::over_script_style(fonts, style, decision.accent)?;
+                let over = build(
+                    over,
+                    fonts,
+                    over_at,
+                    budget,
+                    depth + 1,
+                    &child_path(path, 1),
+                )?;
+                let property = decision
+                    .effective()
+                    .and_then(crate::mathjax_accents::mathaccent_property);
+                return limits::mathjax_limits(
+                    base,
+                    None,
+                    Some(limits::LimitSide {
+                        node: over,
+                        decision,
+                        property,
+                    }),
+                    nested_over,
+                    false,
+                    base_info,
+                    fonts,
+                    style,
+                );
+            }
             let over_at = over_style(fonts, style, accent)?;
             let over = build(
                 over,
@@ -1033,10 +1166,28 @@ fn build_construct<'a>(
         }
         Formula::UnderOver(base, under, over) => {
             let base_info = scripts::mathjax_base(base, style, fonts);
+            let mathjax = fonts.design().mathjax();
+            let under_decision = if mathjax {
+                mathjax_accent::decide(under, accent_hint)
+            } else {
+                mathjax_accent::Decision::default()
+            };
+            let over_decision = if mathjax {
+                mathjax_accent::decide(over, accent_hint)
+            } else {
+                mathjax_accent::Decision::default()
+            };
+            let accent_over = if mathjax {
+                over_decision.accent
+            } else {
+                accent
+            };
             let base_style = ResolvedStyle {
-                cramped: style.cramped || accent,
+                cramped: style.cramped || accent_over || mathjax,
                 ..style
             };
+            let nested_over = base_has_side_accent(base, Side::Over);
+            let nested_under = base_has_side_accent(base, Side::Under);
             let base = build(
                 base,
                 fonts,
@@ -1056,6 +1207,51 @@ fn build_construct<'a>(
                     budget,
                     depth,
                     path,
+                );
+            }
+            if mathjax {
+                let under_at =
+                    mathjax_accent::under_script_style(fonts, style, under_decision.accent)?;
+                let under = build(
+                    under,
+                    fonts,
+                    under_at,
+                    budget,
+                    depth + 1,
+                    &child_path(path, 1),
+                )?;
+                let over_at =
+                    mathjax_accent::over_script_style(fonts, style, over_decision.accent)?;
+                let over = build(
+                    over,
+                    fonts,
+                    over_at,
+                    budget,
+                    depth + 1,
+                    &child_path(path, 2),
+                )?;
+                // MathJax 4.1.3's checkMathAccent quirk: in a munderover only
+                // the under child receives the mathaccent property.
+                let under_property = under_decision
+                    .effective()
+                    .and_then(crate::mathjax_accents::mathaccent_property);
+                return limits::mathjax_limits(
+                    base,
+                    Some(limits::LimitSide {
+                        node: under,
+                        decision: under_decision,
+                        property: under_property,
+                    }),
+                    Some(limits::LimitSide {
+                        node: over,
+                        decision: over_decision,
+                        property: None,
+                    }),
+                    nested_over,
+                    nested_under,
+                    base_info,
+                    fonts,
+                    style,
                 );
             }
             let raised = style.raise(fonts, 1, style.cramped)?;

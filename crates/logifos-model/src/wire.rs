@@ -1478,13 +1478,21 @@ fn decode_node(
         | "Math::Function::Obrace"
         | "Math::Function::Ul" => {
             closed(fields, &["parameter_one", "attributes"], &fields_path)?;
+            let mut attribute_accent = None;
             match fields.get("attributes") {
                 None | Some(Value::Null) => {}
                 Some(Value::Object(map))
                     if map.is_empty()
                         || map.iter().all(|(key, value)| {
                             matches!(key.as_str(), "accent" | "accentunder") && value.is_boolean()
-                        }) => {}
+                        }) =>
+                {
+                    for key in ["accent", "accentunder"] {
+                        if let Some(Value::Bool(flag)) = map.get(key) {
+                            attribute_accent = Some(*flag);
+                        }
+                    }
+                }
                 Some(_) => {
                     return Err(refusal(
                         WireErrorCode::UnsupportedField,
@@ -1504,20 +1512,31 @@ fn decode_node(
             // bar, \underbrace the under brace.
             let accent = match class {
                 "Math::Function::Vec" => "\u{2192}",
-                "Math::Function::Dot" => ".",
-                "Math::Function::Ddot" => "..",
+                "Math::Function::Dot" => "\u{02d9}",
+                "Math::Function::Ddot" => "\u{00a8}",
                 "Math::Function::Tilde" => "~",
                 "Math::Function::Hat" => "^",
-                "Math::Function::Bar" | "Math::Function::Ul" => "\u{00af}",
+                "Math::Function::Bar" => "\u{00af}",
+                "Math::Function::Ul" => "_",
                 "Math::Function::Obrace" => "\u{23de}",
                 _ => "\u{23df}",
             };
             let accent = Formula::Operator(accent.to_owned());
-            if matches!(class, "Math::Function::Ubrace" | "Math::Function::Ul") {
-                Ok(Formula::Under(Box::new(content), Box::new(accent)))
+            let construct = if matches!(class, "Math::Function::Ubrace" | "Math::Function::Ul") {
+                Formula::Under(Box::new(content), Box::new(accent))
             } else {
-                Ok(Formula::Over(Box::new(content), Box::new(accent)))
-            }
+                Formula::Over(Box::new(content), Box::new(accent))
+            };
+            Ok(match attribute_accent {
+                Some(accent) => Formula::Styled {
+                    style: PresentationStyle {
+                        accent: Some(accent),
+                        ..PresentationStyle::default()
+                    },
+                    content: Box::new(construct),
+                },
+                None => construct,
+            })
         }
         "Math::Function::Sum"
         | "Math::Function::Int"

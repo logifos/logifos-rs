@@ -308,8 +308,8 @@ fn plurimaths_conversion_vocabulary_decodes_to_the_native_shapes() {
     );
     decodes_to(
         &accent_shape("Math::Function::Dot", symbol("s")),
-        &over(&Formula::Symbol("s".into()), "."),
-        &overset(symbol("s"), canonical_accent(".")),
+        &over(&Formula::Symbol("s".into()), "\u{02d9}"),
+        &overset(symbol("s"), canonical_accent("\u{02d9}")),
     );
     let braced = sequence(vec![symbol("x")]);
     let under = |base: &Formula, accent: &str| {

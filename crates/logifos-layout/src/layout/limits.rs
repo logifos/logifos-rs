@@ -19,9 +19,6 @@ pub(super) fn limits<'a>(
     fonts: &mut FontProvider,
     style: ResolvedStyle,
 ) -> Result<Node<'a>, LayoutError> {
-    if fonts.design().mathjax() && !accent {
-        return mathjax_limits(base, under, over, style);
-    }
     let size = style.font_size_px;
     let largeop = base.operator.is_some_and(operator::large);
     // The design's tight placement drops the minimum gaps so the labels
@@ -171,77 +168,223 @@ pub(super) fn limits<'a>(
     })
 }
 
-/// MathJax 4's munder/mover/munderover geometry (rs#296), from
-/// CommonScriptbase.getOverKU/getUnderKV/getDelta/getDeltaW and the SVG
-/// wrappers' placement: the limits sit `big_op_spacing1`..`4` clear of the
-/// base, centred on the box and skewed by 0.75 of the base's italic
-/// correction, with `big_op_spacing5` added to the extent above an over
-/// script and below an under script.
-fn mathjax_limits<'a>(
+/// One over or under script entering the mathjax profile's limits layout:
+/// the built node, its accent decision and the `mathaccent` property in
+/// effect.
+pub(super) struct LimitSide<'a> {
+    pub node: Node<'a>,
+    pub decision: super::mathjax_accent::Decision,
+    pub property: Option<bool>,
+}
+
+/// MathJax 4's munder/mover/munderover geometry under the `mathjax` profile
+/// (rs#296, rs#300): CommonMover/CommonMunder/CommonMunderover's getOverKU,
+/// getUnderKV, getDelta and getDeltaW over the shaped accent scripts, with
+/// the accent gap, x-height raise, signed script extents, skew/italic
+/// shift, `big_op_spacing1`..`5` and the base's accent-stack gap reset.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn mathjax_limits<'a>(
     base: Node<'a>,
-    under: Option<Node<'a>>,
-    over: Option<Node<'a>>,
+    under: Option<LimitSide<'a>>,
+    over: Option<LimitSide<'a>>,
+    base_accent_over: bool,
+    base_accent_under: bool,
+    base_info: super::scripts::MathjaxBase,
+    fonts: &mut FontProvider,
     style: ResolvedStyle,
 ) -> Result<Node<'a>, LayoutError> {
+    use super::mathjax_accent as accent;
+    use crate::mathjax_accents as tables;
+
     let fs = style.font_size_px;
-    let base_metrics = base.tree.metrics();
-    let (base_w, base_h, base_d) = (
-        base_metrics.width(),
-        base_metrics.height(),
-        base_metrics.depth(),
-    );
+    // The base's MathJax outer bbox: the tree's ascent/depth when positive
+    // (the axis-centred large operator, a composite's padded extent), else
+    // the signed ink extent (a glyph's char data h/d, whose depth may be
+    // negative when all its ink sits above the baseline).
+    let tree_h = base.tree.metrics().height();
+    let tree_d = base.tree.metrics().depth();
+    let base_h = if tree_h > 0.0 {
+        tree_h
+    } else {
+        ink_ascent(&base.tree)
+    };
+    let base_d = if tree_d > 0.0 {
+        tree_d
+    } else {
+        ink_descent(&base.tree)
+    };
+    let base_w = super::scripts::mj_width(&base);
+    let base_ic = super::scripts::mj_base_ic(&base, base_info);
     let largeop = base.operator.is_some_and(operator::large);
-    // getDelta: the limits carry the base's ic skew (0.75 of the core's
-    // MathJax ic).
-    let base_ic = base.glyphs.last().map_or(0.0, |glyph| {
-        let em = if style.display && largeop {
-            crate::italic_correction_em_largeop(glyph.character)
-        } else {
-            crate::italic_correction_em(glyph.character)
-        };
-        em * glyph.font_size_px
-    });
-    let skew = 0.75 * base_ic;
-    let z = 0.1 * fs;
-    let over_h = over.as_ref().map_or(0.0, |n| n.tree.metrics().height());
-    let over_d = over.as_ref().map_or(0.0, |n| n.tree.metrics().depth());
-    let over_w = over.as_ref().map_or(0.0, |n| n.tree.metrics().width());
-    let under_h = under.as_ref().map_or(0.0, |n| n.tree.metrics().height());
-    let under_d = under.as_ref().map_or(0.0, |n| n.tree.metrics().depth());
-    let under_w = under.as_ref().map_or(0.0, |n| n.tree.metrics().width());
+    let base_sk = if base_info.is_char {
+        base.glyphs.last().map_or(0.0, |glyph| {
+            tables::skew_em(glyph.character) * glyph.font_size_px
+        })
+    } else {
+        0.0
+    };
+    let accent_over = over.as_ref().is_some_and(|side| side.decision.accent);
+    let accent_under = under.as_ref().is_some_and(|side| side.decision.accent);
+    let line_over = over.as_ref().is_some_and(|side| side.decision.line);
+    let line_under = under.as_ref().is_some_and(|side| side.decision.line);
+    let property_defined = over.as_ref().is_some_and(|side| side.property.is_some())
+        || under.as_ref().is_some_and(|side| side.property.is_some());
+    // getBaseCore's baseRemoveIc: !isLineAbove && !isLineBelow && isMathAccent.
+    let base_remove_ic = base_info.is_char && property_defined && !line_over && !line_under;
+
+    let mut over_script = match over {
+        Some(side) => {
+            let side_fs = side
+                .node
+                .glyphs
+                .first()
+                .map_or(fs, |glyph| glyph.font_size_px);
+            Some(accent::shape(
+                side.node,
+                side.decision,
+                side.property,
+                base_w,
+                side_fs,
+                fonts,
+            )?)
+        }
+        None => None,
+    };
+    let mut under_script = match under {
+        Some(side) => {
+            let side_fs = side
+                .node
+                .glyphs
+                .first()
+                .map_or(fs, |glyph| glyph.font_size_px);
+            Some(accent::shape(
+                side.node,
+                side.decision,
+                side.property,
+                base_w,
+                side_fs,
+                fonts,
+            )?)
+        }
+        None => None,
+    };
+
+    let n = accent::ACCENT_GAP * fs;
+    let z = accent::BIG_OP_SPACING5 * fs;
+    // The accent over raises the base's bbox to the x-height (no raise for
+    // accentunder).
+    let base_h_acc = if accent_over {
+        base_h.max(crate::mathjax::X_HEIGHT * fs)
+    } else {
+        base_h
+    };
     // getOverKU / getUnderKV.
-    let over_k = (0.111 * fs).max(0.2 * fs - over_d.max(0.0));
-    let u = base_h + over_k + over_d;
-    let under_k = (0.167 * fs).max(0.6 * fs - under_h);
-    let v = -(base_d + under_k + under_h);
-    // getDeltaW with the default center alignment and the skew deltas
-    // [0, -skew (under), skew (over)].
-    let width = base_w.max(under_w).max(over_w);
-    let mut dx_base = (width - base_w) / 2.0;
-    let mut dx_under = under.as_ref().map(|_| (width - under_w) / 2.0 - skew);
-    let mut dx_over = over.as_ref().map(|_| (width - over_w) / 2.0 + skew);
-    let mut min = 0.0f64;
-    for d in [Some(dx_base), dx_under, dx_over].into_iter().flatten() {
-        if d < min {
-            min = -d;
+    let mut y_over = 0.0;
+    if let Some(script) = &over_script {
+        let r = if base_accent_over { n } else { 0.0 };
+        let o = if line_over {
+            3.0 * crate::mathjax::RULE_THICKNESS * fs
+        } else {
+            n
+        };
+        let a = if accent_over {
+            o - r
+        } else {
+            (accent::BIG_OP_SPACING1 * fs).max(accent::BIG_OP_SPACING3 * fs - script.d.max(0.0)) - r
+        };
+        y_over = base_h_acc + a + script.d;
+    }
+    let mut y_under = 0.0;
+    if let Some(script) = &under_script {
+        let r = if base_accent_under { n } else { 0.0 };
+        let o = if line_under {
+            3.0 * crate::mathjax::RULE_THICKNESS * fs
+        } else {
+            n
+        };
+        let a = if accent_under {
+            o - r
+        } else {
+            (accent::BIG_OP_SPACING2 * fs).max(accent::BIG_OP_SPACING4 * fs - script.h) - r
+        };
+        y_under = -(base_d + a + script.h);
+    }
+    // getDeltaW: centre each part in the widest, subtract the base's ic
+    // from its own width when the script is a mathaccent, then add the
+    // deltas (the skew/ic shift and the script's dx).
+    let base_w_align = base_w
+        - if base_remove_ic && !largeop {
+            base_ic
+        } else {
+            0.0
+        };
+    let s = [
+        base_w_align,
+        under_script.as_ref().map_or(0.0, |script| script.w),
+        over_script.as_ref().map_or(0.0, |script| script.w),
+    ];
+    let widest = s[0].max(s[1]).max(s[2]);
+    let skew = accent::SKEW_IC_FACTOR * base_ic;
+    let mut dx = [(widest - s[0]) / 2.0, 0.0, 0.0];
+    if under_script.is_some() {
+        dx[1] = (widest - s[1]) / 2.0 + if line_under { 0.0 } else { -skew };
+    }
+    if over_script.is_some() {
+        let delta = if line_over {
+            0.0
+        } else {
+            let sk = if accent_over {
+                base_sk - over_script.as_ref().map_or(0.0, |script| script.sk)
+            } else {
+                0.0
+            };
+            sk + skew
+        };
+        dx[2] = (widest - s[2]) / 2.0 + delta;
+    }
+    if let Some(script) = &under_script {
+        dx[1] += script.dx;
+    }
+    if let Some(script) = &over_script {
+        dx[2] += script.dx;
+    }
+    let min = dx[0].min(dx[1]).min(dx[2]).min(0.0);
+    if min < 0.0 {
+        for value in &mut dx {
+            *value -= min;
         }
     }
-    if min > 0.0 {
-        dx_base += min;
-        dx_under = dx_under.map(|d| d + min);
-        dx_over = dx_over.map(|d| d + min);
+    let mut total_width = dx[0] + s[0];
+    if under_script.is_some() {
+        total_width = total_width.max(dx[1] + s[1]);
     }
-    let total_width = (dx_base + base_w)
-        .max(dx_under.map_or(0.0, |d| d + under_w))
-        .max(dx_over.map_or(0.0, |d| d + over_w));
-    let ascent = base_h.max(if over.is_some() { u + over_h } else { 0.0 })
-        + if over.is_some() { z } else { 0.0 };
-    let descent = base_d.max(if under.is_some() { -v + under_d } else { 0.0 })
-        + if under.is_some() { z } else { 0.0 };
+    if over_script.is_some() {
+        total_width = total_width.max(dx[2] + s[2]);
+    }
+    // combine: the base, then the under and over bboxes, then
+    // big_op_spacing5 on the extent of each present script.
+    let mut h = base_h_acc;
+    let mut d = base_d;
+    if let Some(script) = &over_script {
+        h = h.max(y_over + script.h);
+        d = d.max(script.d - y_over);
+    }
+    if let Some(script) = &under_script {
+        h = h.max(y_under + script.h);
+        d = d.max(script.d - y_under);
+    }
+    if over_script.is_some() {
+        h += z;
+    }
+    if under_script.is_some() {
+        d += z;
+    }
+    let ascent = h.max(0.0);
+    let descent = d.max(0.0);
 
     let empty = base.empty
-        && under.as_ref().is_none_or(|n| n.empty)
-        && over.as_ref().is_none_or(|n| n.empty);
+        && under_script.as_ref().is_none_or(|script| script.node.empty)
+        && over_script.as_ref().is_none_or(|script| script.node.empty);
     let operator = base.operator.filter(|text| !operator::is_fence(text));
     let (operator_font_size_px, right_space) = (
         operator.and(base.operator_font_size_px),
@@ -250,7 +393,6 @@ fn mathjax_limits<'a>(
     // Parts in the SVG draw order: base, under, over.
     let mut children = Vec::new();
     let mut placed: Vec<(usize, Vec<PlacedGlyph>)> = Vec::new();
-    let base_top = ascent - base_h;
     let translate = |glyphs: Vec<PlacedGlyph>, dx: f64, dy: f64| {
         let mut out = Vec::with_capacity(glyphs.len());
         for mut glyph in glyphs {
@@ -259,27 +401,31 @@ fn mathjax_limits<'a>(
         }
         Ok::<_, LayoutError>(out)
     };
-    let base_glyphs = translate(base.glyphs, dx_base, base_top)?;
+    let base_top = ascent - base.tree.metrics().baseline();
+    let base_glyphs = translate(base.glyphs, dx[0], base_top)?;
     children.push(crate::PositionedBox::place(
-        Point::new(dx_base, base_top)?,
+        Point::new(dx[0], base_top)?,
         base.tree,
     ));
     placed.push((0, base_glyphs));
-    if let Some(under) = under {
-        let dx = dx_under.unwrap_or(0.0);
-        let top = ascent - v - under_h;
-        let glyphs = translate(under.glyphs, dx, top)?;
+    if let Some(script) = &mut under_script {
+        let baseline = script.node.tree.metrics().baseline();
+        let top = ascent - y_under - baseline;
+        let glyphs = translate(std::mem::take(&mut script.node.glyphs), dx[1], top)?;
         children.push(crate::PositionedBox::place(
-            Point::new(dx, top)?,
-            under.tree,
+            Point::new(dx[1], top)?,
+            script.node.tree.clone(),
         ));
         placed.push((1, glyphs));
     }
-    if let Some(over) = over {
-        let dx = dx_over.unwrap_or(0.0);
-        let top = ascent - u - over_h;
-        let glyphs = translate(over.glyphs, dx, top)?;
-        children.push(crate::PositionedBox::place(Point::new(dx, top)?, over.tree));
+    if let Some(script) = &mut over_script {
+        let baseline = script.node.tree.metrics().baseline();
+        let top = ascent - y_over - baseline;
+        let glyphs = translate(std::mem::take(&mut script.node.glyphs), dx[2], top)?;
+        children.push(crate::PositionedBox::place(
+            Point::new(dx[2], top)?,
+            script.node.tree.clone(),
+        ));
         placed.push((2, glyphs));
     }
     let tree = BoxTree::composed(
