@@ -432,12 +432,26 @@ pub fn emit(
     })
 }
 
+/// A coordinate or length for the document: rounded to a thousandth of a
+/// CSS pixel (0.056 MathJax font units at the 18 px/em layout), trailing
+/// zeros trimmed, and negative zero normalized to "0". The full binary64
+/// expansion is never emitted (rs#316).
 fn number(value: f64) -> String {
-    if value == 0.0 {
-        "0".into()
-    } else {
-        value.to_string()
+    if !value.is_finite() || value.abs() > 1e12 {
+        return value.to_string();
     }
+    let rounded = (value * 1000.0).round() / 1000.0;
+    if rounded == 0.0 {
+        return "0".into();
+    }
+    let mut text = format!("{rounded:.3}");
+    while text.ends_with('0') {
+        text.pop();
+    }
+    if text.ends_with('.') {
+        text.pop();
+    }
+    text
 }
 
 /// One `<path>` per placed glyph with contours, in glyph order. Font contour
@@ -578,5 +592,24 @@ fn escape_attribute(text: &str, output: &mut String) {
             '\t' => output.push_str("&#9;"),
             _ => output.push(value),
         }
+    }
+}
+
+#[cfg(test)]
+mod number_tests {
+    use super::number;
+
+    #[test]
+    fn rounds_to_thousandths_and_trims() {
+        assert_eq!(number(0.0), "0");
+        assert_eq!(number(-0.0), "0");
+        assert_eq!(number(1.2240000000000002), "1.224");
+        assert_eq!(number(0.30000000000000004), "0.3");
+        assert_eq!(number(2.5), "2.5");
+        assert_eq!(number(5.4825), "5.483");
+        assert_eq!(number(-1.0005), "-1.001");
+        assert_eq!(number(0.0004), "0");
+        assert_eq!(number(1e-7), "0");
+        assert_eq!(number(123456.7891), "123456.789");
     }
 }

@@ -236,7 +236,9 @@ fn placement_checks_endpoints_and_both_curve_controls_on_both_axes() {
 }
 
 #[test]
-fn path_numbers_have_exact_lossless_formatting_and_normalize_signed_zero() {
+fn path_numbers_round_to_thousandths_and_normalize_signed_zero() {
+    // Path coordinates go through the emitter's number formatting (rs#316):
+    // thousandths of a pixel, trailing zeros trimmed, signed zero as "0".
     let outline = GlyphOutline::new(vec![
         MoveTo(point(-0.0, 0.0)),
         LineTo(point(1.2345678901234567, -0.000000123456789)),
@@ -245,15 +247,16 @@ fn path_numbers_have_exact_lossless_formatting_and_normalize_signed_zero() {
     .unwrap();
     assert_eq!(
         outline.to_svg_path(point(-0.0, -0.0)).unwrap(),
-        "M0 0 L1.2345678901234567 0.000000123456789 Z"
+        "M0 0 L1.235 0 Z"
     );
-    for value in [
-        f64::from_bits(1),
-        f64::MIN_POSITIVE,
-        1.2345678901234567,
-        1e20,
-        f64::MAX,
-    ] {
+    let tiny = GlyphOutline::new(vec![
+        MoveTo(point(f64::from_bits(1), -f64::MIN_POSITIVE)),
+        Close,
+    ])
+    .unwrap();
+    assert_eq!(tiny.to_svg_path(Point::default()).unwrap(), "M0 0 Z");
+    // Values beyond a thousandth of a pixel keep their exact spelling.
+    for value in [1e20, f64::MAX] {
         let outline = GlyphOutline::new(vec![MoveTo(point(value, -value)), Close]).unwrap();
         let data = outline.to_svg_path(Point::default()).unwrap();
         let coordinates = data.strip_prefix('M').unwrap().strip_suffix(" Z").unwrap();

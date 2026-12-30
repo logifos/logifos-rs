@@ -562,7 +562,7 @@ fn render_lays_out_a_sqrt_through_the_wire() {
     assert_eq!(
         layer,
         concat!(
-            "<g id=\"glyphs\"><path d=\"M0 37.152 L12 15.552000000000003 L0 37.152 Z\"/>",
+            "<g id=\"glyphs\"><path d=\"M0 37.152 L12 15.552 L0 37.152 Z\"/>",
             "<path d=\"M14.4 32.184 L26.4 10.584 L14.4 32.184 Z\"/>",
             "</g></g></svg>",
         ),
@@ -593,7 +593,7 @@ fn render_lays_out_a_table_through_the_wire() {
     assert_eq!(
         layer,
         concat!(
-            "<g id=\"glyphs\"><path d=\"M9.600000000000001 27.6 L21.6 6 L9.600000000000001 27.6 Z\"/>",
+            "<g id=\"glyphs\"><path d=\"M9.6 27.6 L21.6 6 L9.6 27.6 Z\"/>",
             "</g></g></svg>",
         ),
         "glyph layer bytes: {svg}"
@@ -625,7 +625,7 @@ fn render_lays_out_a_subscript_through_the_wire() {
         layer,
         concat!(
             "<g id=\"glyphs\"><path d=\"M0 21.6 L12 0 L0 21.6 Z\"/>",
-            "<path d=\"M14.4 31.560000000000002 L24 14.280000000000001 L14.4 31.560000000000002 Z\"/>",
+            "<path d=\"M14.4 31.56 L24 14.28 L14.4 31.56 Z\"/>",
             "</g></g></svg>",
         ),
         "glyph layer bytes: {svg}"
@@ -687,7 +687,7 @@ fn render_stretches_fences_to_the_row_extents_through_the_wire() {
         concat!(
             "<g id=\"glyphs\"><path d=\"M0 33.6 L12 12 L0 33.6 Z\"/>",
             "<path d=\"M14.4 21.6 L26.4 0 L14.4 21.6 Z\"/>",
-            "<path d=\"M29.400000000000002 33.6 L41.400000000000006 12 L29.400000000000002 33.6 Z\"/>",
+            "<path d=\"M29.4 33.6 L41.4 12 L29.4 33.6 Z\"/>",
             "</g></g></svg>",
         ),
         "glyph layer bytes: {svg}"

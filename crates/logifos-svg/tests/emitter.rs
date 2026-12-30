@@ -796,15 +796,22 @@ fn invalid_xml_characters_refuse_instead_of_silent_replacement() {
 }
 
 #[test]
-fn numbers_round_trip_without_quantization_or_signed_zero() {
-    for value in [
-        f64::from_bits(1),
-        f64::MIN_POSITIVE,
-        0.000000123456789,
-        1.2345678901234567,
-        1e20,
-        f64::MAX,
+fn numbers_round_to_thousandths_without_signed_zero() {
+    // Coordinates and lengths are emitted to a thousandth of a pixel
+    // (rs#316), the full binary64 expansion never appears.
+    for (value, expected) in [
+        (f64::MIN_POSITIVE, "0"),
+        (0.000000123456789, "0"),
+        (1.2345678901234567, "1.235"),
+        (1.2240000000000002, "1.224"),
+        (0.30000000000000004, "0.3"),
     ] {
+        let document = emit_default(&rule(value, 1.0, 0.0));
+        let needle = format!("<rect x=\"0\" y=\"0\" width=\"{expected}\" height=\"1\"/>");
+        assert!(document.as_str().contains(&needle), "{}", document.as_str());
+    }
+    // Values beyond a thousandth of a pixel keep their exact spelling.
+    for value in [1e20, f64::MAX] {
         let document = emit_default(&rule(value, 1.0, 0.0));
         let parsed = parse(&document);
         assert_eq!(parsed.rectangles()[0][2].to_bits(), value.to_bits());
@@ -949,9 +956,22 @@ fn stroked_anti_diagonal_arrow_emits_the_shaft_and_head() {
     let tree = BoxTree::anti_diagonal_arrow(Metrics::new(20.0, 5.0, 3.0).unwrap(), 1.5).unwrap();
     let document = emit_default(&tree);
     let (left, right) = logifos_layout::anti_diagonal_arrow_barbs(20.0, 8.0, 1.5);
+    let fmt = |value: f64| {
+        let mut text = format!("{:.3}", (value * 1000.0).round() / 1000.0);
+        while text.ends_with('0') {
+            text.pop();
+        }
+        if text.ends_with('.') {
+            text.pop();
+        }
+        text
+    };
     let path = format!(
         "<path d=\"M 0 8 L 20 0 M {} {} L 20 0 L {} {}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"1.5\"/>",
-        left.0, left.1, right.0, right.1
+        fmt(left.0),
+        fmt(left.1),
+        fmt(right.0),
+        fmt(right.1)
     );
     assert!(document.as_str().contains(&path), "{}", document.as_str());
     // The upper barb rises above the logical box, and the ink band the
