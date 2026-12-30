@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Literal text (`mtext`) decodes as its own node (`Formula::Text`) instead of a
+symbol carrying a synthetic normal variant (rs#301 follow-up): a `mathvariant`
+on an `<mtext>` token — an explicit attribute or an enclosing `<mstyle>`, which
+plurimath wraps in a `FontStyle` class — now reaches the glyph through the
+Unicode Mathematical Alphanumeric Symbols mapping, while plain `<mtext>`
+stays upright and `<mi>` keeps the Core single-character identifier italic
+default. The wire keeps the `Math::Function::Text` class through a model
+round trip.
+
 The conformance harness counts a document whose MathJax SVG embeds HTML the
 rasterizer cannot parse (`<annotation-xml>` rendered in a `foreignObject` as
 `<mjx-html>`) as rendered and not compared (`raster_unparsable` in the

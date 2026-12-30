@@ -829,6 +829,17 @@ fn build_construct<'a>(
             };
             token::token(&rendered, None, fonts, style, budget, path)
         }
+        Formula::Text(text) => {
+            // Literal text (mtext): upright by default; an enclosing
+            // mathvariant (or inherited one) is the style's variant. The
+            // Core single-character identifier italic default touches
+            // <mi> only.
+            let style = ResolvedStyle {
+                variant: Some(style.variant.unwrap_or(logifos_model::MathVariant::Normal)),
+                ..style
+            };
+            token::token(text, None, fonts, style, budget, path)
+        }
         Formula::Symbol(text) => {
             let mut node = token::token(text, None, fonts, style, budget, path)?;
             // MathJax's autoOP: a multi-character alphanumeric identifier in

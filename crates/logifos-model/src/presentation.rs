@@ -427,7 +427,10 @@ impl PresentationStyle {
         // a symbol-table character (plurimath's Greek letters arrive as
         // operator-table classes, rs#94).
         let variant_symbol = (self.math_variant.is_some() || self.math_color.is_some())
-            && matches!(content, Formula::Symbol(_) | Formula::Operator(_));
+            && matches!(
+                content,
+                Formula::Symbol(_) | Formula::Text(_) | Formula::Operator(_)
+            );
         // Plurimath's wrappers also put a variant, color, background, size
         // or script level over fractions, tables and over-scripts (an
         // inherited style the layout applies down the tree), so they ride

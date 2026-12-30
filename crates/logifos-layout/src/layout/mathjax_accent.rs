@@ -61,7 +61,7 @@ impl Decision {
 /// The character of a single-character operator or symbol formula.
 pub(super) fn token_char(formula: &Formula) -> Option<char> {
     match core_of(formula) {
-        Formula::Operator(text) | Formula::Symbol(text) => {
+        Formula::Operator(text) | Formula::Symbol(text) | Formula::Text(text) => {
             let folded = logifos_model::collapse_token_text(text);
             let mut chars = folded.chars();
             match (chars.next(), chars.next()) {

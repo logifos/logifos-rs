@@ -182,25 +182,34 @@ fn a_large_operator_spelling_decodes_as_an_operator() {
 }
 
 #[test]
-fn a_single_character_mtext_token_decodes_with_an_explicit_normal_variant() {
-    // Core 3.2.1's single-character identifier italic default touches `<mi>`
-    // only: a single-character mtext token is literal text, kept upright by
-    // an explicit normal hint; multi-character text stays a plain symbol.
+fn mtext_tokens_decode_as_literal_text() {
+    // mtext is literal text: upright by default (the Core 3.2.1
+    // single-character identifier italic default touches `<mi>` only) and
+    // distinct from a symbol, so an enclosing mathvariant wrapper applies
+    // instead of being overridden by a synthetic normal variant.
     let single = json!({"class": "Math::Function::Text",
         "fields": {"lang": null, "parameter_one": "a"}});
-    assert_eq!(
-        convert(single).unwrap(),
-        Formula::Styled {
-            style: logifos_model::PresentationStyle {
-                math_variant: Some(logifos_model::MathVariant::Normal),
-                ..logifos_model::PresentationStyle::default()
-            },
-            content: Box::new(Formula::Symbol("a".into())),
-        }
-    );
+    assert_eq!(convert(single).unwrap(), Formula::Text("a".into()));
     let multi = json!({"class": "Math::Function::Text",
         "fields": {"lang": null, "parameter_one": "ab"}});
-    assert_eq!(convert(multi).unwrap(), Formula::Symbol("ab".into()));
+    assert_eq!(convert(multi).unwrap(), Formula::Text("ab".into()));
+    // The variant wrapper sits outside the text token.
+    let bold = json!({"class": "Math::Function::FontStyle::BoldFraktur",
+    "fields": {
+        "parameter_one": {"class": "Math::Function::Text",
+            "fields": {"lang": null, "parameter_one": "A"}},
+        "parameter_two": "bold-fraktur"
+    }});
+    assert_eq!(
+        convert(bold).unwrap(),
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                math_variant: Some(logifos_model::MathVariant::BoldFraktur),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Text("A".into())),
+        }
+    );
 }
 
 #[test]

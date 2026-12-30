@@ -369,7 +369,7 @@ fn narrated(formula: &Formula, path: &str) -> Option<Reading> {
             Some(reading)
         }
         Formula::Operator(symbol) => operator_reading(symbol),
-        Formula::Symbol(symbol) => non_empty(symbol.trim()),
+        Formula::Symbol(symbol) | Formula::Text(symbol) => non_empty(symbol.trim()),
     }
 }
 

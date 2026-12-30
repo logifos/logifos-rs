@@ -419,7 +419,7 @@ pub(super) fn mathjax_base(
     fonts: &mut FontProvider,
 ) -> MathjaxBase {
     match core_of(formula) {
-        Formula::Symbol(text) => {
+        Formula::Symbol(text) | Formula::Text(text) => {
             let single = logifos_model::collapse_token_text(text).chars().count() == 1;
             MathjaxBase {
                 is_char: single,

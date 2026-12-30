@@ -1350,7 +1350,9 @@ fn decode_node(
         "Math::Function::Text" => {
             closed(fields, &["parameter_one", "lang"], &fields_path)?;
             // Plurimath's mtext token; lang is descriptive and null in every
-            // export.
+            // export. The literal-text node is upright by default, so an
+            // enclosing mathvariant (a FontStyle wrapper) is not overridden
+            // by the Core 3.2.1 single-character identifier italic default.
             let text = required(fields, "parameter_one", &fields_path)?
                 .as_str()
                 .ok_or_else(|| {
@@ -1359,21 +1361,7 @@ fn decode_node(
                         &pointer(&fields_path, "parameter_one"),
                     )
                 })?;
-            // A single-character mtext token is literal text: the Core
-            // 3.2.1 single-character identifier italic default touches
-            // `<mi>` only, so the decode carries an explicit normal variant.
-            let text = crate::text_wire::resolve(text);
-            if crate::collapse_token_text(&text).chars().count() == 1 {
-                Ok(Formula::Styled {
-                    style: PresentationStyle {
-                        math_variant: Some(MathVariant::Normal),
-                        ..PresentationStyle::default()
-                    },
-                    content: Box::new(Formula::Symbol(text)),
-                })
-            } else {
-                Ok(Formula::Symbol(text))
-            }
+            Ok(Formula::Text(crate::text_wire::resolve(text)))
         }
         "Math::Function::Left" | "Math::Function::Right" => {
             closed(fields, &["parameter_one"], &fields_path)?;
@@ -3597,6 +3585,7 @@ fn encode_node(
             ("Math::Function::Ms", Value::Object(fields))
         }
         Formula::Symbol(text) => ("Math::Symbols::Symbol", json!({"value": text})),
+        Formula::Text(text) => ("Math::Function::Text", json!({"parameter_one": text})),
         Formula::Operator(text) => {
             // A spelling with no Symbols class rides plurimath's generic
             // Symbols::Symbol carrying the text, with an operator marker: the

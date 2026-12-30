@@ -268,7 +268,9 @@ fn plurimaths_conversion_vocabulary_decodes_to_the_native_shapes() {
 
     let text = json!({"class": "Math::Function::Text",
         "fields": {"lang": Value::Null, "parameter_one": "if x"}});
-    decodes_to(&text, &Formula::Symbol("if x".into()), &symbol("if x"));
+    let canonical_text = json!({"class": "Math::Function::Text",
+        "fields": {"parameter_one": "if x"}});
+    decodes_to(&text, &Formula::Text("if x".into()), &canonical_text);
 
     let fence = |class: &str, delimiter: Value| json!({"class": class, "fields": {"parameter_one": delimiter}});
     let lround = json!({"class": "Math::Symbols::Paren::Lround", "fields": {"value": null}});
@@ -884,7 +886,7 @@ fn plurimaths_stackrel_rides_the_over_construct() {
         typed,
         Formula::Over(
             Box::new(Formula::Sequence(vec![Formula::Symbol("=".into())])),
-            Box::new(Formula::Sequence(vec![Formula::Symbol("def".into())])),
+            Box::new(Formula::Sequence(vec![Formula::Text("def".into())])),
         )
     );
     // The chain shape keeps decoding as the engine's stacks (the mstack
