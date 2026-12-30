@@ -91,8 +91,9 @@ test('refusal: parse refuses typed, render needs a font and the pinned contract,
     // A refused parse points at the source, in the order the facade refuses.
     refuses({ ...parse, source: '<math>' }, 'INVALID_SOURCE');
     refuses({ ...parse, source: 'x' }, 'INVALID_SOURCE');
-    // The conversion is plurimath's: an unknown element refuses at the parse (INVALID_SOURCE).
-    refuses({ ...parse, source: '<math><nope/></math>' }, 'INVALID_SOURCE');
+    // The conversion is plurimath's: an unknown element reads as absent
+    // (plurimath 0.1.9), while malformed source still refuses the parse.
+    assert.equal(reply({ ...parse, source: '<math><nope/></math>' }).ok, true);
     // A presentation hint with no wire slot refuses at parse and names it.
     // mathbackground rides the hint carrier (rs#161): the parse succeeds.
     assert.equal(

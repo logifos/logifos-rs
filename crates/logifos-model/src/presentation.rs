@@ -428,11 +428,13 @@ impl PresentationStyle {
         // operator-table classes, rs#94).
         let variant_symbol = (self.math_variant.is_some() || self.math_color.is_some())
             && matches!(content, Formula::Symbol(_) | Formula::Operator(_));
-        // Plurimath's wrappers also put a variant, color, size or script
-        // level over fractions, tables and over-scripts (an inherited style
-        // the layout applies down the tree), so they ride any content.
+        // Plurimath's wrappers also put a variant, color, background, size
+        // or script level over fractions, tables and over-scripts (an
+        // inherited style the layout applies down the tree), so they ride
+        // any content.
         let style_any = self.math_variant.is_some()
             || self.math_color.is_some()
+            || self.math_background.is_some()
             || self.math_size.is_some()
             || self.script_level.is_some();
         self != Self::default()

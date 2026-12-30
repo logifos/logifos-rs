@@ -43,11 +43,11 @@ converted model decodes whole: 8,641 of 8,641 — the 8,515 MathML models
 and the 126 KaTeX LaTeX sources plurimath-rs 0.1.1 converts; the 306
 conversion refusals are plurimath's.
 
-## 3. The conversion boundary — `plurimath-facade`
+## 3. The conversion boundary — `plurimath`'s facade
 
 **Syntax is plurimath's (rs#211).** The engine ships no math-syntax parser or
 writer: `logifos`'s `parse` op delegates MathML to
-`plurimath-facade`'s parser, and the alternative-text writers delegate to
+`plurimath`'s parser, and the alternative-text writers delegate to
 plurimath's writer. The plurimath Formula model is the one conversion
 boundary; the corpus pipeline therefore grades the engine's own stages
 (wire decode → layout → emit), not plurimath's writer round-trip. A new

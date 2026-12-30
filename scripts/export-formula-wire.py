@@ -21,7 +21,7 @@ is
 derived corpus keeps every case of the source corpus.
 
     python3 scripts/export-formula-wire.py \\
-        --facade /path/to/libplurimath_facade.dylib \\
+        --facade /path/to/libplurimath.dylib \\
         --plurimath-rs /path/to/plurimath-rs --out corpus/reference/katex-wire
     cargo run -p logifos-corpus -- corpus/reference/katex-wire/manifest.json \\
         --font <font file> --sha256 <its hash in corpus/fonts.json>
@@ -33,8 +33,8 @@ The contract identity written into every document is the engine's pinned
 one. The script refuses a checkout whose contract definition is not the
 pinned bytes, and a facade library older than the checkout it is said to be
 built from; the manifest records what it verified under `boundary`. Build
-the facade from its own checkout (`cargo build --release -p
-plurimath-facade`). Nothing here reads a network or writes inside either
+the facade from its own checkout (`cargo build --release -p plurimath
+--features facade`). Nothing here reads a network or writes inside either
 checkout. A case is its source text only: the other keys of a screenshotter
 row (`display`, `macros`, `pre`, `post`, ...) are not converted.
 """
@@ -138,7 +138,7 @@ def boundary(library, checkout, contract):
         fail(
             f"the checkout is at {revision[:12]} (committed {committed:%Y-%m-%d}), newer"
             f" than the facade library (built {built:%Y-%m-%d}): rebuild it with"
-            " `cargo build --release -p plurimath-facade`, or pass the checkout it"
+            " `cargo build --release -p plurimath`, or pass the checkout it"
             " was built from"
         )
     return {
