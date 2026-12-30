@@ -52,7 +52,7 @@ fn contract_pinned(identity: &Value) -> bool {
 /// notation (rs#211 — the syntax writers are plurimath's too).
 fn write_alt_text(formula: &Formula, format: &str) -> std::result::Result<String, ()> {
     let model = formula.to_wire().map_err(|_| ())?;
-    plurimath_facade::writer::write(&model, format, &json!({})).map_err(|_| ())
+    plurimath::writer::write(&model, format, &json!({})).map_err(|_| ())
 }
 
 pub(super) struct Failure {
@@ -854,7 +854,7 @@ fn execute(
 fn parse_source(source: &str, format: &str, mathjax: bool) -> Result<Value> {
     // The conversion is plurimath's: its facade parses the notation
     // into the Formula model this boundary re-exports (rs#211).
-    let mut model = plurimath_facade::parse(source, format).map_err(|error| {
+    let mut model = plurimath::parse(source, format).map_err(|error| {
         let mut failure = fail("INVALID_SOURCE", "/source");
         let message = error
             .get("message")

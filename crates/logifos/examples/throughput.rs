@@ -31,8 +31,7 @@ use std::time::Instant;
 /// The plurimath conversion boundary (rs#211): the notation source converts
 /// to this engine's Formula on plurimath's side.
 fn convert(source: &str, format: &str) -> Result<Formula, String> {
-    let model =
-        plurimath_facade::parse(source, format).map_err(|error| format!("parse: {error}"))?;
+    let model = plurimath::parse(source, format).map_err(|error| format!("parse: {error}"))?;
     let object = model
         .as_object()
         .ok_or_else(|| "parse: invalid model".to_owned())?;

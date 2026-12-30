@@ -198,7 +198,7 @@ fn bounded_detail(detail: &str) -> String {
 /// The plurimath conversion boundary (rs#211): the notation source parses on
 /// plurimath's side into the Formula model this engine consumes.
 fn convert_plurimath(text: &str, notation: &str) -> Result<Value, (String, Option<String>)> {
-    plurimath_facade::parse(text, notation).map_err(|error| {
+    plurimath::parse(text, notation).map_err(|error| {
         let message = error
             .get("message")
             .and_then(Value::as_str)

@@ -106,7 +106,7 @@ fn two_face_outcome(bytes: &[u8], provider: &mut FontProvider) -> TwoFace {
     let Some(text) = std::str::from_utf8(bytes).ok() else {
         return TwoFace::Other;
     };
-    let Ok(model) = plurimath_facade::parse(text, "mathml") else {
+    let Ok(model) = plurimath::parse(text, "mathml") else {
         return TwoFace::Other;
     };
     let Some(formula) = model
@@ -134,7 +134,7 @@ fn two_face_outcome(bytes: &[u8], provider: &mut FontProvider) -> TwoFace {
 
 fn missing_char_for(bytes: &[u8], fonts: &mut FontProvider) -> Option<char> {
     let text = std::str::from_utf8(bytes).ok()?;
-    let model = plurimath_facade::parse(text, "mathml").ok()?;
+    let model = plurimath::parse(text, "mathml").ok()?;
     let formula = Formula::from_wire(model.as_object()?).ok()?;
     match layout(
         &formula,

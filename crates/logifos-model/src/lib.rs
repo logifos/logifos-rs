@@ -164,6 +164,9 @@ pub enum Formula {
         depth: Option<Length>,
         /// The space inserted before the content.
         left_space: Option<Length>,
+        /// The space after the content (plurimath keeps `rspace`; MathML and
+        /// MathJax define no such extent, so it is carried, not laid out).
+        right_space: Option<Length>,
         /// The content's shift relative to the box baseline, positive up.
         vertical_offset: Option<Length>,
     },

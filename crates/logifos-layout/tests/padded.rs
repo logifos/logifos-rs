@@ -56,6 +56,7 @@ fn mpadded_metrics_adjust_the_box_and_keep_the_content() {
         height: length(1.0, LengthUnit::Em),
         depth: length(1.0, LengthUnit::Em),
         left_space: length(1.0, LengthUnit::Em),
+        right_space: None,
         vertical_offset: length(-1.0, LengthUnit::Em),
     }]);
     let laid = layout(&formula, &mut fonts, options()).unwrap();
@@ -84,6 +85,7 @@ fn an_authored_height_shorter_than_the_content_keeps_the_baseline() {
         height: length(0.5, LengthUnit::Em),
         depth: None,
         left_space: None,
+        right_space: None,
         vertical_offset: None,
     }]);
     let laid = layout(&formula, &mut fonts, options()).unwrap();
@@ -105,6 +107,7 @@ fn percentages_resolve_against_the_content_extent() {
         height: None,
         depth: None,
         left_space: None,
+        right_space: None,
         vertical_offset: None,
     }]);
     let laid = layout(&formula, &mut fonts, options()).unwrap();

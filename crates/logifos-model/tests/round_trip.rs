@@ -1472,6 +1472,117 @@ fn color_and_accent_round_trip() {
 }
 
 #[test]
+fn background_color_and_mpadded_rspace_round_trip() {
+    // plurimath 0.1.9's mstyle mathbackground spelling (rs#326): a Color
+    // marked backgroundcolor paints the panel behind the content, so it
+    // decodes as the presentation style's background, not its ink color.
+    let background = json!({
+        "class": "Math::Function::Color",
+        "fields": {
+            "parameter_one": {
+                "class": "Math::Function::Text",
+                "fields": {"parameter_one": "blue"}
+            },
+            "parameter_two": symbol("x"),
+            "options": {"backgroundcolor": true}
+        }
+    });
+    round_trips(&background);
+    assert_eq!(
+        Formula::try_from(&background).unwrap(),
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                math_background: logifos_model::MathColor::parse("blue"),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+    // The background wraps the ink color: plurimath's own nesting.
+    let both = json!({
+        "class": "Math::Function::Color",
+        "fields": {
+            "parameter_one": {
+                "class": "Math::Function::Text",
+                "fields": {"parameter_one": "blue"}
+            },
+            "parameter_two": {
+                "class": "Math::Function::Color",
+                "fields": {
+                    "parameter_one": {
+                        "class": "Math::Function::Text",
+                        "fields": {"parameter_one": "red"}
+                    },
+                    "parameter_two": symbol("x")
+                }
+            },
+            "options": {"backgroundcolor": true}
+        }
+    });
+    round_trips(&both);
+    assert_eq!(
+        Formula::try_from(&both).unwrap(),
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                math_color: logifos_model::MathColor::parse("red"),
+                math_background: logifos_model::MathColor::parse("blue"),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+    // A foreign Color option refuses rather than dropping.
+    let foreign = json!({
+        "class": "Math::Function::Color",
+        "fields": {
+            "parameter_one": {
+                "class": "Math::Function::Text",
+                "fields": {"parameter_one": "blue"}
+            },
+            "parameter_two": symbol("x"),
+            "options": {"backgroundcolor": true, "align": "center"}
+        }
+    });
+    refused(
+        &foreign,
+        WireErrorCode::UnsupportedField,
+        "/fields/options/align",
+    );
+
+    // plurimath 0.1.9 keeps mpadded lspace, rspace and voffset (rs#326);
+    // the model carries all three.
+    let padded = json!({
+        "class": "Math::Function::Mpadded",
+        "fields": {
+            "parameter_one": [symbol("x")],
+            "options": {"lspace": "1em", "rspace": "0.5em", "voffset": "2px"}
+        }
+    });
+    round_trips(&padded);
+    assert_eq!(
+        Formula::try_from(&padded).unwrap(),
+        Formula::PaddedBox {
+            content: vec![Formula::Symbol("x".into())],
+            width: None,
+            height: None,
+            depth: None,
+            left_space: Some(logifos_model::Length {
+                value: 1.0,
+                unit: logifos_model::LengthUnit::Em,
+            }),
+            right_space: Some(logifos_model::Length {
+                value: 0.5,
+                unit: logifos_model::LengthUnit::Em,
+            }),
+            vertical_offset: Some(logifos_model::Length {
+                value: 2.0,
+                unit: logifos_model::LengthUnit::Px,
+            }),
+        }
+    );
+}
+
+#[test]
 fn authored_space_lengths_round_trip_through_named_ones() {
     // An authored em length carries as the Em variant; the writer renders it
     // as its em spelling and the named spaces keep their spellings.

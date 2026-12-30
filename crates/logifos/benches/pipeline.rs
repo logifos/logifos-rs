@@ -124,13 +124,13 @@ fn options() -> LayoutOptions {
 /// to this engine's Formula on plurimath's side. None when the conversion
 /// refuses the shape (the mstack Stackrel shape, plurimath-rs#70).
 fn convert(source: &str) -> Option<Formula> {
-    let model = plurimath_facade::parse(source, "mathml").ok()?;
+    let model = plurimath::parse(source, "mathml").ok()?;
     Formula::from_wire(model.as_object()?).ok()
 }
 
 fn write_spelled(formula: &Formula) -> String {
     let wire = formula.to_wire().unwrap();
-    plurimath_facade::writer::write(&wire, "mathml", &serde_json::json!({})).unwrap()
+    plurimath::writer::write(&wire, "mathml", &serde_json::json!({})).unwrap()
 }
 
 fn syntax(c: &mut Criterion) {
