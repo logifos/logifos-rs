@@ -4,9 +4,13 @@
 
 The conformance harness counts a document whose MathJax SVG embeds HTML the
 rasterizer cannot parse (`<annotation-xml>` rendered in a `foreignObject` as
-`<mjx-html>`) as rendered and not compared (`raster_unparseable` in the
-receipt rows and totals); the receipt table gains an `unparseable, not
-compared` column.
+`<mjx-html>`) as rendered and not compared (`raster_unparsable` in the
+receipt rows and totals); the receipt table gains an `unparsable, not
+compared` column. It rasterizes a MathJax SVG that carries a `<text>`
+element (a character MathJax's SVG font lacks: a mathvariant glyph, an
+unknown character) with the pinned STIX Two Math face — previously no font
+was loaded and the text drew no ink; every other SVG still rasterizes with
+no font.
 
 MathJax profile (rs#284): a named design preset, `profile: "mathjax"`, lays a
 formula out with MathJax 4's TeX rules — the TeXBook atom-class row spacing
