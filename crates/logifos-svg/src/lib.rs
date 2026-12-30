@@ -56,6 +56,11 @@ pub struct SvgOptions {
     /// `<use>` (the `mathjax` profile sets it, rs#285). Off by default so
     /// the default emission is unchanged.
     pub reuse_glyphs: bool,
+    /// Keep the root viewport at the laid-out metrics box alone: glyph ink
+    /// beyond it does not widen the viewBox (the `mathjax` profile sets it,
+    /// matching MathJax's `0 -h w h+d` viewBox, which clips italic
+    /// overhang). Off by default so the default emission is unchanged.
+    pub metrics_viewport: bool,
 }
 
 impl Default for SvgOptions {
@@ -68,6 +73,7 @@ impl Default for SvgOptions {
             desc: None,
             aria_label: None,
             reuse_glyphs: false,
+            metrics_viewport: false,
         }
     }
 }
@@ -203,9 +209,13 @@ pub fn emit(
 
     let metrics = tree.metrics();
     let logical = Bounds::new(0.0, 0.0, metrics.width(), metrics.total_height())?;
-    let base = match tree.ink_bounds() {
-        Some(ink) => logical.union(ink)?,
-        None => logical,
+    let base = if options.metrics_viewport {
+        logical
+    } else {
+        match tree.ink_bounds() {
+            Some(ink) => logical.union(ink)?,
+            None => logical,
+        }
     };
     let padding = options.padding_px;
     let viewport = Bounds::new(

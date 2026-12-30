@@ -1057,6 +1057,7 @@ fn render_formula(
             desc,
             aria_label,
             reuse_glyphs: design.design.mathjax(),
+            metrics_viewport: design.design.mathjax(),
         },
     )
     .map_err(|_| fail("RENDER_FAILED", ""))?;

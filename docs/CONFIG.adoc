@@ -171,7 +171,10 @@ of its own:
   into the model root (rs#304): inline unless the root asks for
   `display="block"` / `displaystyle="true"` or wraps its content in a
   top-level `mstyle displaystyle="true"`, the way MathJax reads the
-  document (the conversion on its own carries `displaystyle: true`).
+  document (the conversion on its own carries `displaystyle: true`);
+* the root viewBox is the laid-out metrics box (rs#324), not the union
+  with glyph ink: an italic glyph's overhang is clipped at the viewport
+  edge as MathJax's `0 -h w h+d` viewBox does.
 
 Anything the design names explicitly keeps its own value. The preset leaves
 the default rendering (no profile) untouched.
