@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "date": "2026-12-30T08:27:55.298Z",
+  "date": "2026-12-30T08:49:20.112Z",
   "platform": {
     "os": "darwin",
     "arch": "arm64",
@@ -25,7 +25,7 @@
       "both_rendered": 13821,
       "mathjax_multiline": 690,
       "raster_over_budget": 10,
-      "raster_unparseable": 2,
+      "raster_unparsable": 2,
       "logifos_refused": 1152,
       "mathjax_refused": 3232,
       "agreement": {
@@ -33,7 +33,7 @@
         "at_least_95": 15,
         "below_95": 13103
       },
-      "median_ink_difference": 0.8329,
+      "median_ink_difference": 0.7733,
       "median_size_ratio": 1.2263,
       "median_width_ratio": 0.9326,
       "median_height_ratio": 0.9286
@@ -43,7 +43,7 @@
       "both_rendered": 7160,
       "mathjax_multiline": 354,
       "raster_over_budget": 5,
-      "raster_unparseable": 1,
+      "raster_unparsable": 1,
       "logifos_refused": 489,
       "mathjax_refused": 1328,
       "agreement": {
@@ -51,7 +51,7 @@
         "at_least_95": 87,
         "below_95": 5540
       },
-      "median_ink_difference": 0.7709,
+      "median_ink_difference": 0.692,
       "median_size_ratio": 1.489,
       "median_width_ratio": 1,
       "median_height_ratio": 1
@@ -61,7 +61,7 @@
       "both_rendered": 13848,
       "mathjax_multiline": 690,
       "raster_over_budget": 10,
-      "raster_unparseable": 2,
+      "raster_unparsable": 2,
       "logifos_refused": 1125,
       "mathjax_refused": 3232,
       "agreement": {
@@ -69,7 +69,7 @@
         "at_least_95": 40,
         "below_95": 13097
       },
-      "median_ink_difference": 0.7483,
+      "median_ink_difference": 0.6865,
       "median_size_ratio": 1.1884,
       "median_width_ratio": 0.9268,
       "median_height_ratio": 0.9444
@@ -79,15 +79,15 @@
       "both_rendered": 7160,
       "mathjax_multiline": 354,
       "raster_over_budget": 5,
-      "raster_unparseable": 1,
+      "raster_unparsable": 1,
       "logifos_refused": 489,
       "mathjax_refused": 1328,
       "agreement": {
-        "at_least_99": 2234,
+        "at_least_99": 2235,
         "at_least_95": 96,
-        "below_95": 4470
+        "below_95": 4469
       },
-      "median_ink_difference": 0.5321,
+      "median_ink_difference": 0.4979,
       "median_size_ratio": 1.4719,
       "median_width_ratio": 1,
       "median_height_ratio": 1
@@ -1502,9 +1502,9 @@
       "by_element": {
         "mi": {
           "documents": 2853,
-          "below_99": 1839,
-          "below_95": 1818,
-          "share_below_99": 0.6446
+          "below_99": 1838,
+          "below_95": 1817,
+          "share_below_99": 0.6442
         },
         "mo": {
           "documents": 2382,
@@ -1598,15 +1598,15 @@
         },
         "mmultiscripts": {
           "documents": 309,
-          "below_99": 177,
-          "below_95": 177,
-          "share_below_99": 0.5728
+          "below_99": 176,
+          "below_95": 176,
+          "share_below_99": 0.5696
         },
         "mprescripts": {
           "documents": 260,
-          "below_99": 173,
-          "below_95": 173,
-          "share_below_99": 0.6654
+          "below_99": 172,
+          "below_95": 172,
+          "share_below_99": 0.6615
         },
         "msubsup": {
           "documents": 190,
@@ -1664,9 +1664,9 @@
         },
         "none": {
           "documents": 46,
-          "below_99": 20,
-          "below_95": 20,
-          "share_below_99": 0.4348
+          "below_99": 19,
+          "below_95": 19,
+          "share_below_99": 0.413
         },
         "annotation": {
           "documents": 26,
@@ -1834,9 +1834,9 @@
         },
         "mmultiscripts": {
           "documents": 290,
-          "below_99": 159,
-          "below_95": 159,
-          "share_below_99": 0.5483
+          "below_99": 158,
+          "below_95": 158,
+          "share_below_99": 0.5448
         },
         "mfrac": {
           "documents": 208,
@@ -1980,7 +1980,7 @@
       "mathjax_errors": 3,
       "mathjax_multiline": 0,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 0,
@@ -2003,7 +2003,7 @@
       "mathjax_errors": 3,
       "mathjax_multiline": 0,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 1,
         "at_least_95": 0,
@@ -2026,7 +2026,7 @@
       "mathjax_errors": 3,
       "mathjax_multiline": 0,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 0,
@@ -2049,7 +2049,7 @@
       "mathjax_errors": 3,
       "mathjax_multiline": 0,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 1,
         "at_least_95": 0,
@@ -2072,7 +2072,7 @@
       "mathjax_errors": 3,
       "mathjax_multiline": 0,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 0,
@@ -2095,7 +2095,7 @@
       "mathjax_errors": 3,
       "mathjax_multiline": 0,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 0,
@@ -2118,13 +2118,13 @@
       "mathjax_errors": 38,
       "mathjax_multiline": 67,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 0,
         "below_95": 314
       },
-      "median_ink_difference": 0.8931,
+      "median_ink_difference": 0.8901,
       "median_size_ratio": 1.6872,
       "median_width_ratio": 0.9706,
       "median_height_ratio": 0.9306
@@ -2141,13 +2141,13 @@
       "mathjax_errors": 39,
       "mathjax_multiline": 67,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 17,
         "at_least_95": 0,
         "below_95": 296
       },
-      "median_ink_difference": 0.8753,
+      "median_ink_difference": 0.874,
       "median_size_ratio": 2.178,
       "median_width_ratio": 1.0004,
       "median_height_ratio": 0.9714
@@ -2164,13 +2164,13 @@
       "mathjax_errors": 38,
       "mathjax_multiline": 67,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 1,
         "below_95": 313
       },
-      "median_ink_difference": 0.7505,
+      "median_ink_difference": 0.7447,
       "median_size_ratio": 1.2708,
       "median_width_ratio": 0.9621,
       "median_height_ratio": 0.9894
@@ -2187,13 +2187,13 @@
       "mathjax_errors": 39,
       "mathjax_multiline": 67,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 76,
         "at_least_95": 3,
         "below_95": 234
       },
-      "median_ink_difference": 0.6245,
+      "median_ink_difference": 0.6115,
       "median_size_ratio": 1.6169,
       "median_width_ratio": 1,
       "median_height_ratio": 1
@@ -2210,13 +2210,13 @@
       "mathjax_errors": 38,
       "mathjax_multiline": 67,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 0,
         "below_95": 314
       },
-      "median_ink_difference": 0.8934,
+      "median_ink_difference": 0.8933,
       "median_size_ratio": 1.6998,
       "median_width_ratio": 1,
       "median_height_ratio": 0.9309
@@ -2233,13 +2233,13 @@
       "mathjax_errors": 38,
       "mathjax_multiline": 67,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 0,
         "below_95": 314
       },
-      "median_ink_difference": 0.7838,
+      "median_ink_difference": 0.7791,
       "median_size_ratio": 1.3065,
       "median_width_ratio": 0.9702,
       "median_height_ratio": 0.9786
@@ -2256,13 +2256,13 @@
       "mathjax_errors": 154,
       "mathjax_multiline": 128,
       "raster_over_budget": 5,
-      "raster_unparseable": 1,
+      "raster_unparsable": 1,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 5,
         "below_95": 1942
       },
-      "median_ink_difference": 0.8953,
+      "median_ink_difference": 0.8923,
       "median_size_ratio": 1.0976,
       "median_width_ratio": 0.9429,
       "median_height_ratio": 0.8056
@@ -2279,13 +2279,13 @@
       "mathjax_errors": 150,
       "mathjax_multiline": 129,
       "raster_over_budget": 5,
-      "raster_unparseable": 1,
+      "raster_unparsable": 1,
       "agreement": {
         "at_least_99": 306,
         "at_least_95": 15,
         "below_95": 1629
       },
-      "median_ink_difference": 0.8839,
+      "median_ink_difference": 0.8792,
       "median_size_ratio": 1.418,
       "median_width_ratio": 0.9895,
       "median_height_ratio": 0.8274
@@ -2302,7 +2302,7 @@
       "mathjax_errors": 154,
       "mathjax_multiline": 128,
       "raster_over_budget": 5,
-      "raster_unparseable": 1,
+      "raster_unparsable": 1,
       "agreement": {
         "at_least_99": 4,
         "at_least_95": 4,
@@ -2325,13 +2325,13 @@
       "mathjax_errors": 150,
       "mathjax_multiline": 129,
       "raster_over_budget": 5,
-      "raster_unparseable": 1,
+      "raster_unparsable": 1,
       "agreement": {
-        "at_least_99": 531,
+        "at_least_99": 532,
         "at_least_95": 5,
-        "below_95": 1414
+        "below_95": 1413
       },
-      "median_ink_difference": 0.7989,
+      "median_ink_difference": 0.7958,
       "median_size_ratio": 1.286,
       "median_width_ratio": 1,
       "median_height_ratio": 0.9953
@@ -2348,13 +2348,13 @@
       "mathjax_errors": 154,
       "mathjax_multiline": 126,
       "raster_over_budget": 5,
-      "raster_unparseable": 1,
+      "raster_unparsable": 1,
       "agreement": {
         "at_least_99": 1,
         "at_least_95": 1,
         "below_95": 1870
       },
-      "median_ink_difference": 0.9038,
+      "median_ink_difference": 0.9014,
       "median_size_ratio": 1.2278,
       "median_width_ratio": 0.9464,
       "median_height_ratio": 0.7693
@@ -2371,7 +2371,7 @@
       "mathjax_errors": 154,
       "mathjax_multiline": 126,
       "raster_over_budget": 5,
-      "raster_unparseable": 1,
+      "raster_unparsable": 1,
       "agreement": {
         "at_least_99": 1,
         "at_least_95": 3,
@@ -2394,13 +2394,13 @@
       "mathjax_errors": 322,
       "mathjax_multiline": 56,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 0,
         "below_95": 1692
       },
-      "median_ink_difference": 0.7103,
+      "median_ink_difference": 0.7097,
       "median_size_ratio": 1.2762,
       "median_width_ratio": 0.9415,
       "median_height_ratio": 1
@@ -2417,7 +2417,7 @@
       "mathjax_errors": 322,
       "mathjax_multiline": 56,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 287,
         "at_least_95": 14,
@@ -2440,13 +2440,13 @@
       "mathjax_errors": 322,
       "mathjax_multiline": 56,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 14,
         "below_95": 1678
       },
-      "median_ink_difference": 0.6236,
+      "median_ink_difference": 0.622,
       "median_size_ratio": 1.2001,
       "median_width_ratio": 0.9514,
       "median_height_ratio": 0.9836
@@ -2463,13 +2463,13 @@
       "mathjax_errors": 322,
       "mathjax_multiline": 56,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 742,
         "at_least_95": 21,
         "below_95": 929
       },
-      "median_ink_difference": 0.2901,
+      "median_ink_difference": 0.2786,
       "median_size_ratio": 1.608,
       "median_width_ratio": 1,
       "median_height_ratio": 1
@@ -2486,7 +2486,7 @@
       "mathjax_errors": 322,
       "mathjax_multiline": 56,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 0,
@@ -2509,13 +2509,13 @@
       "mathjax_errors": 322,
       "mathjax_multiline": 56,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 0,
         "below_95": 1685
       },
-      "median_ink_difference": 0.6472,
+      "median_ink_difference": 0.6459,
       "median_size_ratio": 1.2436,
       "median_width_ratio": 0.9657,
       "median_height_ratio": 0.9663
@@ -2532,13 +2532,13 @@
       "mathjax_errors": 1099,
       "mathjax_multiline": 99,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 8,
         "below_95": 2664
       },
-      "median_ink_difference": 0.9237,
+      "median_ink_difference": 0.6798,
       "median_size_ratio": 1.1311,
       "median_width_ratio": 0.878,
       "median_height_ratio": 0.8125
@@ -2555,13 +2555,13 @@
       "mathjax_errors": 814,
       "mathjax_multiline": 102,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 562,
         "at_least_95": 58,
         "below_95": 2224
       },
-      "median_ink_difference": 0.6689,
+      "median_ink_difference": 0.5393,
       "median_size_ratio": 1.2914,
       "median_width_ratio": 0.9844,
       "median_height_ratio": 1
@@ -2578,13 +2578,13 @@
       "mathjax_errors": 1099,
       "mathjax_multiline": 99,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 2,
         "at_least_95": 14,
         "below_95": 2656
       },
-      "median_ink_difference": 0.8993,
+      "median_ink_difference": 0.6629,
       "median_size_ratio": 1.2117,
       "median_width_ratio": 0.875,
       "median_height_ratio": 0.9306
@@ -2601,13 +2601,13 @@
       "mathjax_errors": 814,
       "mathjax_multiline": 102,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 884,
         "at_least_95": 67,
         "below_95": 1893
       },
-      "median_ink_difference": 0.3633,
+      "median_ink_difference": 0.3461,
       "median_size_ratio": 1.3957,
       "median_width_ratio": 1,
       "median_height_ratio": 1
@@ -2624,13 +2624,13 @@
       "mathjax_errors": 1099,
       "mathjax_multiline": 91,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 0,
         "at_least_95": 1,
         "below_95": 2620
       },
-      "median_ink_difference": 0.9045,
+      "median_ink_difference": 0.6791,
       "median_size_ratio": 1.1621,
       "median_width_ratio": 0.8864,
       "median_height_ratio": 0.8889
@@ -2647,13 +2647,13 @@
       "mathjax_errors": 1099,
       "mathjax_multiline": 91,
       "raster_over_budget": 0,
-      "raster_unparseable": 0,
+      "raster_unparsable": 0,
       "agreement": {
         "at_least_99": 2,
         "at_least_95": 4,
         "below_95": 2617
       },
-      "median_ink_difference": 0.8922,
+      "median_ink_difference": 0.6602,
       "median_size_ratio": 1.219,
       "median_width_ratio": 0.8902,
       "median_height_ratio": 0.9412
