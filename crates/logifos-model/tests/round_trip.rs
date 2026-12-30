@@ -1566,20 +1566,177 @@ fn background_color_and_mpadded_rspace_round_trip() {
             width: None,
             height: None,
             depth: None,
-            left_space: Some(logifos_model::Length {
-                value: 1.0,
-                unit: logifos_model::LengthUnit::Em,
+            left_space: Some(logifos_model::PaddedExtent {
+                value: Some(1.0),
+                unit: logifos_model::PaddedUnit::Em,
+                relative: false,
+                word: None,
             }),
-            right_space: Some(logifos_model::Length {
-                value: 0.5,
-                unit: logifos_model::LengthUnit::Em,
+            right_space: Some(logifos_model::PaddedExtent {
+                value: Some(0.5),
+                unit: logifos_model::PaddedUnit::Em,
+                relative: false,
+                word: None,
             }),
-            vertical_offset: Some(logifos_model::Length {
-                value: 2.0,
-                unit: logifos_model::LengthUnit::Px,
+            vertical_offset: Some(logifos_model::PaddedExtent {
+                value: Some(2.0),
+                unit: logifos_model::PaddedUnit::Px,
+                relative: false,
+                word: None,
             }),
         }
     );
+}
+
+#[test]
+fn mpadded_extents_keep_their_authored_form_through_the_wire() {
+    use logifos_model::{NamedLength, PaddedDimension, PaddedExtent, PaddedUnit, RuleThickness};
+    let cases = [
+        (
+            "+1em",
+            PaddedExtent {
+                value: Some(1.0),
+                unit: PaddedUnit::Em,
+                relative: true,
+                word: None,
+            },
+        ),
+        (
+            "-1em",
+            PaddedExtent {
+                value: Some(-1.0),
+                unit: PaddedUnit::Em,
+                relative: true,
+                word: None,
+            },
+        ),
+        (
+            "width",
+            PaddedExtent {
+                value: None,
+                unit: PaddedUnit::Width,
+                relative: false,
+                word: Some(PaddedDimension::Width),
+            },
+        ),
+        (
+            "+width",
+            PaddedExtent {
+                value: None,
+                unit: PaddedUnit::Width,
+                relative: true,
+                word: Some(PaddedDimension::Width),
+            },
+        ),
+        (
+            "-width",
+            PaddedExtent {
+                value: None,
+                unit: PaddedUnit::Width,
+                relative: true,
+                word: Some(PaddedDimension::Width),
+            },
+        ),
+        (
+            "0.5width",
+            PaddedExtent {
+                value: Some(0.5),
+                unit: PaddedUnit::Width,
+                relative: false,
+                word: Some(PaddedDimension::Width),
+            },
+        ),
+        (
+            "-1.5width",
+            PaddedExtent {
+                value: Some(-1.5),
+                unit: PaddedUnit::Width,
+                relative: true,
+                word: Some(PaddedDimension::Width),
+            },
+        ),
+        (
+            "50%height",
+            PaddedExtent {
+                value: Some(50.0),
+                unit: PaddedUnit::Percent,
+                relative: false,
+                word: Some(PaddedDimension::Height),
+            },
+        ),
+        (
+            "thin",
+            PaddedExtent {
+                value: None,
+                unit: PaddedUnit::RuleThickness(RuleThickness::Thin),
+                relative: false,
+                word: None,
+            },
+        ),
+        (
+            "thickmathspace",
+            PaddedExtent {
+                value: None,
+                unit: PaddedUnit::Named(NamedLength::ThickMathSpace),
+                relative: false,
+                word: None,
+            },
+        ),
+        (
+            "4mu",
+            PaddedExtent {
+                value: Some(4.0),
+                unit: PaddedUnit::Mu,
+                relative: false,
+                word: None,
+            },
+        ),
+        (
+            "+2",
+            PaddedExtent {
+                value: Some(2.0),
+                unit: PaddedUnit::Unitless,
+                relative: true,
+                word: None,
+            },
+        ),
+    ];
+    for (text, expected) in cases {
+        let wire = json!({
+            "class": "Math::Function::Mpadded",
+            "fields": {"parameter_one": [symbol("x")], "options": {"width": text}}
+        });
+        let typed = Formula::try_from(&wire).expect("extent decodes");
+        match &typed {
+            Formula::PaddedBox { width, .. } => {
+                assert_eq!(width.as_ref(), Some(&expected), "{text}")
+            }
+            other => panic!("expected PaddedBox, got {other:?}"),
+        }
+        let output = typed.to_wire().expect("re-encodes");
+        let again = Formula::try_from(&output).expect("canonical spelling decodes");
+        assert_eq!(again, typed, "{text}: canonical spelling");
+    }
+    // Canonical spellings: relative forms keep their sign, a pseudo-unit
+    // word after a number takes a space, named lengths keep their name.
+    assert_eq!(PaddedExtent::parse("+1em").unwrap().to_css(), "+1em");
+    assert_eq!(PaddedExtent::parse("-1em").unwrap().to_css(), "-1em");
+    assert_eq!(
+        PaddedExtent::parse("0.5width").unwrap().to_css(),
+        "0.5 width"
+    );
+    assert_eq!(PaddedExtent::parse("-width").unwrap().to_css(), "+width");
+    assert_eq!(
+        PaddedExtent::parse("50%height").unwrap().to_css(),
+        "50%height"
+    );
+    assert_eq!(PaddedExtent::parse("thin").unwrap().to_css(), "thin");
+    assert_eq!(
+        PaddedExtent::parse("thickmathspace").unwrap().to_css(),
+        "thickmathspace"
+    );
+    assert_eq!(PaddedExtent::parse("4mu").unwrap().to_css(), "4mu");
+    assert_eq!(PaddedExtent::parse("bogus"), None);
 }
 
 #[test]
