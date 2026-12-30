@@ -620,6 +620,10 @@ pub enum Formula {
     Operator(String),
     /// A text or identifier symbol.
     Symbol(String),
+    /// Literal text (`mtext`): upright by default — never the Core 3.2.1
+    /// single-character identifier italic default, which touches `<mi>`
+    /// only — and takes a `mathvariant` from an enclosing style.
+    Text(String),
     /// An elementary stack: rows stacked vertically, each a horizontal run
     /// of cells or a horizontal rule, aligned per `stackalign`.
     Stack(StackAlign, Vec<StackRow>),

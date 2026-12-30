@@ -162,6 +162,9 @@ fn children(formula: &Formula) -> Vec<&Formula> {
                 other => vec![other],
             })
             .collect(),
-        Formula::Symbol(_) | Formula::StringLiteral { .. } | Formula::Operator(_) => Vec::new(),
+        Formula::Symbol(_)
+        | Formula::Text(_)
+        | Formula::StringLiteral { .. }
+        | Formula::Operator(_) => Vec::new(),
     }
 }
