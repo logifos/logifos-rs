@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+The conversion boundary moves to plurimath 0.1.10: the MathML reader applies
+`mathvariant` to `<mtext>`, `<mn>` and `<ms>` tokens (plurimath-rs#100) — the
+token takes the `Math::Function::FontStyle::<Variant>` wrapper `mi` and `mo`
+already had, so `<mtext mathvariant="bold-fraktur">A</mtext>` reaches the
+variant glyph through the rs#334 literal-text path instead of rendering
+upright. The pinned revision is plurimath-rs
+`1a6884d9c8a283bf8cb27147e77c33d181966b8f` (crates.io 0.1.10); the
+`FORMULA_CONTRACT` digest of `plurimath/src/model.rs` is unchanged.
+
 The conformance harness scores a blank-vs-blank document as agreeing
 (rs#337): when neither raster draws any ink there is no disagreeing pixel,
 so agreement is 1 (it was 0). Receipt-8 (`2026-12-30-conformance-8`)
