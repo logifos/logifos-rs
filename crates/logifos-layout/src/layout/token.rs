@@ -11,7 +11,7 @@ const INVISIBLE_OPERATORS: [&str; 4] = ["\u{2061}", "\u{2062}", "\u{2063}", "\u{
 /// operator markers, bidi controls and marks, the word joiner, zero-width
 /// joiners, the soft hyphen (white-space is nowrap) and the BOM. A token
 /// carrying one paints no glyph for it.
-fn is_invisible_format(character: char) -> bool {
+pub(super) fn is_invisible_format(character: char) -> bool {
     matches!(
         character,
         '\u{00ad}'
@@ -76,8 +76,13 @@ pub(super) fn token<'a>(
         == 1;
     let default_variant = single.then_some(logifos_model::MathVariant::Italic);
     // Under the mathjax profile a symmetric operator — the large operators
-    // — is centred on the math axis (rs#296).
-    let symmetric = fonts.design().mathjax() && single && operator.is_some_and(operator::large);
+    // — is centred on the math axis (rs#296). An inline integral sign is
+    // MathJax's single-character `<mi>`, an ordinary identifier: it keeps
+    // its natural box (rs#357).
+    let symmetric = fonts.design().mathjax()
+        && single
+        && operator.is_some_and(operator::large)
+        && !operator.is_some_and(|text| super::mathjax_tex::integral_identifier(text, style));
     let mut children = Vec::new();
     let mut italic = 0.0;
     for character in display
@@ -102,6 +107,7 @@ pub(super) fn token<'a>(
                     movable_limits: None,
                     max_size_percent: None,
                     symmetric: None,
+                    operator_token: false,
                 },
                 0.0,
                 0.0,
@@ -148,6 +154,7 @@ pub(super) fn token<'a>(
                 movable_limits: None,
                 max_size_percent: None,
                 symmetric: None,
+                operator_token: false,
             },
             0.0,
             0.0,
@@ -155,6 +162,7 @@ pub(super) fn token<'a>(
     }
     let mut node = super::rows::stack(children)?;
     node.operator = operator;
+    node.operator_token = operator.is_some();
     node.operator_font_size_px = operator.map(|_| style.font_size_px);
     // Under the mathjax profile an operator token carries its glyph's
     // italic correction as MathJax's mo wrapper does.
@@ -223,6 +231,7 @@ fn display_operator<'a>(
                 movable_limits: None,
                 max_size_percent: None,
                 symmetric: None,
+                operator_token: true,
             });
         }
     }
@@ -260,5 +269,6 @@ fn display_operator<'a>(
         movable_limits: None,
         max_size_percent: None,
         symmetric: None,
+        operator_token: true,
     })
 }

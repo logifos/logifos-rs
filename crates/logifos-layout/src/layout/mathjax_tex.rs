@@ -1,0 +1,270 @@
+//! MathJax's TeX-class traversal for the `mathjax` profile (rs#357).
+//!
+//! MathJax settles TeX atom classes in one left-to-right walk
+//! (`MmlMrow.setTeXclass`): a row returns its trailing node to its parent,
+//! and the next operator in the parent adjusts that node's class
+//! (`MmlMo.adjustTeXclass`) — an operator name (`autoOP`) before a Bin or
+//! Rel becomes Ord, and a Bin before a Rel, Close or Punct becomes Ord.
+//! The layout builds rows bottom-up, so a nested row's trailing token only
+//! learns the class of the atom that follows the row through the lookahead
+//! the enclosing row passes down: this module derives that lookahead from
+//! the Formula children alone.
+
+use super::{auto_op, operator, ResolvedStyle, TexClass};
+use logifos_model::Formula;
+
+/// Whether a formula renders no atom, the layout's `Node::empty`: an empty
+/// text, an invisible operator or a group of nothing else. The token rules
+/// mirror `token::token`: the text is collapsed and the invisible format
+/// characters dropped; no character left means no child.
+pub(super) fn is_empty(formula: &Formula, style: ResolvedStyle) -> bool {
+    match formula {
+        Formula::Styled { content, .. } => is_empty(content, style),
+        Formula::Sequence(children)
+        | Formula::Style(children)
+        | Formula::ErrorGroup(children)
+        | Formula::Padded(children)
+        | Formula::Phantom(children) => children.iter().all(|child| is_empty(child, style)),
+        Formula::Operator(text) | Formula::Symbol(text) | Formula::Text(text) => text_empty(text),
+        Formula::StringLiteral {
+            text,
+            left_quote,
+            right_quote,
+        } => {
+            let left = left_quote.as_deref().unwrap_or("\"");
+            let right = right_quote.as_deref().unwrap_or("\"");
+            text_empty(&format!("{left}{text}{right}"))
+        }
+        // A break outside a row stacks nothing.
+        Formula::LineBreak { .. } => true,
+        Formula::MathChoice {
+            display,
+            text,
+            script,
+            script_script,
+        } => is_empty(
+            mathchoice_branch(display, text, script, script_script, style),
+            style,
+        ),
+        // Constructs with ink or extent of their own (rules, stretchy signs,
+        // spaces, boxes).
+        _ => false,
+    }
+}
+
+/// The branch a `\mathchoice` renders at this style, as `build` selects it.
+fn mathchoice_branch<'a>(
+    display: &'a Formula,
+    text: &'a Formula,
+    script: &'a Formula,
+    script_script: &'a Formula,
+    style: ResolvedStyle,
+) -> &'a Formula {
+    if style.script_level >= 2 {
+        script_script
+    } else if style.script_level == 1 {
+        script
+    } else if style.display {
+        display
+    } else {
+        text
+    }
+}
+
+fn text_empty(text: &str) -> bool {
+    let collapsed = logifos_model::collapse_token_text(text);
+    !collapsed
+        .chars()
+        .any(|character| !super::token::is_invisible_format(character))
+}
+
+/// MathJax's single-character `<mi>` is an ordinary identifier atom
+/// (`MmlMi`'s default TeX class). The conversion maps both `<mi>∫</mi>` and
+/// `<mo>∫</mo>` to the bare `Math::Function::Int`/`Oint` operator token, and
+/// the profile lays the inline token out as MathJax lays out the corpus's
+/// `<mi>` source: no operator class spacing and no axis centring (rs#357).
+/// Display style keeps the large-operator token.
+pub(super) fn integral_identifier(text: &str, style: ResolvedStyle) -> bool {
+    !style.display && matches!(text, "\u{222b}" | "\u{222e}")
+}
+
+/// The TeX class a row's child presents as an atom, from its Formula
+/// alone, before MathJax's class adjustments. Only the Bin, Rel, Close and
+/// Punct classes steer the lookahead adjustment; every other input reads as
+/// Ord.
+pub(super) fn atom_class(
+    formula: &Formula,
+    pos: usize,
+    total: usize,
+    style: ResolvedStyle,
+) -> TexClass {
+    match formula {
+        Formula::Styled { content, .. } => atom_class(content, pos, total, style),
+        Formula::Operator(text) => {
+            if operator::is_symbol_text(text) || integral_identifier(text, style) {
+                TexClass::Ord
+            } else {
+                operator::tex_class(text, operator::form(pos, total))
+            }
+        }
+        Formula::Symbol(text) => {
+            if auto_op(text, style) {
+                TexClass::Op
+            } else {
+                TexClass::Ord
+            }
+        }
+        Formula::Sequence(children)
+        | Formula::Style(children)
+        | Formula::ErrorGroup(children)
+        | Formula::Padded(children)
+        | Formula::Phantom(children) => row_atom_class(children, pos, total, style),
+        Formula::PaddedBox { content, .. } => row_atom_class(content, pos, total, style),
+        Formula::MathChoice {
+            display,
+            text,
+            script,
+            script_script,
+        } => {
+            let chosen = mathchoice_branch(display, text, script, script_script, style);
+            atom_class(chosen, pos, total, style)
+        }
+        // A scripted operator presents its base operator's class, as
+        // rows::row reads the scripted node's inherited operator text.
+        Formula::Superscript(base, _)
+        | Formula::Subscript(base, _)
+        | Formula::Under(base, _)
+        | Formula::Over(base, _)
+        | Formula::SubSup(base, _, _)
+        | Formula::UnderOver(base, _, _)
+        | Formula::MultiScripts { base, .. } => scripted_atom_class(base, pos, total),
+        _ => TexClass::Ord,
+    }
+}
+
+fn scripted_atom_class(base: &Formula, pos: usize, total: usize) -> TexClass {
+    match base {
+        Formula::Styled { content, .. } => scripted_atom_class(content, pos, total),
+        Formula::Operator(text) if !operator::is_symbol_text(text) => {
+            operator::tex_class(text, operator::form(pos, total))
+        }
+        _ => TexClass::Ord,
+    }
+}
+
+/// A row used as an atom: a row of one live child presents that child (its
+/// operator is the row's core, taking the enclosing row's form), otherwise
+/// the class of its first live child.
+fn row_atom_class(
+    children: &[Formula],
+    pos: usize,
+    total: usize,
+    style: ResolvedStyle,
+) -> TexClass {
+    let live: Vec<&Formula> = children
+        .iter()
+        .filter(|child| !is_empty(child, style))
+        .collect();
+    match live.as_slice() {
+        [] => TexClass::Ord,
+        [only] => atom_class(only, pos, total, style),
+        [first, ..] => atom_class(first, 0, live.len(), style),
+    }
+}
+
+/// For each child of a row, the TeX class of the next live sibling atom —
+/// the node MathJax's `setTeXclass` threads into the child — or the row's
+/// own lookahead for its last live child. Empty children get none.
+pub(super) fn lookaheads(
+    children: &[Formula],
+    own: Option<TexClass>,
+    style: ResolvedStyle,
+) -> Vec<Option<TexClass>> {
+    let mut out = vec![None; children.len()];
+    let live: Vec<usize> = children
+        .iter()
+        .enumerate()
+        .filter(|(_, child)| !is_empty(child, style))
+        .map(|(index, _)| index)
+        .collect();
+    let total = live.len();
+    for (pos, &index) in live.iter().enumerate() {
+        out[index] = match live.get(pos + 1) {
+            Some(&next) => Some(atom_class(&children[next], pos + 1, total, style)),
+            None => own,
+        };
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn style(display: bool) -> ResolvedStyle {
+        ResolvedStyle {
+            font_size_px: 18.0,
+            base_font_size_px: 18.0,
+            script_level: 0,
+            display,
+            cramped: false,
+            prime: false,
+            color: None,
+            script_min_size_px: None,
+            script_size_multiplier: None,
+            variant: None,
+            hidden: false,
+        }
+    }
+
+    fn symbol(text: &str) -> Formula {
+        Formula::Symbol(text.to_owned())
+    }
+
+    fn operator(text: &str) -> Formula {
+        Formula::Operator(text.to_owned())
+    }
+
+    #[test]
+    fn empty_tokens_and_rows_are_not_live() {
+        assert!(is_empty(&symbol(""), style(false)));
+        assert!(is_empty(&symbol(" \t"), style(false)));
+        assert!(is_empty(&operator("\u{2061}"), style(false)));
+        assert!(is_empty(&Formula::Sequence(Vec::new()), style(false)));
+        assert!(is_empty(
+            &Formula::Sequence(vec![symbol(""), operator("\u{2062}")]),
+            style(false)
+        ));
+        assert!(!is_empty(&symbol("x"), style(false)));
+        assert!(!is_empty(&operator("="), style(false)));
+        assert!(!is_empty(&Formula::Space(None, None, None), style(false)));
+    }
+
+    #[test]
+    fn a_rows_lookahead_is_the_next_live_siblings_class() {
+        // [row(∫ sin), =, cos]: the inner row's trailing sin sees the Rel
+        // `=`; `=` sees cos; cos, last, inherits the row's own lookahead.
+        let inner = Formula::Sequence(vec![operator("\u{222b}"), symbol("sin")]);
+        let children = vec![inner, operator("="), symbol("cos")];
+        let heads = lookaheads(&children, None, style(false));
+        assert_eq!(heads, vec![Some(TexClass::Rel), Some(TexClass::Op), None]);
+
+        // An operator name followed by a Bin: the lookahead is that Bin.
+        let heads = lookaheads(
+            &[symbol("sin"), operator("+"), symbol("x")],
+            None,
+            style(false),
+        );
+        assert_eq!(heads, vec![Some(TexClass::Bin), Some(TexClass::Ord), None]);
+    }
+
+    #[test]
+    fn only_inline_integral_signs_are_identifiers() {
+        assert!(integral_identifier("\u{222b}", style(false)));
+        assert!(integral_identifier("\u{222e}", style(false)));
+        // Display style keeps the large-operator token.
+        assert!(!integral_identifier("\u{222b}", style(true)));
+        // Other large operators keep their operator class.
+        assert!(!integral_identifier("\u{2211}", style(false)));
+    }
+}

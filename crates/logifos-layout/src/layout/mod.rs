@@ -9,6 +9,7 @@ mod mathjax_accent;
 mod mathjax_fence;
 mod mathjax_menclose;
 mod mathjax_mpadded;
+mod mathjax_tex;
 mod menclose;
 mod operator;
 mod radical;
@@ -134,6 +135,7 @@ fn nudged<'a>(
         movable_limits: node.movable_limits,
         max_size_percent: node.max_size_percent,
         symmetric: node.symmetric,
+        operator_token: node.operator_token,
     })
 }
 
@@ -182,6 +184,11 @@ struct Node<'a> {
     /// dictionary default (symmetric for fences) in the mathjax profile's
     /// fence axis centring.
     symmetric: Option<bool>,
+    /// Whether the node is a bare operator token: rows take its TeX class
+    /// from the operator dictionary for its position (rs#357). A scripted or
+    /// embellished node inherits its base's `operator` text but not this
+    /// flag — its class is the core's, not the token's.
+    operator_token: bool,
 }
 
 struct Budget {
@@ -207,7 +214,7 @@ fn child_path(parent: &str, index: usize) -> String {
 /// MathJax's autoOP (MmlMi): a multi-character identifier matching
 /// `^[a-z][a-z0-9]*$` in the normal variant is an operator atom for the
 /// TeX spacing table (function names such as `sin` and `log`).
-fn auto_op(text: &str, style: ResolvedStyle) -> bool {
+pub(super) fn auto_op(text: &str, style: ResolvedStyle) -> bool {
     let mut chars = text.chars();
     let Some(first) = chars.next() else {
         return false;
@@ -291,6 +298,7 @@ fn resolve_padded_extent(
 /// baseline, so a vertical offset shifts it inside the box and the left
 /// space inserts before it. Content that overflows the box stays visible:
 /// the emitter's viewport unions the ink bounds.
+#[allow(clippy::too_many_arguments)]
 fn padded_box<'a>(
     content: &'a [Formula],
     extents: PaddedExtents<'a>,
@@ -299,6 +307,7 @@ fn padded_box<'a>(
     budget: &mut Budget,
     depth_index: usize,
     path: &str,
+    lookahead: Option<TexClass>,
 ) -> Result<Node<'a>, LayoutError> {
     if fonts.design().mathjax() {
         return mathjax_mpadded::padded_box(
@@ -309,6 +318,7 @@ fn padded_box<'a>(
             budget,
             depth_index,
             path,
+            lookahead,
         );
     }
     let children = content
@@ -325,7 +335,7 @@ fn padded_box<'a>(
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut node = rows::row(children, fonts, style)?;
+    let mut node = rows::row(children, fonts, style, None)?;
     let size = style.font_size_px;
     let font = fonts.primary();
     let ex = font.x_height.map_or(size * 0.5, |units| {
@@ -409,6 +419,22 @@ fn build<'a>(
     budget: &mut Budget,
     depth: usize,
     path: &str,
+) -> Result<Node<'a>, LayoutError> {
+    build_with(formula, fonts, style, budget, depth, path, None)
+}
+
+/// `lookahead` is the mathjax profile's TeX class of the atom that follows
+/// this formula in its enclosing row (rs#357): only a row uses it, to settle
+/// its trailing token the way MathJax's `setTeXclass` threads the last node
+/// up the mrow chain.
+fn build_with<'a>(
+    formula: &'a Formula,
+    fonts: &mut FontProvider,
+    style: ResolvedStyle,
+    budget: &mut Budget,
+    depth: usize,
+    path: &str,
+    lookahead: Option<TexClass>,
 ) -> Result<Node<'a>, LayoutError> {
     budget.nodes += 1;
     if depth > MAX_DEPTH || budget.nodes > MAX_NODES {
@@ -534,6 +560,7 @@ fn build<'a>(
             budget,
             depth,
             path,
+            lookahead,
         )?;
         return finish(node, background, style.hidden);
     }
@@ -567,21 +594,32 @@ fn build<'a>(
             if let Some(node) = rows::lined(children, fonts, style, budget, depth, path)? {
                 return finish(node, background, style.hidden);
             }
+            // Under the mathjax profile a row's children learn the TeX class
+            // of the atom that follows them in the row (their next live
+            // sibling, or the row's own lookahead for the last live child),
+            // so a nested row's trailing token is adjusted by the next atom
+            // of the enclosing row as MathJax's setTeXclass does (rs#357).
+            let child_lookaheads = if fonts.design().mathjax() {
+                mathjax_tex::lookaheads(children, lookahead, style)
+            } else {
+                vec![None; children.len()]
+            };
             let children = children
                 .iter()
                 .enumerate()
                 .map(|(index, child)| {
-                    build(
+                    build_with(
                         child,
                         fonts,
                         style,
                         budget,
                         depth + 1,
                         &child_path(path, index),
+                        child_lookaheads[index],
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let mut node = rows::row(children, fonts, style)?;
+            let mut node = rows::row(children, fonts, style, lookahead)?;
             if matches!(formula, Formula::Phantom(_)) {
                 // Retain layout advances while removing glyph and rule ink.
                 node.tree = BoxTree::space(node.tree.metrics());
@@ -826,6 +864,7 @@ fn build_construct<'a>(
                 movable_limits: None,
                 max_size_percent: None,
                 symmetric: None,
+                operator_token: false,
                 tree: BoxTree::space(crate::Metrics::new(px(width), px(height), px(depth))?),
                 glyphs: Vec::new(),
                 operator: None,

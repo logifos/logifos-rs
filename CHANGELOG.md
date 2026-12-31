@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+Under the `mathjax` profile an inline integral sign is MathJax's
+single-character `<mi>`: a bare `Math::Function::Int`/`Oint` token in
+inline style is an ordinary identifier atom — no operator-class spacing
+and no axis-centred large-operator box — so it advances at the face's
+0.684 em `uni222B` advance; a scripted integral keeps the operator class
+and display style keeps the large-operator token (rs#357). Rows pass the
+TeX class of the next atom down to a nested row's trailing token the way
+MathJax's `setTeXclass` threads the last node up the mrow chain, so an
+operator name (`autoOP`) before a Bin or Rel becomes Ord across the row
+boundary: plurimath-testsuite `000001/tokens/mathml-tokens-061`
+(`<mrow><mrow><mi>∫</mi><mi>sin</mi></mrow><mo>=</mo><mi>cos</mi>
+</mrow>`) lays out 4.5706 em (82.27 px at 18 px) at the MathJax canon's
+glyph positions, where the inner row's trailing `sin` was not adjusted by
+the outer `=`. The operator TeX class falls back to the other dictionary
+forms where the position form has no entry (MathJax's `getOperatorDef`),
+so a trailing `+` takes the infix Bin class. Multi-character
+function-class names (`sin`, `cos`, `max`, `arcsin`, ...) lay out at
+MathJax's upright mi widths — the face's glyph advances plus the last
+character's italic correction — now pinned by the layout tests.
+
 Under the `mathjax` design profile, accent and script placement follows
 MathJax 4.1.3 more closely (rs#360):
 
