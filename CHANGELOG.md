@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+Receipt-13 (`2026-12-31-conformance-13`, logifos 0.1.17) regenerates the
+scoreboard with the `<mspace>` extents kept through plurimath 0.1.12: the
+profile STIX Two rows move from 2,973 to 3,434 at >= 99 % ink agreement
+(138 in the 95-99 % band; below 95 % from 2,614 to 2,139), the median ink
+difference stays at 0; per corpus the >= 99 % band is 954 (mathjax), 1,546
+(webkit-mathml), 833 (plurimath-testsuite), 100 (lasem) and 1 (jeuclid);
+the default rows move from 1,747 to 1,774 at >= 99 % (median ink 0.5836 to
+0.4247), the own-font default median moves 0.7176 to 0.6474 and the
+own-font profile median 0.6335 to 0.5757; five documents whose mspace
+extents or CSS named colours the wire decode refuses move the logifos
+refusal count from 468 to 473.
+
 The conversion boundary moves to plurimath 0.1.12: the MathML reader keeps
 a plain `<mspace>` as `Math::Function::Mspace` with the authored `width`,
 `height` and `depth` (null when absent, an authored empty attribute kept as
