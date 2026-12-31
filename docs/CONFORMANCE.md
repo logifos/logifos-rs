@@ -159,9 +159,9 @@ neither raster draws ink has no disagreeing pixel and scores agreement 1
 instead of 0 (187 documents on the STIX Two profile rows, mostly
 `mphantom`, `mspace`-only and empty rows); a blank logifos render against
 a document MathJax inks (274 rows, mostly `mspace` with a `mathbackground`)
-still scores below 95 %. The mpadded
-extent grammar also renders 21 more documents (logifos refusals fall from
-489 to 468 on the STIX Two rows; 1,152 to 1,110 on the own-font rows).
+still scores below 95 %. The token `mathvariant` fix also renders 5 more
+documents on the own-font rows (logifos refusals fall from 1,110 to 1,105;
+the STIX Two row refusals are unchanged at 468).
 A document whose MathJax SVG embeds HTML the rasterizer cannot parse (an
 `<annotation-xml>` rendered in a `foreignObject`) is counted as rendered,
 not compared; a MathJax `<text>` element (a character its SVG font lacks)
