@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+The conversion boundary moves to plurimath 0.1.11: the MathML reader keeps
+the `<mfenced>` default comma separator (plurimath-rs#101, plurimath#827,
+plurimath-ts#267) — a Fenced whose options name no separator carries
+`"separators": ","` while an authored `separators=""` stays none — which
+the wire decode already lays out as the separator operators between the
+row's children. The pinned revision is plurimath-rs
+`3d937d5a49f61a8c796b9e263dfea01707c94a3a` (crates.io 0.1.11); the
+`FORMULA_CONTRACT` digest of `plurimath/src/model.rs` is unchanged.
+
 Receipt-11 (`2026-12-31-conformance-11`, logifos 0.1.15) regenerates the
 scoreboard with the nested-row display fix (rs#346): the profile STIX Two
 rows move from 2,871 to 2,911 at >= 99 % ink agreement (128 in the 95-99 %

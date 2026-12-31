@@ -997,8 +997,8 @@ dependencies = [
 
 [[package]]
 name = "plurimath"
-version = "0.1.10"
-source = "git+https://github.com/plurimath/plurimath-rs?rev=1a6884d9c8a283bf8cb27147e77c33d181966b8f#1a6884d9c8a283bf8cb27147e77c33d181966b8f"
+version = "0.1.11"
+source = "git+https://github.com/plurimath/plurimath-rs?rev=3d937d5a49f61a8c796b9e263dfea01707c94a3a#3d937d5a49f61a8c796b9e263dfea01707c94a3a"
 dependencies = [
  "asciiunits",
  "latexmath",
