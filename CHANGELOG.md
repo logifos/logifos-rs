@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Receipt-12 (`2026-12-31-conformance-12`, logifos 0.1.16) regenerates the
+scoreboard with the `<mfenced>` default comma separator (plurimath 0.1.11):
+the profile STIX Two rows move from 2,911 to 2,973 at >= 99 % ink agreement
+(128 in the 95-99 % band; below 95 % from 2,676 to 2,614) and the median
+ink difference falls from 0.0044 to 0; per corpus the >= 99 % band is 833
+(plurimath-testsuite), 1,400 (webkit-mathml), 640 (mathjax), 99 (lasem) and
+1 (jeuclid); the default rows keep their bands (median ink 0.5928 to
+0.5836), and the own-font profile median ink difference moves from 0.6370
+to 0.6335.
+
 An `<mspace>` extent now resolves under the `mathjax` profile with MathJax's
 `length2em` grammar (em/ex/px/pt/pc/in/cm/mm/mu at MathJax's values, the
 resolution mpadded and the table widths already use), and the model's
