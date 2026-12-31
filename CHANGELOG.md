@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+The conformance harness counts a document whose MathJax SVG carries a
+`<text>` element as rendered and not compared (rs#338): MathJax writes a
+character its bundled SVG font lacks (a mathtext variant the font package
+omits, an unknown character, an explicit-font `mtext`) as `<text>` for the
+page's fonts to measure and draw, and the canon renderer's DOM-less liteDOM
+adaptor has no text metrics — it sizes the box from MathJax's
+unknown-character defaults (0.6 em wide, 0.95 em high per character), not
+from a glyph; the rasterizer previously loaded the grading face for those
+SVGs. Receipt-10 (`2026-12-31-conformance-10`) regenerates the 0.1.14
+scoreboard with the class (`raster_text_fallback` in the receipt rows and
+totals; the receipt table gains a `text fallback, not compared` column):
+1,110 of the 7,180 both-rendered STIX Two documents and 2,457 of the 13,866
+own-font documents. The compared STIX Two set is 5,715 documents per row:
+the profile rows' median ink difference falls from 0.3774 to 0.0076 (below
+95 % from 3,819 to 2,715, >= 99 % from 2,877 to 2,871), the default rows
+from 0.6349 to 0.5928 (below 95 % from 4,961 to 3,851); the own-font median
+ink difference moves from 0.6568 to 0.6376 (profile) and from 0.7361 to
+0.7228 (default).
+
 The conversion boundary moves to plurimath 0.1.10: the MathML reader applies
 `mathvariant` to `<mtext>`, `<mn>` and `<ms>` tokens (plurimath-rs#100) — the
 token takes the `Math::Function::FontStyle::<Variant>` wrapper `mi` and `mo`
