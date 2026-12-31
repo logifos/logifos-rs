@@ -784,12 +784,26 @@ fn build_construct<'a>(
         }
         Formula::Space(width, height, depth) => {
             let size = style.font_size_px;
+            let mathjax = fonts.design().mathjax();
             let font = fonts.primary();
             let ex = font.x_height.map_or(size * 0.5, |units| {
                 f64::from(units) * size / f64::from(font.metrics.units_per_em)
             });
+            // Under the mathjax profile an mspace extent takes MathJax's
+            // length2em grammar (em/ex/px/pt/pc/in/cm/mm/mu at MathJax's
+            // values), the resolution mpadded and the table widths use; the
+            // default layout keeps CSS pixels.
             let px = |length: &Option<logifos_model::Length>| {
-                length.as_ref().map_or(0.0, |l| l.px(size, ex)).max(0.0)
+                length
+                    .as_ref()
+                    .map_or(0.0, |l| {
+                        if mathjax {
+                            crate::mathjax::length_em(l, 0.0) * size
+                        } else {
+                            l.px(size, ex)
+                        }
+                    })
+                    .max(0.0)
             };
             Ok(Node {
                 operator_font_size_px: None,
