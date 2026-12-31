@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+The conversion boundary moves to plurimath 0.1.12: the MathML reader keeps
+a plain `<mspace>` as `Math::Function::Mspace` with the authored `width`,
+`height` and `depth` (null when absent, an authored empty attribute kept as
+written) and wraps an authored `mathbackground` in the `Color` background
+panel (plurimath-rs#106, plurimath#837, plurimath-ts#271); the engine's
+`Formula::Space` box and the mathjax-profile `length2em` extent resolution
+already exist (rs#161, #354). The pinned revision is plurimath-rs
+`08e819ca878a63a15f5ac5bc673c5c6b401a1e8f` (crates.io 0.1.12); the
+`FORMULA_CONTRACT` digest of `plurimath/src/model.rs` is unchanged.
+
 Receipt-12 (`2026-12-31-conformance-12`, logifos 0.1.16) regenerates the
 scoreboard with the `<mfenced>` default comma separator (plurimath 0.1.11):
 the profile STIX Two rows move from 2,911 to 2,973 at >= 99 % ink agreement
