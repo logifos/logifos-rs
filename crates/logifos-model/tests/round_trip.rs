@@ -1241,6 +1241,54 @@ fn root_display_hint_round_trips() {
 }
 
 #[test]
+fn mstyle_displaystyle_decodes_to_the_display_hint() {
+    // Plurimath's nested mstyle carries the authored displaystyle (or its
+    // inherited default): it overlays the content as the display hint, and
+    // the canonical spelling is the displaystyle row the encoder writes.
+    for displaystyle in [true, false] {
+        let mstyle = json!({
+            "class": "Math::Formula::Mstyle",
+            "fields": {"value": [symbol("kept")], "displaystyle": displaystyle}
+        });
+        let typed = Formula::try_from(&mstyle).unwrap();
+        assert_eq!(
+            typed,
+            Formula::Styled {
+                style: logifos_model::PresentationStyle {
+                    displaystyle: Some(displaystyle),
+                    ..logifos_model::PresentationStyle::default()
+                },
+                content: Box::new(Formula::Symbol("kept".into())),
+            }
+        );
+        assert_eq!(
+            typed.to_wire().unwrap(),
+            json!({
+                "class": "Math::Formula",
+                "fields": {"value": [symbol("kept")], "displaystyle": displaystyle}
+            })
+        );
+    }
+    // An absent or null displaystyle stays the plain group.
+    let plain = json!({
+        "class": "Math::Formula::Mstyle",
+        "fields": {"value": [symbol("kept")], "displaystyle": Value::Null}
+    });
+    assert_eq!(
+        Formula::try_from(&plain).unwrap(),
+        Formula::Style(vec![Formula::Symbol("kept".into())])
+    );
+    refused(
+        &json!({
+            "class": "Math::Formula::Mstyle",
+            "fields": {"value": [symbol("kept")], "displaystyle": 1}
+        }),
+        WireErrorCode::InvalidValue,
+        "/fields/displaystyle",
+    );
+}
+
+#[test]
 fn presentation_attributes_beyond_the_display_hint_refuse() {
     for (field, value) in [
         ("display", json!("block")),

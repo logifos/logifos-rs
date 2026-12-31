@@ -297,6 +297,91 @@ fn the_mathjax_profile_parse_applies_the_sources_display_convention() {
     );
 }
 
+/// Under the mathjax profile the source's display convention reaches every
+/// nested row (rs#346): the conversion marks each `Math::Formula` row with
+/// the inherited `displaystyle: true` default, and a nested row's hint would
+/// otherwise override the root's inline style. An authored nested `mstyle
+/// displaystyle` stands for its content.
+#[test]
+fn the_mathjax_profile_parse_applies_the_display_convention_to_nested_rows() {
+    let profile = json!({"design": {"version": 1, "profile": "mathjax"}});
+    let parse = |source: &str, options: Value| -> Value {
+        let request = json!({
+            "abi_version": 1, "schema_version": 1, "op": "parse",
+            "options": options, "format": "mathml", "source": source,
+        });
+        let reply = request_json(request.to_string().as_bytes());
+        assert_eq!(reply["ok"], true, "parse failed: {reply}");
+        reply["result"]["model"].clone()
+    };
+    let row = |model: &Value| model["fields"]["value"][0]["fields"]["displaystyle"].clone();
+
+    // A nested row inherits the root's inline convention.
+    let inline_row = "<math><mrow><mi>x</mi><mo>+</mo><mn>2</mn></mrow></math>";
+    let model = parse(inline_row, profile.clone());
+    assert_eq!(model["fields"]["displaystyle"], json!(false), "{model}");
+    assert_eq!(row(&model), json!(false), "{model}");
+    // Without the profile the conversion's displaystyle default stays.
+    assert_eq!(row(&parse(inline_row, json!({}))), json!(true));
+
+    // A block root keeps the rows in display style.
+    let block_row = "<math display=\"block\"><mrow><mi>x</mi><mo>+</mo><mn>2</mn></mrow></math>";
+    assert_eq!(row(&parse(block_row, profile.clone())), json!(true));
+
+    // An authored nested mstyle displaystyle stands for its content: false
+    // stays inline, true stays display, whichever the root says.
+    let nested_mstyle = |display: &str, root: &str| {
+        format!(
+            "<math{root}><mrow><mi>x</mi><mstyle displaystyle=\"{display}\">\
+             <mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle></mrow></math>"
+        )
+    };
+    for (display, expected) in [("false", false), ("true", true)] {
+        for root in ["", " display=\"block\""] {
+            let model = parse(&nested_mstyle(display, root), profile.clone());
+            let mstyle = model["fields"]["value"][0]["fields"]["value"]
+                .as_array()
+                .expect("row children")
+                .iter()
+                .find(|child| child["class"] == "Math::Formula::Mstyle")
+                .unwrap_or_else(|| panic!("no mstyle node: {model}"));
+            assert_eq!(
+                mstyle["fields"]["displaystyle"],
+                json!(expected),
+                "{display} under {root:?}: {model}"
+            );
+        }
+    }
+}
+
+/// A nested mstyle's authored displaystyle reaches the layout (the wire
+/// decode overlays the display hint): a text-style fraction beside a
+/// display-style one is not the same box.
+#[test]
+fn a_nested_mstyle_displaystyle_reaches_the_layout() {
+    let frac = "<mfrac><mn>1</mn><mn>2</mn></mfrac>";
+    let with = |display: &str| {
+        rendered_svg(
+            &format!(
+                "<math><mrow>{frac}<mstyle displaystyle=\"{display}\">{frac}</mstyle></mrow></math>"
+            ),
+            json!({"version": 1}),
+        )
+    };
+    let inline = with("false");
+    let display = with("true");
+    assert_ne!(
+        inline, display,
+        "the mstyle displaystyle must reach the layout"
+    );
+    assert!(
+        view_box(&inline)[2] < view_box(&display)[2],
+        "the text-style fraction is the narrower box: {} vs {}",
+        view_box(&inline)[2],
+        view_box(&display)[2]
+    );
+}
+
 /// Unknown names, bad values and unknown keys refuse with their paths.
 #[test]
 fn bad_names_and_values_refuse_with_paths() {

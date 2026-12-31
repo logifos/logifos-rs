@@ -559,18 +559,57 @@ pub fn mathjax_display(source: &str) -> bool {
     false
 }
 
-/// Writes the document's MathJax display style into a wire model's root
-/// `displaystyle` field, where the model carries one (rs#304): the wire's
-/// `parse` applies it for a request whose design profile is `mathjax`.
+/// Writes the document's MathJax display style into a wire model (rs#304):
+/// the root `Math::Formula`'s `displaystyle` field and every nested row's,
+/// where the model carries one. The conversion marks each row with the
+/// inherited `displaystyle: true` default (MathML Core's `<math>` default),
+/// and a nested row's hint would otherwise override the root's inline style
+/// (rs#346); a nested `Math::Formula::Mstyle` keeps the `displaystyle` its
+/// source authored. The wire's `parse` applies it for a request whose design
+/// profile is `mathjax`.
 pub fn apply_mathjax_display(source: &str, model: &mut Value) {
-    if let Some(fields) = model
-        .as_object_mut()
-        .and_then(|object| object.get_mut("fields"))
-        .and_then(Value::as_object_mut)
-    {
-        if fields.contains_key("displaystyle") {
-            fields.insert("displaystyle".into(), Value::Bool(mathjax_display(source)));
+    apply_displaystyle(model, mathjax_display(source));
+}
+
+fn apply_displaystyle(node: &mut Value, display: bool) {
+    match node {
+        Value::Array(items) => {
+            for item in items {
+                apply_displaystyle(item, display);
+            }
         }
+        Value::Object(object) => {
+            let class = object
+                .get("class")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let Some(fields) = object.get_mut("fields").and_then(Value::as_object_mut) else {
+                return;
+            };
+            let mut child_display = display;
+            match class.as_deref() {
+                Some("Math::Formula" | "Math::Formula::Mrow") => {
+                    if fields.contains_key("displaystyle") {
+                        fields.insert("displaystyle".into(), Value::Bool(display));
+                    }
+                }
+                // An mstyle's displaystyle is authored (or the inherited
+                // default; the conversion cannot tell them apart, so the
+                // author's value stands).
+                Some("Math::Formula::Mstyle") => {
+                    if let Some(value) = fields.get("displaystyle").and_then(Value::as_bool) {
+                        child_display = value;
+                    }
+                }
+                _ => {}
+            }
+            for value in fields.values_mut() {
+                if value.is_object() || value.is_array() {
+                    apply_displaystyle(value, child_display);
+                }
+            }
+        }
+        _ => {}
     }
 }
 
