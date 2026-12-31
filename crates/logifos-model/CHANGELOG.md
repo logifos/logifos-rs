@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Apply the mathjax profile's display convention to nested rows and honor mstyle displaystyle (rs#346)
 - Move the conversion boundary to plurimath 0.1.10 (rs#326 follow-up: token mathvariant)
 - MathJax profile: mtext mathvariant reaches the glyph (Formula::Text); mtext is not a symbol with a synthetic normal variant
 - MathJax profile: mpadded extent resolution and placement (rs#301)
