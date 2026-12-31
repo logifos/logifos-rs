@@ -2335,3 +2335,32 @@ fn the_render_stage_shapes_round_trip_exactly() {
         table
     );
 }
+
+#[test]
+fn mspace_named_mathspace_lengths_decode() {
+    // MathJax's length2em names for mspace extents (the corpus authors them):
+    // each resolves to its em fraction; an authored numeric spelling decodes
+    // as before.
+    let wire = json!({
+        "class": "Math::Function::Mspace",
+        "fields": {
+            "width": "mediummathspace",
+            "height": "2em",
+            "depth": "negativeverythinmathspace"
+        }
+    });
+    let length = |value: f64| {
+        Some(logifos_model::Length {
+            value,
+            unit: logifos_model::LengthUnit::Em,
+        })
+    };
+    assert_eq!(
+        Formula::try_from(&wire).unwrap(),
+        Formula::Space(length(4.0 / 18.0), length(2.0), length(-2.0 / 18.0))
+    );
+    assert_eq!(
+        Formula::try_from(&json!({"class": "Math::Function::Mspace", "fields": {}})).unwrap(),
+        Formula::Space(None, None, None)
+    );
+}

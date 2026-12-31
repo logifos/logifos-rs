@@ -67,6 +67,31 @@ impl Length {
         if text.is_empty() {
             return None;
         }
+        // MathJax's named mathspace lengths (length2em's table): the corpus's
+        // mspace documents author them, and MathJax resolves each to its em
+        // fraction.
+        const MATHSPACES: [(&str, f64); 14] = [
+            ("veryverythinmathspace", 1.0 / 18.0),
+            ("verythinmathspace", 2.0 / 18.0),
+            ("thinmathspace", 3.0 / 18.0),
+            ("mediummathspace", 4.0 / 18.0),
+            ("thickmathspace", 5.0 / 18.0),
+            ("verythickmathspace", 6.0 / 18.0),
+            ("veryverythickmathspace", 7.0 / 18.0),
+            ("negativeveryverythinmathspace", -1.0 / 18.0),
+            ("negativeverythinmathspace", -2.0 / 18.0),
+            ("negativethinmathspace", -3.0 / 18.0),
+            ("negativemediummathspace", -4.0 / 18.0),
+            ("negativethickmathspace", -5.0 / 18.0),
+            ("negativeverythickmathspace", -6.0 / 18.0),
+            ("negativeveryverythickmathspace", -7.0 / 18.0),
+        ];
+        if let Some(&(_, em)) = MATHSPACES.iter().find(|(name, _)| *name == text) {
+            return Some(Self {
+                value: em,
+                unit: LengthUnit::Em,
+            });
+        }
         let split = text
             .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+'))
             .unwrap_or(text.len());

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+An `<mspace>` extent now resolves under the `mathjax` profile with MathJax's
+`length2em` grammar (em/ex/px/pt/pc/in/cm/mm/mu at MathJax's values, the
+resolution mpadded and the table widths already use), and the model's
+`Length` accepts MathJax's named mathspace lengths (`mediummathspace`,
+`thinmathspace`, their negative forms) that the corpus's `<mspace>`
+documents author (rs#346 follow-up).
+
 The conversion boundary moves to plurimath 0.1.11: the MathML reader keeps
 the `<mfenced>` default comma separator (plurimath-rs#101, plurimath#827,
 plurimath-ts#267) — a Fenced whose options name no separator carries
