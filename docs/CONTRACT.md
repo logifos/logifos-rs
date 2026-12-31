@@ -20,7 +20,7 @@ pins too before validation is enabled.
 
 The Formula origin is the upstream Plurimath Rust project. `contracts/pins.json`
 pins it to `plurimath/src/model.rs` at revision
-`3d937d5a49f61a8c796b9e263dfea01707c94a3a` with the SHA-256 of the exact file —
+`08e819ca878a63a15f5ac5bc673c5c6b401a1e8f` with the SHA-256 of the exact file —
 the identity the engine declares as `FORMULA_CONTRACT` in `logifos-model` and
 returns in every `formula_contract`. A `render` naming any other identity
 refuses `UNSUPPORTED_CONTRACT`. The engine has no syntax contract: syntax
