@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Resolve mspace extents with MathJax's length grammar under the mathjax profile; accept named mathspace lengths (rs#346 follow-up)
 - MathJax profile: mtext mathvariant reaches the glyph (Formula::Text); mtext is not a symbol with a synthetic normal variant
 - MathJax profile: mpadded extent resolution and placement (rs#301)
 - Move the conversion boundary to plurimath 0.1.9 (rs#326)
