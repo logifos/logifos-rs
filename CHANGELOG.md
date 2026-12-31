@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Receipt-11 (`2026-12-31-conformance-11`, logifos 0.1.15) regenerates the
+scoreboard with the nested-row display fix (rs#346): the profile STIX Two
+rows move from 2,871 to 2,911 at >= 99 % ink agreement (128 in the 95-99 %
+band; below 95 % from 2,715 to 2,676), the median ink difference from
+0.0076 to 0.0044 (plurimath-testsuite's from 0.2056 to 0.0982), the >= 99 %
+band per corpus 777 (plurimath-testsuite), 1,398 (webkit-mathml), 638
+(mathjax), 97 (lasem) and 1 (jeuclid); the own-font profile median ink
+difference moves from 0.6376 to 0.6370; the default rows are unchanged.
+
 Under the mathjax profile the source's display convention reaches every
 nested row (rs#346): `apply_mathjax_display` rewrites the `displaystyle` of
 every `Math::Formula` row, not only the root's — the conversion marks each
