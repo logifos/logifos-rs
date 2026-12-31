@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+Under the `mathjax` design profile, accent and script placement follows
+MathJax 4.1.3 more closely (rs#360):
+
+- An accent over raises the base's outer bbox height to the x-height in
+  MathJax (CommonMover/CommonMunderover mutate the base wrapper's cached
+  bbox), and the base's `mathbackground` panel is painted over that bbox:
+  a raised base's panel now covers the raised height, matching MathJax's
+  background rectangles (e.g. a 2px `<mspace mathbackground>` under an
+  accent paints the x-height).
+- A stretchy dictionary accent with horizontal delimiter data (U+2192 and
+  the arrow, harpoon, bracket and brace families) is sized and stretched
+  from its source character's delimiter before the output remaps an
+  accent: `stretchChildren` selects the delimiter variant and bypasses
+  `defaultAccentMap`, so `→` stays U+2192 instead of being rewritten to
+  U+20D7, and the `mathaccent` property keys on the source character
+  before the remap (`→` is `mathaccentsWithWidth`: it keeps its width).
+  Only a direct operator child of the mover/munder/munderover takes the
+  property.
+- An `mtext` token carries no italic correction into its width or into
+  accent/script base geometry (MathJax adds a token's `ic` to the width
+  for `mi` and `mo` only), so a mover over `<mtext>` aligns to the bare
+  advance.
+
 Receipt-14 (`2026-12-31-conformance-14`, logifos 0.1.18) regenerates the
 scoreboard with the named-colour table and the zero mspace extent decode
 (rs#369): the five documents receipt-13 refused render again, returning the

@@ -419,7 +419,7 @@ pub(super) fn mathjax_base(
     fonts: &mut FontProvider,
 ) -> MathjaxBase {
     match core_of(formula) {
-        Formula::Symbol(text) | Formula::Text(text) => {
+        Formula::Symbol(text) => {
             let single = logifos_model::collapse_token_text(text).chars().count() == 1;
             MathjaxBase {
                 is_char: single,
@@ -428,6 +428,9 @@ pub(super) fn mathjax_base(
                 largeop_display: false,
             }
         }
+        // An mtext is not an isCharBase token in MathJax: its wrapper
+        // carries no italic correction or skew into accent/script geometry.
+        Formula::Text(_) => MathjaxBase::default(),
         Formula::Operator(text) => {
             let single = logifos_model::collapse_token_text(text).chars().count() == 1;
             let large = super::operator::large(text);
