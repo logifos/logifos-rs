@@ -383,6 +383,25 @@ fn backgrounded<'a>(mut node: Node<'a>, color: MathColor) -> Result<Node<'a>, La
     Ok(node)
 }
 
+/// Applies a styled wrapper's background panel (Core 3.3.6.2) and a hidden
+/// subtree's ink removal: CSS `visibility: hidden` keeps the layout space
+/// and removes every painted output (logifos#314).
+fn finish<'a>(
+    node: Node<'a>,
+    background: Option<MathColor>,
+    hidden: bool,
+) -> Result<Node<'a>, LayoutError> {
+    let mut node = match background {
+        Some(color) => backgrounded(node, color)?,
+        None => node,
+    };
+    if hidden {
+        node.tree = BoxTree::space(node.tree.metrics());
+        node.glyphs.clear();
+    }
+    Ok(node)
+}
+
 fn build<'a>(
     formula: &'a Formula,
     fonts: &mut FontProvider,
@@ -442,7 +461,7 @@ fn build<'a>(
             node.stretchy_fixed = hints.stretchy == Some(false);
             node.movable_limits = movable_limits;
             node.symmetric = symmetric;
-            return Ok(node);
+            return finish(node, background, style.hidden);
         }
         if hints.stretchy == Some(false) {
             let mut node = build_construct(
@@ -459,7 +478,7 @@ fn build<'a>(
             node.stretchy_fixed = true;
             node.movable_limits = movable_limits;
             node.symmetric = symmetric;
-            return Ok(node);
+            return finish(node, background, style.hidden);
         }
         accent = hints.accent == Some(true);
         accent_hint = hints.accent;
@@ -477,16 +496,19 @@ fn build<'a>(
             if let Some(node) =
                 mathjax_menclose::enclose(notation, inner, fonts, style, budget, depth, path)?
             {
-                return Ok(node);
+                return finish(node, background, style.hidden);
             }
         }
-        return menclose::enclose(notation, inner, fonts, style, budget, depth, path);
+        let node = menclose::enclose(notation, inner, fonts, style, budget, depth, path)?;
+        return finish(node, background, style.hidden);
     }
     if let Formula::Stack(align, rows) = formula {
-        return stack::stack(*align, rows, fonts, style, budget, depth, path);
+        let node = stack::stack(*align, rows, fonts, style, budget, depth, path)?;
+        return finish(node, background, style.hidden);
     }
     if let Formula::LongDivision(division) = formula {
-        return longdiv::long_division(division, fonts, style, budget, depth, path);
+        let node = longdiv::long_division(division, fonts, style, budget, depth, path)?;
+        return finish(node, background, style.hidden);
     }
     if let Formula::PaddedBox {
         content,
@@ -513,12 +535,9 @@ fn build<'a>(
             depth,
             path,
         )?;
-        return match background {
-            Some(color) => backgrounded(node, color),
-            None => Ok(node),
-        };
+        return finish(node, background, style.hidden);
     }
-    let node = match formula {
+    let node: Result<Node<'a>, LayoutError> = match formula {
         Formula::MathChoice {
             display,
             text,
@@ -546,10 +565,7 @@ fn build<'a>(
         | Formula::Phantom(children) => {
             // An explicit line break splits the row into stacked lines.
             if let Some(node) = rows::lined(children, fonts, style, budget, depth, path)? {
-                return match background {
-                    Some(color) => backgrounded(node, color),
-                    None => Ok(node),
-                };
+                return finish(node, background, style.hidden);
             }
             let children = children
                 .iter()
@@ -597,14 +613,9 @@ fn build<'a>(
             Ok(node)
         }
     };
-    let node = match background {
-        Some(color) => node.and_then(|node| backgrounded(node, color)),
-        None => node,
-    };
-    node.map(|mut node| {
-        node.movable_limits = movable_limits;
-        node
-    })
+    let mut node = finish(node?, background, style.hidden)?;
+    node.movable_limits = movable_limits;
+    Ok(node)
 }
 
 /// Core 3.4.4: a script gains a math-depth level and compact displaystyle;

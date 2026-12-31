@@ -843,3 +843,56 @@ fn the_big_operator_grow_rides_the_wire() {
         )
     );
 }
+
+/// The styled hint carrier's presentation values (logifos#314): under the
+/// mathjax profile `mathsize` resolves in MathJax's length grammar, a hidden
+/// subtree keeps its space with no painted output, and `mathcolor` paints
+/// the glyphs.
+#[test]
+fn the_mathjax_profile_resolves_the_style_hints() {
+    let wire = |hints: Value| {
+        let styled = json!({"class": "Math::Formula::Styled", "fields": {
+            "hints": hints,
+            "value": [{"class": "Math::Symbols::Symbol", "fields": {"value": "x"}}]
+        }});
+        json!({
+            "class": "Math::Formula",
+            "fields": {"displaystyle": true, "value": [styled]}
+        })
+    };
+    let profile = json!({"version": 1, "profile": "mathjax"});
+    let mathjax = |hints: Value| {
+        let reply = render_wire(wire(hints), profile.clone());
+        assert_eq!(reply["ok"], true, "render failed: {reply}");
+        reply["result"]["svg"].as_str().unwrap().to_owned()
+    };
+    let viewbox_width = |svg: &str| -> f64 {
+        let start = svg.find("viewBox=\"").unwrap() + "viewBox=\"".len();
+        let end = svg[start..].find('"').unwrap() + start;
+        svg[start..end]
+            .split_whitespace()
+            .nth(2)
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let base = mathjax(json!({"mathsize": "1em"}));
+    let scaled = mathjax(json!({"mathsize": "1.44em"}));
+    let ratio = viewbox_width(&scaled) / viewbox_width(&base);
+    assert!((ratio - 1.44).abs() < 1e-3, "ratio {ratio}");
+    // 24pt is 2.4 em in MathJax's length grammar (its point is 0.1 em).
+    let point = mathjax(json!({"mathsize": "24pt"}));
+    let ratio = viewbox_width(&point) / viewbox_width(&base);
+    assert!((ratio - 2.4).abs() < 1e-3, "ratio {ratio}");
+    // The named `big` is 2 em.
+    let big = mathjax(json!({"mathsize": "big"}));
+    let ratio = viewbox_width(&big) / viewbox_width(&base);
+    assert!((ratio - 2.0).abs() < 1e-3, "ratio {ratio}");
+    // A hidden subtree keeps its width and paints nothing.
+    let hidden = mathjax(json!({"visibility": "hidden"}));
+    assert_eq!(viewbox_width(&hidden), viewbox_width(&base), "{hidden}");
+    assert!(!hidden.contains("<path"), "{hidden}");
+    // A coloured glyph carries the colour.
+    let colored = mathjax(json!({"mathcolor": "red"}));
+    assert!(colored.contains("fill=\"#ff0000\""), "{colored}");
+}

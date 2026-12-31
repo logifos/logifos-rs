@@ -2444,3 +2444,127 @@ fn mspace_non_length_extents_decode_as_zero() {
         )
     );
 }
+
+#[test]
+fn visibility_and_mathsize_spellings_decode_through_the_hint_carrier() {
+    // A hidden subtree and a MathJax `mathsize` length (logifos#314): the
+    // named sizes, a math unit and a bare number resolve to em of the
+    // inherited size, as MathJax's length2em reads them.
+    let wire = json!({"class": "Math::Formula::Styled", "fields": {
+        "hints": {"visibility": "hidden", "mathsize": "1.44em"},
+        "value": [symbol("x")]}});
+    let typed = Formula::try_from(&wire).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                visibility: Some(logifos_model::Visibility::Hidden),
+                math_size: Some(logifos_model::Length {
+                    value: 1.44,
+                    unit: logifos_model::LengthUnit::Em,
+                }),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+    let encoded = typed.to_wire().unwrap();
+    assert_eq!(encoded["fields"]["hints"]["visibility"], "hidden");
+    assert_eq!(encoded["fields"]["hints"]["mathsize"], "1.44em");
+    assert_eq!(
+        Formula::from_wire(encoded.as_object().unwrap()).unwrap(),
+        typed
+    );
+    let size_of = |spelling: &str| {
+        let hint = json!({"class": "Math::Formula::Styled", "fields": {
+            "hints": {"mathsize": spelling}, "value": [symbol("x")]}});
+        match Formula::try_from(&hint).unwrap() {
+            Formula::Styled { style, .. } => style.math_size.unwrap(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let em = |value: f64| logifos_model::Length {
+        value,
+        unit: logifos_model::LengthUnit::Em,
+    };
+    assert_eq!(size_of("normal"), em(1.0));
+    assert_eq!(size_of("big"), em(2.0));
+    assert_eq!(size_of("small"), em(std::f64::consts::FRAC_1_SQRT_2));
+    assert_eq!(size_of("20.0"), em(20.0));
+    assert_eq!(size_of("5"), em(5.0));
+    assert_eq!(size_of("18mu"), em(1.0));
+    assert_eq!(
+        size_of("24pt"),
+        logifos_model::Length {
+            value: 24.0,
+            unit: logifos_model::LengthUnit::Pt,
+        }
+    );
+    assert_eq!(
+        size_of("150%"),
+        logifos_model::Length {
+            value: 150.0,
+            unit: logifos_model::LengthUnit::Percent,
+        }
+    );
+    // An unknown visibility spelling refuses typed.
+    refused(
+        &json!({"class": "Math::Formula::Styled", "fields": {
+            "hints": {"visibility": "gone"}, "value": [symbol("x")]}}),
+        WireErrorCode::InvalidValue,
+        "/fields/hints/visibility",
+    );
+}
+
+#[test]
+fn a_hint_carrier_over_a_styled_wrapper_flattens_into_one_styled() {
+    // plurimath wraps an mstyle carrying mathsize in the hint carrier, and
+    // the mstyle node itself decodes to a displaystyle Styled: the decode
+    // flattens the stack into one hint set instead of a nested Styled the
+    // layout refuses (logifos#314).
+    let wire = json!({"class": "Math::Formula::Styled", "fields": {
+        "hints": {"mathsize": "1.44em"},
+        "value": [{
+            "class": "Math::Formula::Mstyle",
+            "fields": {"value": [symbol("x")], "displaystyle": true}
+        }]
+    }});
+    let typed = Formula::try_from(&wire).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                displaystyle: Some(true),
+                math_size: Some(logifos_model::Length {
+                    value: 1.44,
+                    unit: logifos_model::LengthUnit::Em,
+                }),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+    // The accent and variant carriers stacked around a styled row flatten too.
+    let stacked = json!({"class": "Math::Formula::Styled", "fields": {
+        "hints": {"mathsize": "2em"},
+        "value": [{
+            "class": "Math::Formula::Styled",
+            "fields": {"hints": {"mathcolor": "red"}, "value": [symbol("x")]}
+        }]
+    }});
+    let typed = Formula::try_from(&stacked).unwrap();
+    assert_eq!(
+        typed,
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                math_color: logifos_model::MathColor::parse("red"),
+                math_size: Some(logifos_model::Length {
+                    value: 2.0,
+                    unit: logifos_model::LengthUnit::Em,
+                }),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+}

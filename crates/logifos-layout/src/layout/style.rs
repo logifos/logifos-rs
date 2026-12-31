@@ -1,7 +1,7 @@
 use super::LayoutError;
 use crate::font::FontProvider;
 use logifos_model::{
-    LengthUnit, MathColor, MathDisplay, MathVariant, PresentationStyle, ScriptLevel,
+    LengthUnit, MathColor, MathDisplay, MathVariant, PresentationStyle, ScriptLevel, Visibility,
 };
 
 /// Inherited options for this call, before explicit Formula hints.
@@ -39,6 +39,9 @@ pub struct ResolvedStyle {
     pub script_size_multiplier: Option<f64>,
     /// The inherited mathvariant, applied to symbol text.
     pub variant: Option<MathVariant>,
+    /// The inherited CSS visibility: a hidden subtree keeps its layout
+    /// space and removes its painted output.
+    pub hidden: bool,
 }
 
 impl LayoutOptions {
@@ -63,6 +66,7 @@ impl LayoutOptions {
             prime: false,
             color: None,
             variant: None,
+            hidden: false,
             script_min_size_px: None,
             script_size_multiplier: None,
         })
@@ -94,22 +98,33 @@ impl ResolvedStyle {
             style.script_size_multiplier = Some(multiplier);
         }
         if let Some(size) = hints.math_size {
-            let font = fonts.primary();
-            let ex = match font.x_height {
-                Some(units) => {
-                    f64::from(units) * style.font_size_px / f64::from(font.metrics.units_per_em)
+            // Core 3.1.4: mathsize sets the size the subtree inherits; a
+            // percentage resolves against the inherited size. Under the
+            // mathjax profile the length takes MathJax's `length2em`
+            // grammar: its ex (0.431 em), its point (0.1 em), its px per em,
+            // and a bare number as that many times the inherited size.
+            let px = if fonts.design().mathjax() {
+                crate::mathjax::length_em(&size, 1.0) * style.font_size_px
+            } else {
+                let font = fonts.primary();
+                let ex = match font.x_height {
+                    Some(units) => {
+                        f64::from(units) * style.font_size_px / f64::from(font.metrics.units_per_em)
+                    }
+                    None => style.font_size_px * 0.5,
+                };
+                match size.unit {
+                    LengthUnit::Percent => style.font_size_px * size.value / 100.0,
+                    _ => size.px(style.font_size_px, ex),
                 }
-                None => style.font_size_px * 0.5,
-            };
-            // Core 3.1.4: a percentage resolves against the inherited size.
-            let px = match size.unit {
-                LengthUnit::Percent => style.font_size_px * size.value / 100.0,
-                _ => size.px(style.font_size_px, ex),
             };
             if !px.is_finite() || px <= 0.0 || px > 4096.0 {
                 return Err(LayoutError::InvalidOptions);
             }
             style.font_size_px = px;
+        }
+        if let Some(visibility) = hints.visibility {
+            style.hidden = visibility == Visibility::Hidden;
         }
         if let Some(min) = hints.script_min_size {
             let font = fonts.primary();

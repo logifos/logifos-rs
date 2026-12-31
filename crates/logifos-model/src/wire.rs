@@ -427,6 +427,59 @@ fn parse_css_length(text: &str) -> Option<crate::Length> {
     value.is_finite().then_some(crate::Length { value, unit })
 }
 
+/// A `mathsize` spelling (MathML Core 3.1.4, as MathJax's `length2em`
+/// reads it with base 1): the named sizes (`normal`, `big`, `small`), or a
+/// number with a CSS unit, `mu` (a math unit, 1/18 em) or none, which
+/// resolves in em of the inherited size.
+fn parse_math_size(text: &str) -> Option<crate::Length> {
+    let text = text.trim();
+    let named = match text {
+        "normal" => Some(1.0),
+        "big" => Some(2.0),
+        "small" => Some(std::f64::consts::FRAC_1_SQRT_2),
+        _ => None,
+    };
+    if let Some(value) = named {
+        return Some(crate::Length {
+            value,
+            unit: crate::LengthUnit::Em,
+        });
+    }
+    let (number, unit) = if let Some(rest) = text.strip_suffix('%') {
+        (rest, crate::LengthUnit::Percent)
+    } else if let Some(rest) = text.strip_suffix("mu") {
+        let value: f64 = rest.trim().parse().ok()?;
+        return value.is_finite().then_some(crate::Length {
+            value: value / 18.0,
+            unit: crate::LengthUnit::Em,
+        });
+    } else if let Some(rest) = text.strip_suffix("em") {
+        (rest, crate::LengthUnit::Em)
+    } else if let Some(rest) = text.strip_suffix("ex") {
+        (rest, crate::LengthUnit::Ex)
+    } else if let Some(rest) = text.strip_suffix("px") {
+        (rest, crate::LengthUnit::Px)
+    } else if let Some(rest) = text.strip_suffix("pt") {
+        (rest, crate::LengthUnit::Pt)
+    } else if let Some(rest) = text.strip_suffix("pc") {
+        (rest, crate::LengthUnit::Pc)
+    } else if let Some(rest) = text.strip_suffix("in") {
+        (rest, crate::LengthUnit::In)
+    } else if let Some(rest) = text.strip_suffix("cm") {
+        (rest, crate::LengthUnit::Cm)
+    } else if let Some(rest) = text.strip_suffix("mm") {
+        (rest, crate::LengthUnit::Mm)
+    } else if let Some(rest) = text.strip_suffix('q') {
+        (rest, crate::LengthUnit::Q)
+    } else {
+        // A bare number is the inherited size times the number (MathJax's
+        // `length2em` base 1), which is the same as that many em.
+        (text, crate::LengthUnit::Em)
+    };
+    let value: f64 = number.trim().parse().ok()?;
+    value.is_finite().then_some(crate::Length { value, unit })
+}
+
 /// A MathML rule list (`rowlines`/`columnlines`): space-separated spellings
 /// cycled over the boundaries; an unknown word refuses.
 fn line_list(text: &str) -> Option<Vec<TableLines>> {
@@ -585,6 +638,9 @@ fn hints_map(style: &crate::PresentationStyle, displaystyle: Option<bool>) -> Va
     if let Some(size) = style.math_size {
         insert("mathsize", json!(size.to_css()));
     }
+    if let Some(visibility) = style.visibility {
+        insert("visibility", json!(visibility.as_str()));
+    }
     if let Some(size) = style.script_min_size {
         insert("scriptminsize", json!(size.to_css()));
     }
@@ -712,13 +768,26 @@ fn styled_from_hints(
             "mathsize" | "scriptminsize" | "maxsize" => {
                 let spelling = value
                     .as_str()
-                    .and_then(crate::Length::parse)
+                    .and_then(|spelling| {
+                        if key == "mathsize" {
+                            parse_math_size(spelling)
+                        } else {
+                            crate::Length::parse(spelling)
+                        }
+                    })
                     .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
                 match key.as_str() {
                     "mathsize" => style.math_size = Some(spelling),
                     "scriptminsize" => style.script_min_size = Some(spelling),
                     _ => style.max_size = Some(spelling),
                 }
+            }
+            "visibility" => {
+                let spelling = value
+                    .as_str()
+                    .and_then(crate::Visibility::parse)
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                style.visibility = Some(spelling);
             }
             "scriptsizemultiplier" => {
                 let multiplier = value
@@ -816,10 +885,10 @@ fn styled_from_hints(
     if displaystyle.is_some() {
         style.displaystyle = displaystyle;
     }
-    Ok(Formula::Styled {
-        style,
-        content: Box::new(content),
-    })
+    // A hint carrier over a stacked wrapper (an mstyle whose own displaystyle
+    // is a Styled too) flattens into one hint set the way the dedicated
+    // carriers do; the layout refuses a directly nested Styled.
+    Ok(wrap_styled(style, content))
 }
 
 /// The spelling the wire's operator table canonically carries for `text`,/// The spelling the wire's operator table canonically carries for `text`,
@@ -3389,6 +3458,7 @@ fn encode_node(
                 || style.movable_limits.is_some()
                 || style.symmetric.is_some()
                 || style.math_size.is_some()
+                || style.visibility.is_some()
                 || style.script_size_multiplier.is_some()
                 || style.script_min_size.is_some()
                 || style.max_size.is_some()
