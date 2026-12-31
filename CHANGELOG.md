@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+Under the mathjax profile the source's display convention reaches every
+nested row (rs#346): `apply_mathjax_display` rewrites the `displaystyle` of
+every `Math::Formula` row, not only the root's — the conversion marks each
+row with the inherited `displaystyle: true` default, and a nested row's
+`Styled` hint overrode the root's inline style (a plain `<math>` laid its
+large operators, fractions and scripts out in display style). A nested
+`<mstyle displaystyle="…">` now decodes to its display hint: the wire's
+`Math::Formula::Mstyle` carried the field validated but unread, so an
+authored displaystyle is honored under either profile. Measured with the
+0.1.14 runtime over the 857 receipt-10 failing profile STIX Two documents
+whose model had a nested row under an inline root: 97 improve, 3 fall (all
+far below 95 %), and 41 cross the 95 % band (40 to >= 99 %).
+
 The conformance harness counts a document whose MathJax SVG carries a
 `<text>` element as rendered and not compared (rs#338): MathJax writes a
 character its bundled SVG font lacks (a mathtext variant the font package

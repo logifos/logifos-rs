@@ -2188,7 +2188,40 @@ fn decode_node(
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            Ok(Formula::Style(nodes))
+            // An authored `mstyle displaystyle`: the hint overlays the
+            // content the way a `Math::Formula` row's does (one Styled, a
+            // nested one flattened); absent or null leaves the plain group.
+            match fields.get("displaystyle") {
+                None | Some(Value::Null) => Ok(Formula::Style(nodes)),
+                Some(style) => {
+                    let displaystyle = style.as_bool().ok_or_else(|| {
+                        refusal(
+                            WireErrorCode::InvalidValue,
+                            &pointer(&fields_path, "displaystyle"),
+                        )
+                    })?;
+                    let content = group_content(nodes);
+                    match content {
+                        Formula::Styled {
+                            style: inner,
+                            content: inner_content,
+                        } => Ok(Formula::Styled {
+                            style: PresentationStyle {
+                                displaystyle: Some(displaystyle),
+                                ..inner
+                            },
+                            content: inner_content,
+                        }),
+                        content => Ok(Formula::Styled {
+                            style: PresentationStyle {
+                                displaystyle: Some(displaystyle),
+                                ..PresentationStyle::default()
+                            },
+                            content: Box::new(content),
+                        }),
+                    }
+                }
+            }
         }
         "Math::Function::Merror" | "Math::Function::Phantom" => {
             closed(fields, &["parameter_one"], &fields_path)?;
