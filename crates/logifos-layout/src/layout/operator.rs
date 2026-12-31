@@ -107,10 +107,13 @@ fn dictionary_space(
 /// The TeX atom class of an `mo` for the mathjax profile's spacing table
 /// (MathJax's operator dictionary classes): the MathML Core dictionary
 /// category mapped to the TeXBook classes, then MathJax's per-block default
-/// for operators the Core dictionary does not know.
+/// for operators the Core dictionary does not know. A position form with no
+/// dictionary entry falls back to the other forms the way MathJax's
+/// `getOperatorDef` does, so a trailing `+` is the infix Bin of the
+/// dictionary rather than the range default.
 pub(super) fn tex_class(text: &str, form: Form) -> TexClass {
     use logifos_model::operator::OperatorCategory as Category;
-    match operator::category(text, form) {
+    match operator::resolve(text, form) {
         Category::A => TexClass::Rel,
         Category::B | Category::C => TexClass::Bin,
         Category::H | Category::J => TexClass::Op,

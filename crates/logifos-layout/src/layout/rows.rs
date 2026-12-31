@@ -41,6 +41,7 @@ pub(super) fn stack(parts: Vec<(Node<'_>, f64, f64)>) -> Result<Node<'_>, Layout
         movable_limits: None,
         max_size_percent: None,
         symmetric: None,
+        operator_token: false,
     })
 }
 
@@ -102,7 +103,7 @@ pub(super) fn lined<'a>(
     let mut trees = Vec::with_capacity(lines.len());
     let mut glyph_runs = Vec::with_capacity(lines.len());
     for line in lines {
-        let row = row(line, fonts, style)?;
+        let row = row(line, fonts, style, None)?;
         trees.push(row.tree);
         glyph_runs.push(row.glyphs);
     }
@@ -141,6 +142,7 @@ pub(super) fn lined<'a>(
         movable_limits: None,
         max_size_percent: None,
         symmetric: None,
+        operator_token: false,
     }))
 }
 
@@ -149,10 +151,14 @@ fn share<'a>(operator: &Node<'a>) -> Result<Node<'a>, LayoutError> {
     Ok(operator.clone())
 }
 
+/// `lookahead` is the mathjax profile's TeX class of the next atom after
+/// this row in its enclosing row: MathJax's `setTeXclass` returns a row's
+/// trailing node to the parent, whose next operator adjusts it (rs#357).
 pub(super) fn row<'a>(
     children: Vec<Node<'a>>,
     fonts: &mut FontProvider,
     style: ResolvedStyle,
+    lookahead: Option<TexClass>,
 ) -> Result<Node<'a>, LayoutError> {
     let mathjax = fonts.design().mathjax();
     // Core 3.3.1.1: the fences (stretchy operators with block stretch axis)
@@ -239,6 +245,17 @@ pub(super) fn row<'a>(
     } else {
         None
     };
+    // A single-child row is still that child's operator atom (MathJax's
+    // MmlMrow returns its child to the enclosing row): a bare integral token
+    // keeps its identifier class through the wrapper (rs#357).
+    let core_token = if core.is_some() {
+        children
+            .iter()
+            .find(|node| !node.empty)
+            .is_some_and(|node| node.operator_token)
+    } else {
+        false
+    };
     let core_space = if core.is_some() {
         children
             .iter()
@@ -280,6 +297,17 @@ pub(super) fn row<'a>(
         for (pos, &i) in live.iter().enumerate() {
             let node = &children[i];
             tex_classes[i] = match node.operator {
+                // An inline integral token is MathJax's single-character
+                // `<mi>`, an ordinary identifier atom (rs#357). A scripted
+                // operator node inherits the base's operator text but is not
+                // a bare token: it keeps the operator class (MathJax's
+                // MmlMo integral is OP).
+                Some(text)
+                    if node.operator_token
+                        && super::mathjax_tex::integral_identifier(text, style) =>
+                {
+                    (TexClass::Ord, false)
+                }
                 Some(text) => (operator::tex_class(text, operator::form(pos, total)), false),
                 None => (node.tex_class, node.auto_op),
             };
@@ -313,6 +341,20 @@ pub(super) fn row<'a>(
             }
             tex_classes[i].0 = class;
             prev = Some(i);
+        }
+        // The atom after this row in the enclosing row adjusts the row's
+        // trailing token the way MathJax's setTeXclass threads the last
+        // node up the mrow chain (rs#357): an operator name (autoOP) before
+        // a Bin or Rel becomes Ord, and a Bin before a Rel, Close or Punct
+        // becomes Ord.
+        if let (Some(next), Some(&last)) = (lookahead, live.last()) {
+            let (class, auto_op) = tex_classes[last];
+            let adjusted = (auto_op && matches!(next, TexClass::Bin | TexClass::Rel))
+                || (class == TexClass::Bin
+                    && matches!(next, TexClass::Rel | TexClass::Close | TexClass::Punct));
+            if adjusted {
+                tex_classes[last].0 = TexClass::Ord;
+            }
         }
         // A trailing Bin has no right operand to bind: Ord.
         if let Some(&last) = live.last() {
@@ -408,6 +450,7 @@ pub(super) fn row<'a>(
     }
     let mut node = stack(parts)?;
     node.operator = core;
+    node.operator_token = core_token;
     node.operator_font_size_px = core_style;
     node.right_space = core_space;
     node.italic = previous_italic;
@@ -469,6 +512,7 @@ fn center_on_axis<'a>(
         movable_limits: node.movable_limits,
         max_size_percent: node.max_size_percent,
         symmetric: node.symmetric,
+        operator_token: node.operator_token,
     })
 }
 
@@ -552,6 +596,7 @@ fn mathjax_fence_node<'a>(
         movable_limits: None,
         max_size_percent: node.max_size_percent,
         symmetric: node.symmetric,
+        operator_token: false,
     };
     // Invisible embellished operators still stretch and space, but re-layout
     // must not restore their painted output.
@@ -642,6 +687,7 @@ fn stretched_fence<'a>(
         movable_limits: None,
         max_size_percent: None,
         symmetric: None,
+        operator_token: false,
     })
 }
 

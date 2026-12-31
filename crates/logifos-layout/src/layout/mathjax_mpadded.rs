@@ -8,7 +8,7 @@
 //! exactly the resolved width, height and depth, and the content placed at
 //! `lspace` and `voffset` inside it.
 
-use super::{build, child_path, Budget, LayoutError, Node, ResolvedStyle};
+use super::{build_with, child_path, Budget, LayoutError, Node, ResolvedStyle, TexClass};
 use crate::font::FontProvider;
 use crate::mathjax::{MATHML_EX, RULE_THICKNESS, X_HEIGHT};
 use crate::{BoxKind, BoxTree, Metrics, Point, PositionedBox};
@@ -65,6 +65,7 @@ fn dimen(extent: &PaddedExtent, axis: Option<PaddedDimension>, content: ContentB
     resolved
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn padded_box<'a>(
     content: &'a [Formula],
     extents: &super::PaddedExtents<'a>,
@@ -73,22 +74,28 @@ pub(super) fn padded_box<'a>(
     budget: &mut Budget,
     depth_index: usize,
     path: &str,
+    lookahead: Option<TexClass>,
 ) -> Result<Node<'a>, LayoutError> {
+    // mpadded is transparent for MathJax's TeX classes (MmlMpadded extends
+    // the single-child base that threads the class through): its content
+    // row inherits the lookahead and passes each child its own (rs#357).
+    let child_lookaheads = super::mathjax_tex::lookaheads(content, lookahead, style);
     let children = content
         .iter()
         .enumerate()
         .map(|(index, child)| {
-            build(
+            build_with(
                 child,
                 fonts,
                 style,
                 budget,
                 depth_index + 1,
                 &child_path(path, index),
+                child_lookaheads[index],
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut node = super::rows::row(children, fonts, style)?;
+    let mut node = super::rows::row(children, fonts, style, lookahead)?;
     let fs = style.font_size_px;
     let metrics = node.tree.metrics();
     let content_box = ContentBox {
