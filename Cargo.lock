@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "logifos"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "base64",
  "criterion",
@@ -704,7 +704,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-cli"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "base64",
  "logifos",
@@ -714,7 +714,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-corpus"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "logifos",
  "logifos-json",
@@ -729,7 +729,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-ffi"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "logifos",
  "magnus",
@@ -738,7 +738,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-json"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "serde",
  "serde_json",
@@ -746,7 +746,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-layout"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "fontisan",
  "logifos-model",
@@ -755,7 +755,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-model"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "logifos-json",
  "serde_json",
@@ -763,7 +763,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-svg"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "logifos-layout",
  "xmlparser",
@@ -771,7 +771,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-wasm"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "logifos",
  "wasm-bindgen",
@@ -932,9 +932,9 @@ dependencies = [
 
 [[package]]
 name = "parsanol"
-version = "1.8.41"
+version = "1.8.42"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a72203c3d84e4d6cac82a421c0a9e73fc4ed74c3eecb23765aaf5716168e51e6"
+checksum = "0886b58e91a28c7bbdb175e86416836bc66714613bbeab3d2c8827ed37d68356"
 dependencies = [
  "ahash",
  "getrandom 0.3.4",
@@ -952,9 +952,9 @@ dependencies = [
 
 [[package]]
 name = "parsanol-derive"
-version = "1.8.41"
+version = "1.8.42"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75595359e0f59888326d843f10ab2b021b436b62af2a2ae3f8138d911ff8bd5f"
+checksum = "0c89274e579f021a9b22011e52e435340fa985a79bd33dda1c4efdfda7cb6cc4"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1231,9 +1231,9 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rhoella"
-version = "0.3.77"
+version = "0.3.78"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "166be611da530dcf45c705ee92fb466d5ec394206d86c81e5b49dddc4809db77"
+checksum = "52911f8c4088c5438f190bd9e80983c546352424cd3ed5027f796d21fb36a5fa"
 dependencies = [
  "memmap2",
  "serde",
@@ -1391,9 +1391,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "smallvec"
-version = "1.16.7"
+version = "1.16.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
+checksum = "b6aa7f1a21ff270100763253ce249fb77ec7838eb9cf1607f9ce5c900478484e"
 
 [[package]]
 name = "stable_deref_trait"
