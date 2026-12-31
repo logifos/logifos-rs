@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Receipt-14 (`2026-12-31-conformance-14`, logifos 0.1.18) regenerates the
+scoreboard with the named-colour table and the zero mspace extent decode
+(rs#369): the five documents receipt-13 refused render again, returning the
+logifos refusal count from 473 to 468, both rendered from 7,175 to 7,180,
+and the compared set from 5,711 to 5,715 (four of the recovered documents
+score below 95 % and one is multi-line, not compared); the bands stay at
+3,434 / 138 / 2,143 with median ink difference 0.
+
 The wire decode's named-colour table now carries the CSS Color 4 colour
 keywords (pink, burlywood, darksalmon, … — the corpus's mspace and mtable
 `mathbackground` values), and an `<mspace>` extent spelling that is not a
