@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.17
+- Move the conversion boundary to plurimath 0.1.12 (mspace extents in the MathML model)
 - Move the conversion boundary to plurimath 0.1.12 (mspace extents in the MathML model)
 - Move the conversion boundary to plurimath 0.1.11 (mfenced default comma separator)
 - Apply the mathjax profile's display convention to nested rows and honor mstyle displaystyle (rs#346)
