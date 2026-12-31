@@ -863,7 +863,14 @@ fn build_construct<'a>(
                 variant: Some(style.variant.unwrap_or(logifos_model::MathVariant::Normal)),
                 ..style
             };
-            token::token(text, None, fonts, style, budget, path)
+            let mut node = token::token(text, None, fonts, style, budget, path)?;
+            if fonts.design().mathjax() {
+                // MathJax's mtext wrapper adds no italic correction to its
+                // token width (mi and mo add theirs; mn and mtext do not),
+                // and it is not a char base for accent or script geometry.
+                node.italic = 0.0;
+            }
+            Ok(node)
         }
         Formula::Symbol(text) => {
             let mut node = token::token(text, None, fonts, style, budget, path)?;
@@ -1094,6 +1101,7 @@ fn build_construct<'a>(
             )
         }
         Formula::Under(base, under) => {
+            let under_formula = under;
             let base_info = scripts::mathjax_base(base, style, fonts);
             let mathjax = fonts.design().mathjax();
             let decision = if mathjax {
@@ -1146,9 +1154,7 @@ fn build_construct<'a>(
                     depth + 1,
                     &child_path(path, 1),
                 )?;
-                let property = decision
-                    .effective()
-                    .and_then(crate::mathjax_accents::mathaccent_property);
+                let property = mathjax_accent::accent_property(under_formula, decision);
                 return limits::mathjax_limits(
                     base,
                     Some(limits::LimitSide {
@@ -1176,6 +1182,7 @@ fn build_construct<'a>(
             limits::limits(base, Some(under), None, false, fonts, style)
         }
         Formula::Over(base, over) => {
+            let over_formula = over;
             let base_info = scripts::mathjax_base(base, style, fonts);
             let mathjax = fonts.design().mathjax();
             let decision = if mathjax {
@@ -1219,9 +1226,7 @@ fn build_construct<'a>(
                     depth + 1,
                     &child_path(path, 1),
                 )?;
-                let property = decision
-                    .effective()
-                    .and_then(crate::mathjax_accents::mathaccent_property);
+                let property = mathjax_accent::accent_property(over_formula, decision);
                 return limits::mathjax_limits(
                     base,
                     None,
@@ -1249,6 +1254,7 @@ fn build_construct<'a>(
             limits::limits(base, None, Some(over), accent, fonts, style)
         }
         Formula::UnderOver(base, under, over) => {
+            let under_formula = under;
             let base_info = scripts::mathjax_base(base, style, fonts);
             let mathjax = fonts.design().mathjax();
             let under_decision = if mathjax {
@@ -1316,9 +1322,7 @@ fn build_construct<'a>(
                 )?;
                 // MathJax 4.1.3's checkMathAccent quirk: in a munderover only
                 // the under child receives the mathaccent property.
-                let under_property = under_decision
-                    .effective()
-                    .and_then(crate::mathjax_accents::mathaccent_property);
+                let under_property = mathjax_accent::accent_property(under_formula, under_decision);
                 return limits::mathjax_limits(
                     base,
                     Some(limits::LimitSide {

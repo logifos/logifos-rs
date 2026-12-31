@@ -50,14 +50,6 @@ pub(super) struct Decision {
     pub line: bool,
 }
 
-impl Decision {
-    /// The character the accent draws: the remapped character when the map
-    /// applies, else the source character.
-    pub(super) fn effective(self) -> Option<char> {
-        self.remapped.or(self.character)
-    }
-}
-
 /// The character of a single-character operator or symbol formula.
 pub(super) fn token_char(formula: &Formula) -> Option<char> {
     match core_of(formula) {
@@ -193,10 +185,34 @@ fn reglyph(
     Ok(true)
 }
 
-/// Shapes one over/under script for the mathjax profile: applies the accent
-/// remap, then the horizontal accent sizing and stretch when the character
-/// is a stretchy dictionary accent with horizontal delimiter data, and
-/// zeroes the width of a `mathaccent` character's mo bbox.
+/// The `mathaccent` property MathJax's `checkMathAccent` assigns: only a
+/// direct over/under operator child (a token, whose attributes ride the same
+/// node; a wrapper such as mrow, mpadded or mphantom blocks the assignment)
+/// takes the property, keyed on its source character before the accent
+/// remap (`→` is `mathaccentsWithWidth`, its remapped U+20D7 is a true
+/// mathaccent).
+pub(super) fn accent_property(formula: &Formula, decision: Decision) -> Option<bool> {
+    let mut current = formula;
+    while let Formula::Styled { content, .. } = current {
+        current = content;
+    }
+    if !matches!(
+        current,
+        Formula::Operator(_) | Formula::Symbol(_) | Formula::Text(_)
+    ) {
+        return None;
+    }
+    decision
+        .character
+        .and_then(crate::mathjax_accents::mathaccent_property)
+}
+
+/// Shapes one over/under script for the mathjax profile: MathJax's
+/// horizontal `stretchChildren` sizing on the source character's delimiter
+/// data when the character is a stretchy dictionary accent (which bypasses
+/// the accent remap, as `stretch.c` supplies the drawn character), the
+/// `defaultAccentMap` remap otherwise, and the width zeroing of a
+/// `mathaccent` character's mo bbox.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn shape<'a>(
     mut node: Node<'a>,
@@ -209,22 +225,35 @@ pub(super) fn shape<'a>(
     let Some(source) = decision.character else {
         return Ok(plain(node, None, fs));
     };
+    // canStretch: the source operator's dictionary stretchy flag, unless an
+    // authored stretchy=false fixed it.
+    let stretchy = tables::dictionary_stretchy(source) && !node.stretchy_fixed;
+    let source_delim = tables::horizontal_delimiter(source);
+    let stretch_delimiter = stretchy
+        && source_delim.is_some_and(|delim| !delim.sizes.is_empty() || delim.hdw.is_some());
     let mut character = node.glyphs.first().map_or(source, |glyph| glyph.character);
-    if let Some(remapped) = decision.remapped {
+    let rewritten = if stretch_delimiter {
+        // stretchChildren selects a delimiter variant of the source (or of
+        // the delimiter's own `c` character) before the output remaps an
+        // accent, so no defaultAccentMap rewrite happens here.
+        source_delim.and_then(|delim| delim.default_char)
+    } else {
+        decision.remapped
+    };
+    if let Some(rewritten) = rewritten {
         if node.glyphs.len() == 1
-            && node.glyphs[0].character != remapped
-            && !reglyph(&mut node, remapped, fonts)?
+            && node.glyphs[0].character != rewritten
+            && !reglyph(&mut node, rewritten, fonts)?
         {
             return Ok(plain(node, None, fs));
         }
-        character = remapped;
+        character = rewritten;
     }
     if node.glyphs.len() != 1 || node.glyphs[0].character != character {
         return Ok(plain(node, None, fs));
     }
     let color = node.glyphs[0].color;
     let path = node.glyphs[0].node.clone();
-    let stretchy = tables::dictionary_stretchy(character) && !node.stretchy_fixed;
     let Some(delim) = tables::horizontal_delimiter(character) else {
         return fixed_variant(
             node, character, None, false, 0, property, fs, color, path, fonts,

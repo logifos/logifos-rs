@@ -6,7 +6,7 @@ use super::fraction::centered;
 use super::{operator, LayoutError, Node, PlacedGlyph, ResolvedStyle};
 use crate::font::math::MathConstant;
 use crate::font::FontProvider;
-use crate::{BoxTree, Kern, Point, StackItem};
+use crate::{BoxKind, BoxTree, Kern, Point, PositionedBox, StackItem};
 
 /// Lays out a base with an underscript, an overscript or both. `accent` is
 /// the overscript's `accent` attribute. Stretching along the inline axis is
@@ -177,6 +177,40 @@ pub(super) struct LimitSide<'a> {
     pub property: Option<bool>,
 }
 
+/// MathJax's CommonMover/CommonMunderover accent raise mutates the base
+/// wrapper's outer bbox (`e.h = max(e.h, x_height)`), and the base's SVG
+/// wrapper paints its `mathbackground` panel over that bbox, so a raised
+/// base's panel covers the accent-raised height. Rebuilds the root panel
+/// the base's own mathbackground wraps its content in so it reaches
+/// `raised` above the baseline with its bottom unmoved.
+fn raise_base_background(base: &mut Node<'_>, raised: f64) -> Result<(), LayoutError> {
+    let metrics = base.tree.metrics();
+    if raised <= metrics.height() || base.tree.kind() != BoxKind::HBox {
+        return Ok(());
+    }
+    let children = base.tree.children();
+    if children.len() != 2 {
+        return Ok(());
+    }
+    let panel = children[0].node();
+    let BoxKind::Background(color) = panel.kind() else {
+        return Ok(());
+    };
+    if panel.metrics() != metrics {
+        return Ok(());
+    }
+    let grown = crate::Metrics::new(metrics.width(), raised, metrics.depth())?;
+    let new_panel = BoxTree::background(grown, color)?;
+    let offset = Point::new(children[0].offset().x(), metrics.height() - raised)?;
+    let content = PositionedBox::place(children[1].offset(), children[1].node().clone());
+    base.tree = BoxTree::composed(
+        BoxKind::HBox,
+        metrics,
+        vec![PositionedBox::place(offset, new_panel), content],
+    )?;
+    Ok(())
+}
+
 /// MathJax 4's munder/mover/munderover geometry under the `mathjax` profile
 /// (rs#296, rs#300): CommonMover/CommonMunder/CommonMunderover's getOverKU,
 /// getUnderKV, getDelta and getDeltaW over the shaped accent scripts, with
@@ -184,7 +218,7 @@ pub(super) struct LimitSide<'a> {
 /// shift, `big_op_spacing1`..`5` and the base's accent-stack gap reset.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn mathjax_limits<'a>(
-    base: Node<'a>,
+    mut base: Node<'a>,
     under: Option<LimitSide<'a>>,
     over: Option<LimitSide<'a>>,
     base_accent_over: bool,
@@ -278,6 +312,9 @@ pub(super) fn mathjax_limits<'a>(
     } else {
         base_h
     };
+    if accent_over {
+        raise_base_background(&mut base, base_h_acc)?;
+    }
     // getOverKU / getUnderKV.
     let mut y_over = 0.0;
     if let Some(script) = &over_script {

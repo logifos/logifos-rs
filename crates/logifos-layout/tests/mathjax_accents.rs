@@ -66,6 +66,10 @@ fn symbol(text: &str) -> Formula {
     Formula::Symbol(text.into())
 }
 
+fn text(literal: &str) -> Formula {
+    Formula::Text(literal.into())
+}
+
 fn styled(formula: Formula, style: PresentationStyle) -> Formula {
     Formula::Styled {
         style,
@@ -577,13 +581,14 @@ fn non_accent_over_uses_spacing1_and_script_scale() {
 
 #[test]
 fn vector_maps_to_the_combining_arrow_with_dx() {
-    // Vector 23: \vec over abc remaps U+2192 to U+20D7 (combining, not
-    // dictionary-stretchy), its dx .221 shifting it right.
+    // Vector 23: the combining arrow U+20D7 over abc (dictionary accent,
+    // not dictionary-stretchy) keeps its accent-map-free form and draws
+    // with its dx .221 shifting it right.
     expect(
         "vec",
         &Formula::Over(
             Box::new(seq(vec![symbol("a"), symbol("b"), symbol("c")])),
-            Box::new(operator("\u{2192}")),
+            Box::new(operator("\u{20d7}")),
         ),
         false,
         1.487,
@@ -596,4 +601,129 @@ fn vector_maps_to_the_combining_arrow_with_dx() {
             ('\u{20d7}', 0.7435 + 0.221, 0.227, 1.0),
         ],
     );
+}
+
+#[test]
+fn the_source_arrow_stretches_as_a_delimiter_not_the_accent_map() {
+    // U+2192 carries WIDEREL's accent and stretchy flags. MathJax's
+    // stretchChildren picks the delimiter's own variant before the output
+    // remaps an accent (stretch.c supplies the drawn character, bypassing
+    // defaultAccentMap's U+2192 -> U+20D7 rewrite), and checkMathAccent
+    // keys the mathaccent property on the source character
+    // (mathaccentsWithWidth: false, so the arrow keeps its width).
+    expect(
+        "arrow over x",
+        &Formula::Over(Box::new(symbol("x")), Box::new(operator("\u{2192}"))),
+        false,
+        1.014,
+        1.082,
+        0.010,
+        &[
+            ('\u{1d465}', 0.0, 0.0, 1.0),
+            ('\u{2192}', 0.066, 0.523, 1.0),
+        ],
+    );
+    // A base wider than the .948 fixed size stretches the arrow through its
+    // MATH-table assembly: the extender from the left edge, the head at the
+    // right edge, the HDW/hd blend giving the stretched box's ascent and
+    // descent.
+    expect(
+        "arrow over xx",
+        &Formula::Over(
+            Box::new(seq(vec![symbol("x"), symbol("x")])),
+            Box::new(operator("\u{2192}")),
+        ),
+        false,
+        1.118,
+        0.9717,
+        0.010,
+        &[
+            ('\u{1d465}', 0.0, 0.0, 1.0),
+            ('\u{1d465}', 0.559, 0.0, 1.0),
+            ('\u{2192}', 0.613, 0.4673, 1.0),
+            ('\u{2192}', 0.0, 0.4673, 1.0),
+        ],
+    );
+}
+
+#[test]
+fn an_accent_over_mtext_uses_no_italic_correction() {
+    // MathJax adds a token's italic correction to the width only for mi and
+    // mo; mtext keeps its bare advance, carries no skew or ic as a base,
+    // and is not an isCharBase token.
+    expect(
+        "hat over mtext f",
+        &Formula::Over(Box::new(text("f")), Box::new(operator("^"))),
+        false,
+        0.307,
+        1.068,
+        0.0,
+        &[('f', 0.0, 0.0, 1.0), ('\u{2c6}', -0.0175, 0.294, 1.0)],
+    );
+    // Two mtext tokens: the next token starts at the advance, with no
+    // italic correction between them (307 + 559 units for mtext f + mi x).
+    expect(
+        "mtext f then x",
+        &seq(vec![text("f"), symbol("x")]),
+        false,
+        0.866,
+        0.713,
+        0.010,
+        &[('f', 0.0, 0.0, 1.0), ('\u{1d465}', 0.307, 0.0, 1.0)],
+    );
+}
+
+/// Collects the heights of every mathbackground panel in a box tree.
+fn background_heights(tree: &logifos_layout::BoxTree) -> Vec<f64> {
+    let mut heights = Vec::new();
+    if let logifos_layout::BoxKind::Background(_) = tree.kind() {
+        heights.push(tree.metrics().height());
+    }
+    for child in tree.children() {
+        heights.extend(background_heights(child.node()));
+    }
+    heights
+}
+
+#[test]
+fn an_accent_over_a_backgrounded_base_raises_its_panel() {
+    // MathJax's CommonMover accent raise mutates the base wrapper's outer
+    // bbox height to x_height, and the base's SVG mathbackground panel is
+    // painted over that bbox: a 2px mspace's panel covers the x-height
+    // (479 units at 1000/em), and the arrow stretches to the 22px base.
+    let base = Formula::Styled {
+        style: PresentationStyle {
+            math_background: Some(logifos_model::MathColor::parse("#0000ff").unwrap()),
+            ..PresentationStyle::default()
+        },
+        content: Box::new(Formula::Space(
+            Some(logifos_model::Length {
+                value: 22.0,
+                unit: logifos_model::LengthUnit::Px,
+            }),
+            Some(logifos_model::Length {
+                value: 2.0,
+                unit: logifos_model::LengthUnit::Px,
+            }),
+            None,
+        )),
+    };
+    let Some((bytes, digest)) = stix() else {
+        eprintln!("STIX Two Math not fetched; skipping backgrounded base raise");
+        return;
+    };
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let laid = layout(
+        &Formula::Over(Box::new(base), Box::new(operator("\u{2192}"))),
+        &mut fonts,
+        options(false),
+    )
+    .unwrap();
+    let metrics = laid.tree.metrics();
+    close_enough(metrics.width() / FS, 1.3172);
+    close_enough(metrics.height() / FS, 0.9718);
+    close_enough(metrics.depth() / FS, 0.0);
+    let heights = background_heights(&laid.tree);
+    assert_eq!(heights.len(), 1, "one background panel");
+    close_enough(heights[0] / FS, 0.479);
 }
