@@ -11,7 +11,7 @@ pub mod speech;
 mod presentation;
 pub use presentation::{
     ColumnAlign, IndentAlign, MathColor, MathDisplay, MathSpace, MathVariant, PresentationStyle,
-    ScriptLevel,
+    ScriptLevel, Visibility,
 };
 
 mod operator_wire;

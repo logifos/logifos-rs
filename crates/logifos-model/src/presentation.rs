@@ -72,6 +72,9 @@ pub struct PresentationStyle {
     /// The mstyle absolute size (Core 3.1.4 mathsize); a percentage
     /// resolves against the inherited size.
     pub math_size: Option<Length>,
+    /// The CSS `visibility` hint a styled subtree carries (logifos#314):
+    /// `hidden` keeps the layout space and removes the painted output.
+    pub visibility: Option<Visibility>,
     /// The mstyle script-size multiplier (Core 3.1.4 scriptsizemultiplier):
     /// each scriptlevel step multiplies the size by this factor instead of
     /// the face's MATH constants.
@@ -84,6 +87,31 @@ pub struct PresentationStyle {
     /// value belongs to the embedding page, so the formula's own box does
     /// not move.
     pub indent_align: Option<IndentAlign>,
+}
+
+/// The CSS `visibility` posture a styled subtree carries (logifos#314).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Visibility {
+    Visible,
+    Hidden,
+}
+
+impl Visibility {
+    /// The CSS spelling the wire carries.
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value.trim().to_ascii_lowercase().as_str() {
+            "visible" => Self::Visible,
+            "hidden" => Self::Hidden,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Visible => "visible",
+            Self::Hidden => "hidden",
+        }
+    }
 }
 
 /// A supported MathML mathvariant spelling, retained for font selection.
@@ -537,6 +565,7 @@ impl PresentationStyle {
             movable_limits: inner.movable_limits.or(self.movable_limits),
             symmetric: inner.symmetric.or(self.symmetric),
             math_size: inner.math_size.or(self.math_size),
+            visibility: inner.visibility.or(self.visibility),
             script_size_multiplier: inner.script_size_multiplier.or(self.script_size_multiplier),
             numerator_align: inner.numerator_align.or(self.numerator_align),
             denominator_align: inner.denominator_align.or(self.denominator_align),
@@ -573,6 +602,7 @@ impl PresentationStyle {
             || self.math_color.is_some()
             || self.math_background.is_some()
             || self.math_size.is_some()
+            || self.visibility.is_some()
             || self.script_level.is_some();
         self != Self::default()
             && !matches!(content, Formula::Styled { .. })

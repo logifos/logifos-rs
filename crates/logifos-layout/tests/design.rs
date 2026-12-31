@@ -874,3 +874,76 @@ fn the_mathjax_profile_places_scripts_like_mathjax() {
     close_enough(laid_multi.glyphs[3].origin.y() - baseline, v);
     close_enough(baseline - laid_multi.glyphs[4].origin.y(), u);
 }
+
+/// MathJax's `length2em` grammar for `mathsize` under the profile (logifos#314):
+/// its point (0.1 em), fixed ex (0.431 em), px per em and percentage of the
+/// inherited size; the default profile keeps CSS units.
+#[test]
+fn the_mathjax_profile_reads_mathsize_in_mathjaxs_length_grammar() {
+    let mut design = Design::new();
+    design.set_profile(logifos_layout::design::Profile::Mathjax);
+    let sized = |value: f64, unit: logifos_model::LengthUnit| Formula::Styled {
+        style: logifos_model::PresentationStyle {
+            math_size: Some(logifos_model::Length { value, unit }),
+            ..logifos_model::PresentationStyle::default()
+        },
+        content: Box::new(symbol("x")),
+    };
+    let mathjax_size = |value: f64, unit: logifos_model::LengthUnit| {
+        laid(&sized(value, unit), Some(design.clone())).glyphs[0].font_size_px
+    };
+    use logifos_model::LengthUnit;
+    close_enough(mathjax_size(1.44, LengthUnit::Em), 1.44 * 18.0);
+    close_enough(mathjax_size(24.0, LengthUnit::Pt), 2.4 * 18.0);
+    close_enough(mathjax_size(2.0, LengthUnit::Ex), 0.862 * 18.0);
+    close_enough(mathjax_size(150.0, LengthUnit::Percent), 1.5 * 18.0);
+    close_enough(
+        mathjax_size(36.0, LengthUnit::Px),
+        36.0 * (0.479 / 8.0) * 18.0,
+    );
+    // The default profile keeps the CSS point (96/72 px).
+    close_enough(
+        laid(&sized(24.0, LengthUnit::Pt), None).glyphs[0].font_size_px,
+        32.0,
+    );
+}
+
+/// A hidden styled subtree keeps its layout space and paints nothing (CSS
+/// `visibility: hidden`, logifos#314).
+#[test]
+fn a_hidden_subtree_keeps_its_space_and_paints_nothing() {
+    let visible = laid(&symbol("x"), None);
+    let hidden = laid(
+        &Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                visibility: Some(logifos_model::Visibility::Hidden),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(symbol("x")),
+        },
+        None,
+    );
+    assert!(hidden.glyphs.is_empty());
+    close_enough(
+        hidden.tree.metrics().width(),
+        visible.tree.metrics().width(),
+    );
+    close_enough(
+        hidden.tree.metrics().total_height(),
+        visible.tree.metrics().total_height(),
+    );
+    // The space survives: a later sibling starts where the hidden box ends.
+    let row = Formula::Sequence(vec![
+        Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                visibility: Some(logifos_model::Visibility::Hidden),
+                ..logifos_model::PresentationStyle::default()
+            },
+            content: Box::new(symbol("x")),
+        },
+        symbol("y"),
+    ]);
+    let laid_row = laid(&row, None);
+    assert_eq!(laid_row.glyphs.len(), 1);
+    close_enough(laid_row.glyphs[0].origin.x(), 10.8);
+}

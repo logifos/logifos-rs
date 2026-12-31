@@ -16,6 +16,22 @@ keywords (pink, burlywood, darksalmon, … — the corpus's mspace and mtable
 length (a unitless number, an empty or whitespace-only value) decodes as
 MathJax's zero extent instead of refusing the document (rs#369).
 
+The MathJax profile's style presentation (logifos#314): the model's
+`PresentationStyle` gains a `visibility` hint (the hint carrier's
+`visibility` key; `hidden` keeps the layout space and removes the painted
+output), and a `mathsize` hint now resolves under the `mathjax` profile in
+MathJax's `length2em` grammar — em/ex (0.431 em)/pt (0.1 em)/pc/mu/px/in/
+cm/mm at MathJax's values, a percentage of the inherited size, and a bare
+number as that many times the inherited size — where the CSS pixel reading
+used before; the named `normal`, `big` and `small` sizes decode to 1 em,
+2 em and 1/sqrt(2) em through the hint carrier. The conversion itself
+(plurimath-rs#108) reads the `mathcolor` / `mathbackground` attributes
+(and the legacy `color` / `background` spellings) on any element, the CSS
+`style` declarations `color`, `background-color`, `font-size`,
+`visibility`, `font-weight` and `font-style`, and `mathsize` on tokens,
+`mspace`, `mstyle` and the root `math`; its release and the boundary pin
+follow.
+
 Receipt-13 (`2026-12-31-conformance-13`, logifos 0.1.17) regenerates the
 scoreboard with the `<mspace>` extents kept through plurimath 0.1.12: the
 profile STIX Two rows move from 2,973 to 3,434 at >= 99 % ink agreement
