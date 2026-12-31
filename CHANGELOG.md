@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+The wire decode's named-colour table now carries the CSS Color 4 colour
+keywords (pink, burlywood, darksalmon, … — the corpus's mspace and mtable
+`mathbackground` values), and an `<mspace>` extent spelling that is not a
+length (a unitless number, an empty or whitespace-only value) decodes as
+MathJax's zero extent instead of refusing the document (rs#369).
+
 Receipt-13 (`2026-12-31-conformance-13`, logifos 0.1.17) regenerates the
 scoreboard with the `<mspace>` extents kept through plurimath 0.1.12: the
 profile STIX Two rows move from 2,973 to 3,434 at >= 99 % ink agreement

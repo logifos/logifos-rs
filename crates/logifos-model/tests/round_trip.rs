@@ -433,7 +433,7 @@ fn plurimaths_color_short_hex_and_stacking_decode() {
     assert_eq!(typed.to_wire().unwrap(), canonical);
     refused(
         &json!({"class": "Math::Function::Color", "fields": {
-            "parameter_one": {"class": "Math::Symbols::Symbol", "fields": {"value": "chartreuse"}},
+            "parameter_one": {"class": "Math::Symbols::Symbol", "fields": {"value": "notacolor"}},
             "parameter_two": symbol("y")}}),
         WireErrorCode::UnsupportedClass,
         "/fields/parameter_one/value",
@@ -1479,7 +1479,7 @@ fn color_and_accent_round_trip() {
         "fields": {
             "parameter_one": {
                 "class": "Math::Function::Text",
-                "fields": {"parameter_one": "chartreuse"}
+                "fields": {"parameter_one": "notacolor"}
             },
             "parameter_two": symbol("x")
         }
@@ -2362,5 +2362,85 @@ fn mspace_named_mathspace_lengths_decode() {
     assert_eq!(
         Formula::try_from(&json!({"class": "Math::Function::Mspace", "fields": {}})).unwrap(),
         Formula::Space(None, None, None)
+    );
+}
+
+#[test]
+fn css_named_colors_decode() {
+    // The corpus's mspace and mtable documents author CSS Color 4 named
+    // colours beyond the basic sixteen (pink, burlywood, darksalmon, ...);
+    // MathJax passes the keyword through, the model resolves it to hex.
+    use logifos_model::{Formula, MathColor, PresentationStyle};
+    for (name, hex) in [
+        ("pink", "#ffc0cb"),
+        ("burlywood", "#deb887"),
+        ("darksalmon", "#e9967a"),
+        ("darkturquoise", "#00ced1"),
+        ("dodgerblue", "#1e90ff"),
+        ("lightcyan", "#e0ffff"),
+        ("tomato", "#ff6347"),
+        ("wheat", "#f5deb3"),
+        ("rebeccapurple", "#663399"),
+    ] {
+        assert_eq!(MathColor::parse(name), MathColor::parse(hex), "{name}");
+        let wire = json!({
+            "class": "Math::Function::Color",
+            "fields": {
+                "parameter_one": {
+                    "class": "Math::Function::Text",
+                    "fields": {"parameter_one": name}
+                },
+                "parameter_two": symbol("x"),
+                "options": {"backgroundcolor": true}
+            }
+        });
+        assert_eq!(
+            Formula::try_from(&wire).unwrap(),
+            Formula::Styled {
+                style: PresentationStyle {
+                    math_background: MathColor::parse(hex),
+                    ..PresentationStyle::default()
+                },
+                content: Box::new(Formula::Symbol("x".into())),
+            },
+            "{name}"
+        );
+    }
+    // The basic keywords keep their values.
+    assert_eq!(MathColor::parse("red"), Some(MathColor::Red));
+    assert_eq!(MathColor::parse("blue"), Some(MathColor::Blue));
+    assert_eq!(MathColor::parse("fuchsia"), MathColor::parse("magenta"));
+    assert_eq!(MathColor::parse("gray"), MathColor::parse("grey"));
+}
+
+#[test]
+fn mspace_non_length_extents_decode_as_zero() {
+    // MathJax's length2em draws a non-length mspace extent (a unitless
+    // number, an empty or whitespace-only value) as zero rather than
+    // refusing the document (rs#369; webkit-mathml tabindex-order.html).
+    use logifos_model::{Formula, Length, LengthUnit};
+    let zero = Some(Length {
+        value: 0.0,
+        unit: LengthUnit::Px,
+    });
+    let wire = json!({
+        "class": "Math::Function::Mspace",
+        "fields": {"width": "1", "height": "  ", "depth": "auto"}
+    });
+    assert_eq!(
+        Formula::try_from(&wire).unwrap(),
+        Formula::Space(zero, zero, zero)
+    );
+    assert_eq!(
+        Formula::try_from(&json!({"class": "Math::Function::Mspace", "fields": {"width": "1px"}}))
+            .unwrap(),
+        Formula::Space(
+            Some(Length {
+                value: 1.0,
+                unit: LengthUnit::Px
+            }),
+            None,
+            None
+        )
     );
 }

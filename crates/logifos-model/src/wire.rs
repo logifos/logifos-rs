@@ -2422,9 +2422,15 @@ fn decode_node(
                 match fields.get(name) {
                     None | Some(Value::Null) => Ok(None),
                     Some(Value::String(spelling)) => {
-                        Ok(Some(crate::Length::parse(spelling).ok_or_else(|| {
-                            refusal(WireErrorCode::InvalidValue, &pointer(&fields_path, name))
-                        })?))
+                        // MathJax's length2em gives a non-length spelling (a
+                        // unitless number, an empty or whitespace-only value)
+                        // the zero extent: the document still renders (rs#369).
+                        Ok(Some(crate::Length::parse(spelling).unwrap_or(
+                            crate::Length {
+                                value: 0.0,
+                                unit: crate::LengthUnit::Px,
+                            },
+                        )))
                     }
                     Some(_) => Err(refusal(
                         WireErrorCode::InvalidValue,
