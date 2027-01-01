@@ -538,6 +538,17 @@ fn model_token_classes(text: &str) -> Vec<&'static str> {
     }
 }
 
+/// Whether the layout's operator gate accepts this spelling: no control
+/// character, and a spelling longer than 16 bytes is symbol text only when
+/// it carries ASCII whitespace (`operator::validate`, rs#408). A long
+/// `<mo>` spelling the gate refuses (an undecoded named entity, a multi-word
+/// operator name) keeps the conversion's plain Symbol and renders as symbol
+/// text, as it did before the token pass.
+fn operator_gate_accepts(text: &str) -> bool {
+    !text.chars().any(char::is_control)
+        && (text.len() <= 16 || text.chars().any(|c| c.is_ascii_whitespace()))
+}
+
 fn plan(source: &[SourceToken], model: &[ModelToken]) -> Plan {
     let mut plan = Plan::default();
     let mut texts: Vec<&str> = Vec::new();
@@ -573,15 +584,17 @@ fn plan(source: &[SourceToken], model: &[ModelToken]) -> Plan {
                 let token = &source[source_index];
                 match (token.tag, model[model_index].kind) {
                     (Tag::Mo, ModelKind::Symbol) => {
-                        plan.decisions.insert(
-                            model_index,
-                            Decision::Symbol {
-                                value: logifos_model::encode_token_text(text),
-                                operator: true,
-                                lspace: token.lspace.clone(),
-                                rspace: token.rspace.clone(),
-                            },
-                        );
+                        if operator_gate_accepts(text) {
+                            plan.decisions.insert(
+                                model_index,
+                                Decision::Symbol {
+                                    value: logifos_model::encode_token_text(text),
+                                    operator: true,
+                                    lspace: token.lspace.clone(),
+                                    rspace: token.rspace.clone(),
+                                },
+                            );
+                        }
                     }
                     (Tag::Mn, ModelKind::Number) => {
                         let hyphen = token.text.starts_with('-');
@@ -627,9 +640,10 @@ fn plan(source: &[SourceToken], model: &[ModelToken]) -> Plan {
                     // only an authored spacing changes it (the cell's
                     // spelling is then carried on a plain Symbol so the
                     // hints have a token to ride).
-                    if model[model_index].class.starts_with(CLASS_SPACE_PREFIX)
-                        && token.lspace.is_none()
-                        && token.rspace.is_none()
+                    if !operator_gate_accepts(text)
+                        || (model[model_index].class.starts_with(CLASS_SPACE_PREFIX)
+                            && token.lspace.is_none()
+                            && token.rspace.is_none())
                     {
                         continue;
                     }
@@ -886,5 +900,15 @@ mod tests {
         assert!(takes_identifier_italic('\u{2202}'));
         assert!(!takes_identifier_italic('1'));
         assert!(!takes_identifier_italic(','));
+    }
+
+    #[test]
+    fn the_operator_gate_keeps_long_spellings_as_plain_symbols() {
+        assert!(operator_gate_accepts("+"));
+        assert!(operator_gate_accepts("RenderMathMLOper"));
+        assert!(operator_gate_accepts("there exists"));
+        assert!(!operator_gate_accepts("RenderMathMLOperator"));
+        assert!(!operator_gate_accepts("&DoubleVerticalBar;"));
+        assert!(!operator_gate_accepts("a\u{1}b"));
     }
 }

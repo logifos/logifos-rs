@@ -308,3 +308,39 @@ fn operator_forms_and_the_mod_function_order_match_mathjax() {
         ),
     ]);
 }
+
+#[test]
+fn long_mo_spellings_render_as_symbol_text_without_the_budget_gate() {
+    // rs#408: the layout's operator gate refuses a spelling over 16 bytes
+    // without whitespace with RESOURCE_LIMIT. The source pass leaves such
+    // an `<mo>` as the conversion's plain Symbol, so it renders as symbol
+    // text as it did before the token pass (0.1.23's viewBox; the `|` fence
+    // is centred on the axis under the mathjax profile).
+    let double_bar = "<math><mo stretchy=\"true\">&DoubleVerticalBar;</mo></math>";
+    let model = parse_with(double_bar, Some("mathjax"));
+    let token = first_token(&model);
+    assert_eq!(token["class"], json!("Math::Symbols::Symbol"));
+    assert!(token["fields"].get("options").is_none());
+
+    let overflow = "<math> <mo style=\"overflow: auto\">|</mo> <mo style=\"overflow: auto\">RenderMathMLOperator</mo> </math>";
+    let model = parse_with(overflow, Some("mathjax"));
+    let token = &model["fields"]["value"][1];
+    assert_eq!(token["class"], json!("Math::Symbols::Symbol"));
+    assert_eq!(token["fields"]["value"], json!("RenderMathMLOperator"));
+    assert!(token["fields"].get("options").is_none());
+
+    // The model assertions above hold without the grading face; the
+    // geometry checks draw on it and skip when it is not fetched.
+    let Some(svg) = render(double_bar) else {
+        println!("skipping: the grading font is not fetched");
+        return;
+    };
+    let box_ = view_box(&svg);
+    assert!((box_[2] - 159.75).abs() < 0.002, "width {}", box_[2]);
+    assert!((box_[3] - 15.084).abs() < 0.002, "height {}", box_[3]);
+
+    let svg = render(overflow).expect("the overflow-crash row renders");
+    let box_ = view_box(&svg);
+    assert!((box_[2] - 196.272).abs() < 0.002, "width {}", box_[2]);
+    assert!((box_[3] - 16.794).abs() < 0.002, "height {}", box_[3]);
+}
