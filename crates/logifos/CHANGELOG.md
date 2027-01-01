@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Move the conversion boundary to plurimath 0.1.13 (presentation attributes and CSS style declarations)
+- Line breaking for inline math and the display-overflow policies (rs#286, rs#362)
 - MathJax profile: malformed and empty MathML recovery into the merror box (rs#315)
 - MathJax profile: integral and sum script/limit placement from the source (rs#313)
 - Speech narration follows MathJax ClearSpeak rules; add Euro Braille (rs#364)

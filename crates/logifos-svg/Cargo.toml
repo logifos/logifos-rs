@@ -13,7 +13,7 @@ keywords = ["svg", "math", "rendering", "typesetting"]
 categories = ["rendering", "text-processing"]
 
 [dependencies]
-logifos-layout = { path = "../logifos-layout", version = "0.1.22" }
+logifos-layout = { path = "../logifos-layout", version = "0.1.23" }
 
 [dev-dependencies]
 xmlparser = "=0.13.6"
