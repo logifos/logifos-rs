@@ -9,7 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-plurimath = { git = "https://github.com/plurimath/plurimath-rs", rev = "08e819ca878a63a15f5ac5bc673c5c6b401a1e8f", default-features = false, features = ["facade"] }
+plurimath = { git = "https://github.com/plurimath/plurimath-rs", rev = "28645469bfc851b041fb9cdd2b9b7e3a1a265833", default-features = false, features = ["facade"] }
 logifos-json = { path = "../logifos-json" }
 logifos = { path = "../logifos" }
 logifos-layout = { path = "../logifos-layout" }
