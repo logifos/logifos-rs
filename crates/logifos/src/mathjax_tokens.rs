@@ -376,6 +376,16 @@ fn collect_model_tokens(value: &Value, in_variant: bool, out: &mut Vec<ModelToke
                 return;
             }
             let variant = in_variant || is_variant_wrapper(map);
+            // A folded fence's delimiters are synthetic operator nodes: the
+            // wire decode reads them as bare spellings and refuses a styled
+            // delimiter (and the source's own `<mo>` elements are the row's
+            // tokens), so the walk descends only into the fenced content.
+            if is_fenced(map) {
+                if let Some(content) = fenced_content(map) {
+                    collect_model_tokens(content, variant, out);
+                }
+                return;
+            }
             for key in ordered_keys(map) {
                 if let Some(child) = map.get(&key) {
                     collect_model_tokens(child, variant, out);
@@ -448,18 +458,6 @@ fn bare_function_token(fields: Option<&Map<String, Value>>) -> bool {
 /// `parameter_two` and the script (index) in `parameter_one`.
 fn ordered_keys(map: &Map<String, Value>) -> Vec<String> {
     let class = map.get("class").and_then(Value::as_str).unwrap_or("");
-    // A folded fence's delimiters are synthetic operator nodes: the wire
-    // decode reads them as bare spellings and refuses a styled delimiter
-    // (and the source's own `<mo>` elements are the row's tokens), so the
-    // walk descends only into the fenced content.
-    if class == "Math::Function::Fenced" {
-        let content = map.get("parameter_two");
-        return if content.is_some_and(|value| value.is_object() || value.is_array()) {
-            vec!["parameter_two".to_owned()]
-        } else {
-            Vec::new()
-        };
-    }
     let swapped = matches!(
         class,
         "Math::Function::Underset" | "Math::Function::Overset" | "Math::Function::Root"
@@ -483,6 +481,21 @@ fn ordered_keys(map: &Map<String, Value>) -> Vec<String> {
         .collect();
     keys.sort_by(|left, right| rank(left).cmp(&rank(right)).then_with(|| left.cmp(right)));
     keys.into_iter().cloned().collect()
+}
+
+/// Whether a model node is a folded fence (`Math::Function::Fenced`).
+fn is_fenced(map: &Map<String, Value>) -> bool {
+    map.get("class").and_then(Value::as_str) == Some("Math::Function::Fenced")
+}
+
+/// A folded fence's content (`fields.parameter_two`), the only part of the
+/// node whose tokens the source's own elements correspond to.
+fn fenced_content(map: &Map<String, Value>) -> Option<&Value> {
+    let content = map
+        .get("fields")
+        .and_then(Value::as_object)
+        .and_then(|fields| fields.get("parameter_two"))?;
+    (content.is_object() || content.is_array()).then_some(content)
 }
 
 /// The model classes a source spelling resolves to: the operator table's
@@ -692,6 +705,18 @@ fn apply_plan(value: &mut Value, plan: &Plan, index: &mut usize) {
                 }
                 return;
             }
+            if is_fenced(map) {
+                if let Some(content) = map
+                    .get_mut("fields")
+                    .and_then(Value::as_object_mut)
+                    .and_then(|fields| fields.get_mut("parameter_two"))
+                {
+                    if content.is_object() || content.is_array() {
+                        apply_plan(content, plan, index);
+                    }
+                }
+                return;
+            }
             let keys = ordered_keys(map);
             for key in keys {
                 if let Some(child) = map.get_mut(&key) {
@@ -824,6 +849,34 @@ mod tests {
                 (Tag::Mi, "y", None, None),
             ]
         );
+    }
+
+    #[test]
+    fn fenced_rows_rewrite_their_content_tokens() {
+        let mut model = json!({
+            "class": "Math::Formula",
+            "fields": {"value": [{
+                "class": "Math::Function::Fenced",
+                "fields": {
+                    "parameter_one": {
+                        "class": "Math::Symbols::Paren::Lround",
+                        "fields": {"value": null}
+                    },
+                    "parameter_two": [{
+                        "class": "Math::Number",
+                        "fields": {"value": "-1"}
+                    }],
+                    "parameter_three": {
+                        "class": "Math::Symbols::Paren::Rround",
+                        "fields": {"value": null}
+                    }
+                }
+            }]}
+        });
+        let source = "<math><mrow><mo>(</mo><mn>-1</mn><mo>)</mo></mrow></math>";
+        apply(source, &mut model);
+        let content = &model["fields"]["value"][0]["fields"]["parameter_two"][0];
+        assert_eq!(content["fields"]["value"], json!("&#x2212;1"));
     }
 
     #[test]
