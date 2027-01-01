@@ -431,12 +431,12 @@ fn plurimaths_color_short_hex_and_stacking_decode() {
     assert_eq!(typed, Formula::try_from(&canonical).unwrap());
     // The writer emits the canonical shape.
     assert_eq!(typed.to_wire().unwrap(), canonical);
-    refused(
-        &json!({"class": "Math::Function::Color", "fields": {
+    assert_eq!(
+        Formula::try_from(&json!({"class": "Math::Function::Color", "fields": {
             "parameter_one": {"class": "Math::Symbols::Symbol", "fields": {"value": "notacolor"}},
-            "parameter_two": symbol("y")}}),
-        WireErrorCode::UnsupportedClass,
-        "/fields/parameter_one/value",
+            "parameter_two": symbol("y")}}))
+        .unwrap(),
+        Formula::Symbol("y".into())
     );
 
     // Plurimath stacks the font style outside the row's displaystyle; the
@@ -1473,7 +1473,8 @@ fn color_and_accent_round_trip() {
         }
     });
     round_trips(&colored);
-    // An unknown color name refuses rather than re-coercing.
+    // An unmapped color name paints nothing in MathJax (CSS ignores the
+    // invalid fill, rs#402): the wrapper decodes as its content.
     let unknown = json!({
         "class": "Math::Function::Color",
         "fields": {
@@ -1484,11 +1485,7 @@ fn color_and_accent_round_trip() {
             "parameter_two": symbol("x")
         }
     });
-    refused(
-        &unknown,
-        WireErrorCode::UnsupportedClass,
-        "/fields/parameter_one/parameter_one",
-    );
+    decodes_to(&unknown, &Formula::Symbol("x".into()), &symbol("x"));
 
     // Accent rides the under/over construct's options hash.
     let accented = json!({
@@ -2685,4 +2682,77 @@ fn labeled_rows_split_their_label_and_the_mathjax_table_options_round_trip() {
         })
     );
     round_trips(&wire);
+}
+
+#[test]
+fn rgb_and_rgba_colors_decode_and_spell() {
+    use logifos_model::{Formula, MathColor, PresentationStyle};
+    assert_eq!(
+        MathColor::parse("rgb(0, 0, 255)"),
+        Some(MathColor::Hex(0x0000ff))
+    );
+    assert_eq!(
+        MathColor::parse("rgb(100%, 0%, 0%)"),
+        Some(MathColor::Hex(0xff0000))
+    );
+    let blue = MathColor::parse("rgba(0, 0, 255, 0.4)").unwrap();
+    assert_eq!(blue, MathColor::Rgba(0x0000ff, 102));
+    assert_eq!(blue.spelling(), "rgba(0, 0, 255, 0.4)");
+    assert_eq!(MathColor::parse(&blue.spelling()), Some(blue));
+    assert_eq!(
+        MathColor::parse("rgba(0, 0, 255, 1)"),
+        Some(MathColor::Hex(0x0000ff))
+    );
+    assert_eq!(
+        MathColor::parse("rgba(0,0,255,50%)"),
+        Some(MathColor::Rgba(0x0000ff, 128))
+    );
+    assert_eq!(
+        MathColor::parse("rgb(0 0 300)"),
+        Some(MathColor::Hex(0x0000ff))
+    );
+    assert_eq!(MathColor::parse("rgba(0, 0, 255)"), None);
+    assert_eq!(MathColor::parse("rgb(0, 0)"), None);
+    // The hint carrier and the Color wrapper carry the alpha colour; an
+    // unmapped hint is dropped, as MathJax leaves the fill to CSS.
+    let styled = json!({"class": "Math::Formula::Styled", "fields": {
+        "hints": {"mathbackground": "rgba(0, 0, 255, 0.4)"},
+        "value": [symbol("x")]
+    }});
+    assert_eq!(
+        Formula::try_from(&styled).unwrap(),
+        Formula::Styled {
+            style: PresentationStyle {
+                math_background: Some(MathColor::Rgba(0x0000ff, 102)),
+                ..PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+    let dropped = json!({"class": "Math::Formula::Styled", "fields": {
+        "hints": {"mathbackground": "quagmire"},
+        "value": [symbol("x")]
+    }});
+    assert_eq!(
+        Formula::try_from(&dropped).unwrap(),
+        Formula::Styled {
+            style: PresentationStyle::default(),
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
+    let wrapped = json!({"class": "Math::Function::Color", "fields": {
+        "parameter_one": {"class": "Math::Function::Text", "fields": {"parameter_one": "rgba(0, 255, 0, 0.4)"}},
+        "parameter_two": symbol("x"),
+        "options": {"backgroundcolor": true}
+    }});
+    assert_eq!(
+        Formula::try_from(&wrapped).unwrap(),
+        Formula::Styled {
+            style: PresentationStyle {
+                math_background: Some(MathColor::Rgba(0x00ff00, 102)),
+                ..PresentationStyle::default()
+            },
+            content: Box::new(Formula::Symbol("x".into())),
+        }
+    );
 }

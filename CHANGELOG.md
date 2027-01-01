@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+The wire decode accepts CSS `rgb()`/`rgba()` colour spellings — a new
+`MathColor::Rgba(rgb, alpha)` carried to the SVG fill as `rgba(r, g, b, a)` —
+and an unmapped colour spelling on a `Color` wrapper or a `mathcolor`/
+`mathbackground` hint is ignored (MathJax draws the default ink where CSS
+ignores the invalid fill) instead of refusing the document (rs#402).
+
 Receipt-19 (`2027-01-01-conformance-19`, logifos 0.1.23) regenerates the
 scoreboard with the conversion boundary on plurimath 0.1.13 (presentation
 attributes and CSS style declarations; plurimath-rs#108, #109) and the

@@ -674,6 +674,9 @@ fn glyph_layer(glyphs: &[PlacedGlyph], reuse: bool) -> Result<String, SvgError> 
             Some(MathColor::Red) => " fill=\"#ff0000\"",
             Some(MathColor::Blue) => " fill=\"#0000ff\"",
             Some(MathColor::Hex(value)) => format!(" fill=\"#{value:06x}\"").leak() as &'static str,
+            Some(color @ MathColor::Rgba(..)) => {
+                format!(" fill=\"{}\"", color.spelling()).leak() as &'static str
+            }
             None => "",
         };
         if reuse {
