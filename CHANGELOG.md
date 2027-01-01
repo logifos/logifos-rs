@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+The conversion boundary moves to plurimath 0.1.13: the MathML reader reads
+presentation attributes (`mathcolor`, `mathbackground`, the legacy
+`color`/`background`) and CSS `style` declarations (`color`, `background`,
+`font-size`, `visibility`) into the Formula model's presentation hints, skips
+the styled wrapper on structural table and stack rows, and keeps
+`mathvariant` on `mrow` with a single background wrap (plurimath-rs#108,
+#109); the engine's hint decode and layout already apply them (rs#314,
+rs#326). The pinned revision is plurimath-rs
+`28645469bfc851b041fb9cdd2b9b7e3a1a265833` (crates.io 0.1.13); the
+`FORMULA_CONTRACT` digest of `plurimath/src/model.rs` is unchanged.
+
 Under the `mathjax` profile a root row can break at MathJax 4.1.3's inline
 break opportunities and an overflowing formula follows MathJax 4's
 `displayOverflow` policy (rs#286, rs#362). The design gains `line_breaking`
