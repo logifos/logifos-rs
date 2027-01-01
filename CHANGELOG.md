@@ -48,6 +48,34 @@ identifier class (rs#357): the profile STIX Two rows move from 3,434 to
 1,774 / 128 / 3,813 (median ink 0.4247) and the own-font profile median
 moves 0.5759 to 0.5651.
 
+Under the `mathjax` profile `mtable` geometry follows MathJax 4.1.3's
+table vocabulary beyond the `frame`, `rowlines` and `columnlines` the
+conversion carries (rs#358): a source pass reads the table's own
+`rowspacing`, `columnspacing`, `columnalign`, `rowalign`, `width`,
+`columnwidth` (auto, fit, length and percent), `equalrows`,
+`equalcolumns`, `align` (top/bottom/center/baseline/axis, with an
+optional 1-based or negative row), `framespacing`, `displaystyle`, `side`,
+`minlabelspacing`, and the `indentalign`/`indentshift` inherited from
+`<math>`/`<mstyle>`, into the model's table options; the inheritance
+covers every table default attribute, while `displaystyle` and
+`indentalign`/`indentshift` on the table element itself stay unread as in
+MathJax. The conversion's separator cells for `solid` columnlines are
+removed now that the layout draws the rules. A cell's own `columnalign`
+or `rowalign` (or a row's) that differs from its column or row rides a
+cell hint. A cell's box-tree content — a `mathbackground` panel, a
+fraction bar, a rule — is now placed relative to its row in the stack
+instead of at a table-absolute offset, so later rows no longer double
+their row offset. Fixed widths distribute their leftover over `fit`
+columns (or `auto` columns when no `fit` column exists), `columnwidth`
+entries and equal rows/columns are honoured, a concrete `width`
+attribute sets the canvas, and an authored `framespacing` replaces the
+0.4 em / 0.5 ex default. `mlabeledtr` rows decode their label outside the
+grid (`TableStyle.labels`) and lay it out on `side`, the widest label
+plus `minlabelspacing` from the grid: inline tables pay the margin on the
+label's side only, display-block tables centre the grid between two
+margins and move it by `indentshift` inside that canvas. The default
+profile's layout and output are unchanged.
+
 Under the `mathjax` profile an inline integral sign is MathJax's
 single-character `<mi>`: a bare `Math::Function::Int`/`Oint` token in
 inline style is an ordinary identifier atom — no operator-class spacing

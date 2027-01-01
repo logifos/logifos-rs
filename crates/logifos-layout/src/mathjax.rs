@@ -48,6 +48,9 @@ pub(crate) const FRAMESPACING_Y: f64 = 0.5 * MATHML_EX;
 pub(crate) const STRUT_H: f64 = 0.75;
 pub(crate) const STRUT_D: f64 = 0.25;
 
+/// MathJax's `minlabelspacing` default for `mlabeledtr` labels, in em.
+pub(crate) const MINLABELSPACING: f64 = 0.8;
+
 /// MathJax's `length2em` in em for a model length: `em`, `ex` (0.431 em),
 /// `pt` (0.1 em, TeX point), `pc` (1.2 em), `px`/`in`/`cm`/`mm`/`q` at the
 /// canon page's 16.7015 px/em (16 px em, ex factor 0.5, x_height 0.479), and

@@ -2601,3 +2601,88 @@ fn a_hint_carrier_over_a_styled_wrapper_flattens_into_one_styled() {
         }
     );
 }
+
+#[test]
+fn labeled_rows_split_their_label_and_the_mathjax_table_options_round_trip() {
+    let td = |content: Value| json!({"class": "Math::Function::Td", "fields": {"parameter_one": [content]}});
+    let wire = json!({"class": "Math::Function::Table", "fields": {
+        "value": [
+            {"class": "Math::Function::Mlabeledtr", "fields": {"parameter_one": [
+                td(symbol("1")), td(symbol("x"))
+            ]}},
+            {"class": "Math::Function::Tr", "fields": {"parameter_one": [td(symbol("y"))]}}
+        ],
+        "options": {
+            "columnalign": "left right", "rowalign": "top center",
+            "rowspacing": "4pt", "columnspacing": "1em", "width": "10em",
+            "side": "left", "displaystyle": "true", "columnwidth": "2em auto",
+            "equalrows": "true", "equalcolumns": "false", "align": "axis -1",
+            "framespacing": "1em 2em", "minlabelspacing": "2em",
+            "indentalign": "left", "indentshift": "100px"
+        }
+    }});
+    let typed = Formula::try_from(&wire).unwrap();
+    let Formula::Table(rows, style) = &typed else {
+        panic!("expected a table");
+    };
+    // The label is not a grid cell: the row keeps its one data column.
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].len(), 1);
+    assert_eq!(rows[1].len(), 1);
+    assert_eq!(
+        style.labels,
+        vec![
+            Some(Formula::Sequence(vec![Formula::Symbol("1".into())])),
+            None,
+        ]
+    );
+    assert_eq!(style.displaystyle, Some(true));
+    assert_eq!(
+        style.column_width,
+        vec![
+            logifos_model::ColumnWidth::Length(logifos_model::Length {
+                value: 2.0,
+                unit: logifos_model::LengthUnit::Em,
+            }),
+            logifos_model::ColumnWidth::Auto,
+        ]
+    );
+    assert_eq!(style.equal_rows, Some(true));
+    assert_eq!(style.equal_columns, Some(false));
+    assert_eq!(
+        style.align,
+        Some(logifos_model::TableAlign {
+            vertical: logifos_model::TableVerticalAlign::Axis,
+            row: Some(-1),
+        })
+    );
+    assert_eq!(
+        style.frame_spacing,
+        vec![
+            logifos_model::Length {
+                value: 1.0,
+                unit: logifos_model::LengthUnit::Em,
+            },
+            logifos_model::Length {
+                value: 2.0,
+                unit: logifos_model::LengthUnit::Em,
+            },
+        ]
+    );
+    assert_eq!(
+        style.min_label_spacing,
+        Some(logifos_model::Length {
+            value: 2.0,
+            unit: logifos_model::LengthUnit::Em,
+        })
+    );
+    assert_eq!(style.indent_align, Some(logifos_model::IndentAlign::Left));
+    assert_eq!(
+        style.indent_shift,
+        Some(logifos_model::Length {
+            value: 100.0,
+            unit: logifos_model::LengthUnit::Px,
+        })
+    );
+    round_trips(&wire);
+}

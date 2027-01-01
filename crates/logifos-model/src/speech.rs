@@ -256,7 +256,7 @@ fn narrated(formula: &Formula, path: &str) -> Option<Reading> {
             reading.append(read(index, &child(path, 1))?);
             Some(reading)
         }
-        Formula::Table(rows, _) => {
+        Formula::Table(rows, style) => {
             if rows.is_empty() || rows.iter().all(|row| row.is_empty()) {
                 return Some(Reading::words("an empty matrix"));
             }
@@ -272,8 +272,15 @@ fn narrated(formula: &Formula, path: &str) -> Option<Reading> {
                 let row_path = child(path, index);
                 let mut reading = Reading::default();
                 let mut audible = false;
+                // A labelled row reads its label before its cells.
+                let label = style.labels.get(index).and_then(Option::as_ref);
+                if let Some(part) = label.and_then(|label| read(label, &child(&row_path, 0))) {
+                    reading.append(part);
+                    audible = true;
+                }
+                let offset = usize::from(label.is_some());
                 for (column, cell) in row.iter().enumerate() {
-                    if let Some(part) = read(cell, &child(&row_path, column)) {
+                    if let Some(part) = read(cell, &child(&row_path, column + offset)) {
                         if audible {
                             reading.push_str(", ");
                         }

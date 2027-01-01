@@ -571,6 +571,17 @@ pub fn apply_mathjax_display(source: &str, model: &mut Value) {
     apply_displaystyle(model, mathjax_display(source));
 }
 
+/// Writes the MathML source's `mtable` attributes into a wire model
+/// (rs#358): the conversion carries only `frame`, `rowlines` and
+/// `columnlines`, so the rest of MathJax's table vocabulary — including
+/// the attributes inherited from `<math>`/`<mstyle>` ancestors, the
+/// per-row and per-cell alignments, and the removal of the conversion's
+/// columnline separator cells — is applied here. The wire's `parse` runs
+/// it for a MathML request whose design profile is `mathjax`.
+pub fn apply_mathjax_tables(source: &str, model: &mut Value) {
+    crate::mathjax_tables::apply(source, model);
+}
+
 fn apply_displaystyle(node: &mut Value, display: bool) {
     match node {
         Value::Array(items) => {

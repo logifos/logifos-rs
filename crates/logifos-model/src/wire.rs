@@ -5,9 +5,9 @@ use std::fmt;
 use serde_json::{json, Map, Value};
 
 use crate::{
-    CarryCell, CarryLocation, ColumnAlign, Crossout, Formula, LineBreakStyle, LongDivStyle,
-    LongDivision, MathColor, MathDisplay, MathVariant, PresentationStyle, StackAlign, StackRow,
-    TableLines, TableStyle,
+    CarryCell, CarryLocation, ColumnAlign, ColumnWidth, Crossout, Formula, LineBreakStyle,
+    LongDivStyle, LongDivision, MathColor, MathDisplay, MathVariant, PresentationStyle, StackAlign,
+    StackRow, TableAlign, TableLines, TableStyle,
 };
 
 /// Immutable upstream definition identity; this is Rust source, not a JSON schema.
@@ -1932,7 +1932,7 @@ fn decode_node(
             let mut aligns = Vec::with_capacity(rows.len());
             for (row_index, row) in rows.iter().enumerate() {
                 let row_path = pointer(&value_path, &row_index.to_string());
-                let (cells, row_aligns) = decode_tr(row, &row_path, depth + 1, budget)?;
+                let (cells, row_aligns, _labeled) = decode_tr(row, &row_path, depth + 1, budget)?;
                 table.push(cells);
                 aligns.push(row_aligns);
             }
@@ -2640,7 +2640,7 @@ fn decode_node(
                 .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &rows_path))?;
             let mut table = Vec::with_capacity(rows.len());
             for (index, row) in rows.iter().enumerate() {
-                let (cells, _) = decode_tr(
+                let (cells, _, _) = decode_tr(
                     row,
                     &pointer(&rows_path, &index.to_string()),
                     depth + 1,
@@ -2784,7 +2784,7 @@ fn decode_node(
                 }
                 let mut table = Vec::with_capacity(rows.len());
                 for (index, row) in rows.iter().enumerate() {
-                    let (cells, _) = decode_tr(
+                    let (cells, _, _) = decode_tr(
                         row,
                         &pointer(&rows_path, &index.to_string()),
                         depth + 1,
@@ -2890,6 +2890,55 @@ fn decode_node(
                         }
                         ("side", Some("left")) => style.side = Some(crate::LabelSide::Left),
                         ("side", Some("right")) => style.side = Some(crate::LabelSide::Right),
+                        // MathJax's remaining mtable vocabulary (rs#358): the
+                        // source-side hint pass writes these from the MathML
+                        // attributes the conversion leaves out.
+                        ("displaystyle", Some("true")) => style.displaystyle = Some(true),
+                        ("displaystyle", Some("false")) => style.displaystyle = Some(false),
+                        ("columnwidth", Some(list)) => {
+                            for word in list.split_whitespace() {
+                                style.column_width.push(ColumnWidth::parse(word).ok_or_else(
+                                    || refusal(WireErrorCode::InvalidValue, &key_path),
+                                )?);
+                            }
+                        }
+                        ("equalrows", Some("true")) => style.equal_rows = Some(true),
+                        ("equalrows", Some("false")) => style.equal_rows = Some(false),
+                        ("equalcolumns", Some("true")) => style.equal_columns = Some(true),
+                        ("equalcolumns", Some("false")) => style.equal_columns = Some(false),
+                        ("align", Some(value)) => {
+                            style.align =
+                                Some(TableAlign::parse(value).ok_or_else(|| {
+                                    refusal(WireErrorCode::InvalidValue, &key_path)
+                                })?);
+                        }
+                        ("framespacing", Some(list)) => {
+                            for word in list.split_whitespace() {
+                                style
+                                    .frame_spacing
+                                    .push(crate::Length::parse(word).ok_or_else(|| {
+                                        refusal(WireErrorCode::InvalidValue, &key_path)
+                                    })?);
+                            }
+                        }
+                        ("minlabelspacing", Some(value)) => {
+                            style.min_label_spacing =
+                                Some(crate::Length::parse(value).ok_or_else(|| {
+                                    refusal(WireErrorCode::InvalidValue, &key_path)
+                                })?);
+                        }
+                        ("indentalign", Some(value)) => {
+                            style.indent_align =
+                                Some(crate::IndentAlign::parse(value).ok_or_else(|| {
+                                    refusal(WireErrorCode::UnsupportedField, &key_path)
+                                })?);
+                        }
+                        ("indentshift", Some(value)) => {
+                            style.indent_shift =
+                                Some(crate::Length::parse(value).ok_or_else(|| {
+                                    refusal(WireErrorCode::InvalidValue, &key_path)
+                                })?);
+                        }
                         _ => {
                             return Err(refusal(WireErrorCode::UnsupportedField, &key_path));
                         }
@@ -2902,11 +2951,71 @@ fn decode_node(
                 .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &value_path))?;
             let mut table = Vec::with_capacity(rows.len());
             let mut aligns = Vec::with_capacity(rows.len());
+            let mut labels = Vec::with_capacity(rows.len());
             for (row_index, row) in rows.iter().enumerate() {
                 let row_path = pointer(&value_path, &row_index.to_string());
-                let (row_cells, row_aligns) = decode_tr(row, &row_path, depth + 1, budget)?;
+                let (mut row_cells, mut row_aligns, labeled) =
+                    decode_tr(row, &row_path, depth + 1, budget)?;
+                // A labelled row's first cell is its label, outside the
+                // grid (rs#358).
+                let label = if labeled && !row_cells.is_empty() {
+                    row_aligns.remove(0);
+                    Some(row_cells.remove(0))
+                } else {
+                    None
+                };
                 table.push(row_cells);
                 aligns.push(row_aligns);
+                labels.push(label);
+            }
+            if labels.iter().any(Option::is_some) {
+                style.labels = labels;
+            }
+            // A cell's own columnalign (rs#358): where it differs from the
+            // column alignment the table carries, MathJax aligns that cell
+            // alone, so the alignment rides a Styled wrapper on the cell
+            // (the layout reads it beside the node) rather than lifting
+            // into the whole column.
+            for (row, row_aligns) in table.iter_mut().zip(aligns.iter()) {
+                for (column, (cell, align)) in row.iter_mut().zip(row_aligns.iter()).enumerate() {
+                    let Some(align) = *align else { continue };
+                    let inherited = style
+                        .column_align
+                        .get(column)
+                        .or_else(|| style.column_align.last())
+                        .copied()
+                        .unwrap_or(ColumnAlign::Center);
+                    if align == inherited {
+                        continue;
+                    }
+                    let content = std::mem::replace(cell, Formula::Sequence(Vec::new()));
+                    *cell = match content {
+                        Formula::Styled {
+                            style: existing,
+                            content,
+                        } if existing
+                            == PresentationStyle {
+                                row_align: existing.row_align,
+                                ..PresentationStyle::default()
+                            } =>
+                        {
+                            Formula::Styled {
+                                style: PresentationStyle {
+                                    column_align: Some(align),
+                                    ..existing
+                                },
+                                content,
+                            }
+                        }
+                        other => Formula::Styled {
+                            style: PresentationStyle {
+                                column_align: Some(align),
+                                ..PresentationStyle::default()
+                            },
+                            content: Box::new(other),
+                        },
+                    };
+                }
             }
             Ok(fence_row(fences, Formula::Table(table, style)))
         }
@@ -3018,13 +3127,20 @@ fn decode_node(
     }
 }
 
-/// Decodes one `Math::Function::Tr` row of cells into its cell formulas.
+/// One decoded table row: its cells, its per-cell column alignments, and
+/// whether the row is labelled (`mlabeledtr`, whose first cell is the
+/// label).
+type DecodedRow = (Vec<Formula>, Vec<Option<ColumnAlign>>, bool);
+
+/// Decodes one `Math::Function::Tr` row of cells into its cell formulas,
+/// their per-cell column alignments, and whether the row is labelled
+/// (`mlabeledtr`, whose first cell is the label).
 fn decode_tr(
     value: &Value,
     path: &str,
     depth: usize,
     budget: &mut Budget,
-) -> Result<(Vec<Formula>, Vec<Option<ColumnAlign>>), WireError> {
+) -> Result<DecodedRow, WireError> {
     let row = value
         .as_object()
         .ok_or_else(|| refusal(WireErrorCode::InvalidValue, path))?;
@@ -3034,7 +3150,7 @@ fn decode_tr(
     if class != "Math::Function::Tr" && class != "Math::Function::Mlabeledtr" {
         // A malformed table row position holding a bare node is one cell.
         let cell = decode_value(value, path, depth + 1, budget)?;
-        return Ok((vec![cell], vec![None]));
+        return Ok((vec![cell], vec![None], false));
     }
     let labeled = class == "Math::Function::Mlabeledtr";
     let fields_path = pointer(path, "fields");
@@ -3142,7 +3258,7 @@ fn decode_tr(
         out.push(cell);
         aligns.push(align);
     }
-    Ok((out, aligns))
+    Ok((out, aligns, labeled))
 }
 
 /// Plurimath's mstack conversion: `parameter_one` carries the stack rows
@@ -3281,6 +3397,93 @@ fn spaced_token_node(
         }),
         None => node,
     })
+}
+
+/// One table cell's `Td` fields and the cell-scoped alignments its wrapper
+/// carried: a cell scoped to only its column alignment lifts into the
+/// table's per-column list; a rowalign override rides the Td's options map
+/// (rs#161).
+type EncodedCell = (
+    Map<String, Value>,
+    Option<ColumnAlign>,
+    Option<crate::RowAlign>,
+);
+
+fn encode_table_cell(
+    cell: &Formula,
+    path: &str,
+    depth: usize,
+    budget: &mut Budget,
+) -> Result<EncodedCell, WireError> {
+    let content_path = pointer(path, "fields/parameter_one");
+    // Core 3.5: a cell's own alignments override its column's and row's.
+    let (cell, cell_align, cell_row_align) = match cell {
+        Formula::Styled {
+            style:
+                style @ crate::PresentationStyle {
+                    column_align,
+                    row_align: row_align @ Some(_),
+                    ..
+                },
+            content,
+        } if *style
+            == crate::PresentationStyle {
+                column_align: style.column_align,
+                row_align: style.row_align,
+                ..crate::PresentationStyle::default()
+            } =>
+        {
+            // A rowalign-carrying wrapper rides the Td's options; its
+            // columnalign still lifts into the table's per-column list.
+            (content.as_ref(), *column_align, *row_align)
+        }
+        Formula::Styled {
+            style:
+                style @ crate::PresentationStyle {
+                    column_align: Some(align),
+                    row_align: None,
+                    ..
+                },
+            content,
+        } if *style
+            == crate::PresentationStyle {
+                column_align: style.column_align,
+                row_align: None,
+                ..crate::PresentationStyle::default()
+            } =>
+        {
+            (content.as_ref(), Some(*align), None)
+        }
+        other => (other, None, None),
+    };
+    // A cell's content is the mtd's child list: a Sequence crosses as its
+    // members, any other node as a one-member list (a bare token under an
+    // aligned mtd included).
+    let members: Vec<&Formula> = match cell.sequence() {
+        Some(items) => items.iter().collect(),
+        None => vec![cell],
+    };
+    let mut children = Vec::with_capacity(members.len());
+    for (child_index, child) in members.iter().enumerate() {
+        children.push(encode_node(
+            child,
+            &pointer(&content_path, &child_index.to_string()),
+            depth + 1,
+            budget,
+        )?);
+    }
+    let mut cell_fields = Map::new();
+    cell_fields.insert("parameter_one".into(), json!(children));
+    Ok((cell_fields, cell_align, cell_row_align))
+}
+
+fn row_align_spelling(row_align: crate::RowAlign) -> &'static str {
+    match row_align {
+        crate::RowAlign::Top => "top",
+        crate::RowAlign::Center => "center",
+        crate::RowAlign::Bottom => "bottom",
+        crate::RowAlign::Baseline => "baseline",
+    }
 }
 
 fn encode_node(
@@ -3817,95 +4020,50 @@ fn encode_node(
             for (index, row) in rows.iter().enumerate() {
                 let row_path = pointer(&value_path, &index.to_string());
                 let cells_path = pointer(&row_path, "fields/parameter_one");
-                let mut cells = Vec::with_capacity(row.len());
+                let mut cells = Vec::with_capacity(row.len() + 1);
                 let mut row_aligns = Vec::with_capacity(row.len());
-                let mut cell_row_aligns = Vec::new();
+                // A labelled row's label is its first cell on the wire
+                // (`Math::Function::Mlabeledtr`, rs#358).
+                if let Some(Some(label)) = style.labels.get(index) {
+                    let label_path = pointer(&row_path, "label");
+                    let (mut label_fields, _column, row_align) =
+                        encode_table_cell(label, &label_path, depth, budget)?;
+                    if let Some(row_align) = row_align {
+                        label_fields.insert(
+                            "parameter_two".into(),
+                            json!({"rowalign": row_align_spelling(row_align)}),
+                        );
+                    }
+                    cells.push(json!({
+                        "class": "Math::Function::Td",
+                        "fields": label_fields,
+                    }));
+                }
                 for (cell_index, cell) in row.iter().enumerate() {
                     let cell_path = pointer(&cells_path, &cell_index.to_string());
-                    let content_path = pointer(&cell_path, "fields/parameter_one");
-                    // Core 3.5: a cell's own alignments override its
-                    // column's and row's. A cell scoped to only its column
-                    // alignment lifts into the table's per-column list; a
-                    // rowalign override keeps a direct wrapper on the wire,
-                    // spelled in the Td's options map (rs#161).
-                    let (cell, cell_align, cell_row_align) = match cell {
-                        Formula::Styled {
-                            style:
-                                style @ crate::PresentationStyle {
-                                    column_align,
-                                    row_align: row_align @ Some(_),
-                                    ..
-                                },
-                            content,
-                        } if *style
-                            == crate::PresentationStyle {
-                                column_align: style.column_align,
-                                row_align: style.row_align,
-                                ..crate::PresentationStyle::default()
-                            } =>
-                        {
-                            // A rowalign-carrying wrapper rides the Td's
-                            // options; its columnalign still lifts into the
-                            // table's per-column list.
-                            (content.as_ref(), *column_align, *row_align)
-                        }
-                        Formula::Styled {
-                            style:
-                                style @ crate::PresentationStyle {
-                                    column_align: Some(align),
-                                    row_align: None,
-                                    ..
-                                },
-                            content,
-                        } if *style
-                            == crate::PresentationStyle {
-                                column_align: style.column_align,
-                                row_align: None,
-                                ..crate::PresentationStyle::default()
-                            } =>
-                        {
-                            (content.as_ref(), Some(*align), None)
-                        }
-                        other => (other, None, None),
-                    };
+                    let (mut cell_fields, cell_align, cell_row_align) =
+                        encode_table_cell(cell, &cell_path, depth, budget)?;
                     row_aligns.push(cell_align);
-                    if let Some(row_align) = cell_row_align {
-                        cell_row_aligns.push((cell_index, row_align));
-                    }
-                    // A cell's content is the mtd's child list: a Sequence
-                    // crosses as its members, any other node as a one-member
-                    // list (a bare token under an aligned mtd included).
-                    let members: Vec<&Formula> = match cell.sequence() {
-                        Some(items) => items.iter().collect(),
-                        None => vec![cell],
-                    };
-                    let mut children = Vec::with_capacity(members.len());
-                    for (child_index, child) in members.iter().enumerate() {
-                        children.push(encode_node(
-                            child,
-                            &pointer(&content_path, &child_index.to_string()),
-                            depth + 1,
-                            budget,
-                        )?);
-                    }
-                    let mut cell_fields = json!({"parameter_one": children});
                     if let Some(row_align) = cell_row_align {
                         // The rowalign override keeps its wrapper through the
                         // Td's options map (rs#161).
-                        cell_fields["parameter_two"] = json!({"rowalign": match row_align {
-                            crate::RowAlign::Top => "top",
-                            crate::RowAlign::Center => "center",
-                            crate::RowAlign::Bottom => "bottom",
-                            crate::RowAlign::Baseline => "baseline",
-                        }});
+                        cell_fields.insert(
+                            "parameter_two".into(),
+                            json!({"rowalign": row_align_spelling(row_align)}),
+                        );
                     }
                     cells.push(json!({
                         "class": "Math::Function::Td",
                         "fields": cell_fields,
                     }));
                 }
+                let class = if matches!(style.labels.get(index), Some(Some(_))) {
+                    "Math::Function::Mlabeledtr"
+                } else {
+                    "Math::Function::Tr"
+                };
                 encoded.push(json!({
-                    "class": "Math::Function::Tr",
+                    "class": class,
                     "fields": {"parameter_one": cells},
                 }));
                 row_align_maps.push(row_aligns);
@@ -3970,6 +4128,40 @@ fn encode_node(
                     crate::LabelSide::Left => "left",
                     crate::LabelSide::Right => "right",
                 });
+            }
+            // MathJax's remaining mtable vocabulary (rs#358): the MathML
+            // attribute spellings the decode parses back.
+            if let Some(displaystyle) = style.displaystyle {
+                options["displaystyle"] = json!(if displaystyle { "true" } else { "false" });
+            }
+            if !style.column_width.is_empty() {
+                options["columnwidth"] = json!(style
+                    .column_width
+                    .iter()
+                    .map(|width| width.to_css())
+                    .collect::<Vec<_>>()
+                    .join(" "));
+            }
+            if let Some(equal) = style.equal_rows {
+                options["equalrows"] = json!(if equal { "true" } else { "false" });
+            }
+            if let Some(equal) = style.equal_columns {
+                options["equalcolumns"] = json!(if equal { "true" } else { "false" });
+            }
+            if let Some(align) = style.align {
+                options["align"] = json!(align.to_css());
+            }
+            if !style.frame_spacing.is_empty() {
+                options["framespacing"] = css_list(&style.frame_spacing);
+            }
+            if let Some(space) = style.min_label_spacing {
+                options["minlabelspacing"] = json!(space.to_css());
+            }
+            if let Some(align) = style.indent_align {
+                options["indentalign"] = json!(align.as_str());
+            }
+            if let Some(shift) = style.indent_shift {
+                options["indentshift"] = json!(shift.to_css());
             }
             let align_spelling = |align: &crate::ColumnAlign| match align {
                 crate::ColumnAlign::Left => "left",

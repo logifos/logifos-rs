@@ -896,3 +896,85 @@ fn the_mathjax_profile_resolves_the_style_hints() {
     let colored = mathjax(json!({"mathcolor": "red"}));
     assert!(colored.contains("fill=\"#ff0000\""), "{colored}");
 }
+
+/// Under the mathjax profile the parse boundary writes the source's
+/// `mtable` attributes the conversion drops into the table's options
+/// (rs#358): the inherited vocabulary reaches the layout, the per-cell
+/// alignment rides the cell, and the conversion's columnline separator
+/// cells are removed now that the layout draws the rule.
+#[test]
+fn the_mathjax_profile_parse_applies_the_tables_attributes() {
+    let profile = json!({"design": {"version": 1, "profile": "mathjax"}});
+    let parse = |source: &str, options: Value| -> Value {
+        let request = json!({
+            "abi_version": 1, "schema_version": 1, "op": "parse",
+            "options": options, "format": "mathml", "source": source,
+        });
+        let reply = request_json(request.to_string().as_bytes());
+        assert_eq!(reply["ok"], true, "parse failed: {reply}");
+        reply["result"]["model"].clone()
+    };
+    let source = "<math rowspacing=\"3em\"><mtable columnspacing=\"2em\" columnalign=\"left\" rowlines=\"solid\"><mtr><mtd>x</mtd><mtd columnalign=\"right\">1</mtd></mtr></mtable></math>";
+    let model = parse(source, profile.clone());
+    let table = &model["fields"]["value"][0];
+    let options = &table["fields"]["options"];
+    assert_eq!(options["rowspacing"], json!("3em"));
+    assert_eq!(options["columnspacing"], json!("2em"));
+    assert_eq!(options["columnalign"], json!("left"));
+    assert_eq!(options["rowlines"], json!("solid"));
+    let cells = table["fields"]["value"][0]["fields"]["parameter_one"]
+        .as_array()
+        .unwrap();
+    assert!(cells[0]["fields"]["parameter_two"].is_null());
+    assert_eq!(
+        cells[1]["fields"]["parameter_two"],
+        json!({"columnalign": "right"})
+    );
+
+    // Without the profile the conversion's own options stand (rowlines is
+    // the mtable's own; the inherited rowspacing and the cell alignment
+    // never cross).
+    let plain = parse(source, json!({}));
+    let options = &plain["fields"]["value"][0]["fields"]["options"];
+    assert!(options.get("rowspacing").is_none());
+    assert!(options.get("columnalign").is_none());
+    assert_eq!(options["rowlines"], json!("solid"));
+
+    // The hints reach the layout: MathJax's rowspacing 3em makes the table
+    // taller than the default 1ex.
+    let height = |svg: &str| -> f64 {
+        let start = svg.find("viewBox=\"").unwrap() + "viewBox=\"".len();
+        let end = svg[start..].find('"').unwrap() + start;
+        svg[start..end]
+            .split_whitespace()
+            .nth(3)
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let font = font();
+    let options = json!({
+        "fonts": [{"id": "main", "sha256": format!("{:x}", Sha256::digest(&font)),
+                   "bytes_base64": STANDARD.encode(&font), "face_index": 0}],
+        "fallback_order": ["main"],
+        "design": {"version": 1, "profile": "mathjax"},
+    });
+    let spaced = logifos::api::render_mathml(
+        "<math><mtable rowspacing=\"3em\"><mtr><mtd>x</mtd></mtr><mtr><mtd>1</mtd></mtr></mtable></math>",
+        Some(&options),
+    )
+    .expect("spaced render")
+    .svg;
+    let default = logifos::api::render_mathml(
+        "<math><mtable><mtr><mtd>x</mtd></mtr><mtr><mtd>1</mtd></mtr></mtable></math>",
+        Some(&options),
+    )
+    .expect("default render")
+    .svg;
+    assert!(
+        height(&spaced) > height(&default),
+        "{} vs {}",
+        height(&spaced),
+        height(&default)
+    );
+}

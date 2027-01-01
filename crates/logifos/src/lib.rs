@@ -1,6 +1,7 @@
 //! Shared versioned JSON boundary for native and WASM transports.
 
 pub mod api;
+mod mathjax_tables;
 mod wire;
 
 use serde_json::{json, Value};
