@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.23
+- Move the conversion boundary to plurimath 0.1.13 (presentation attributes and CSS style declarations)
+- Line breaking for inline math and the display-overflow policies (rs#286, rs#362)
 - Move the conversion boundary to plurimath 0.1.13 (presentation attributes and CSS style declarations)
 - Line breaking for inline math and the display-overflow policies (rs#286, rs#362)
 - MathJax profile: malformed and empty MathML recovery into the merror box (rs#315)

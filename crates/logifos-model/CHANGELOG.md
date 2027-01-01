@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.23
+- Move the conversion boundary to plurimath 0.1.13 (presentation attributes and CSS style declarations)
 - Move the conversion boundary to plurimath 0.1.13 (presentation attributes and CSS style declarations)
 - Speech narration follows MathJax ClearSpeak rules; add Euro Braille (rs#364)
 - Speech parity with MathJax 4.1.3 (rs#364): ClearSpeak narration rules for fractions, roots, powers, functions, operator names, sets and intervals, integrals, sums and matrices; SSML character hints and SRE pause times; Euro Braille transcription (`speech::braille`)
