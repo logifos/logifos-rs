@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Receipt-15 (`2027-01-01-conformance-15`, logifos 0.1.19) regenerates the
+scoreboard with the style presentation hints (visibility, mathsize; rs#314),
+the accent/limit/stretchy placement rules (rs#360) and the inline integral
+identifier class (rs#357): the profile STIX Two rows move from 3,434 to
+3,622 at >= 99 % ink agreement (below 95 % from 2,143 to 2,033; webkit-mathml
+1,546 to 1,702, plurimath-testsuite 833 to 861, mathjax 954 to 957, lasem
+100 to 101), the median ink difference stays at 0; the default rows stay at
+1,774 / 128 / 3,813 (median ink 0.4247) and the own-font profile median
+moves 0.5759 to 0.5651.
+
 Under the `mathjax` profile an inline integral sign is MathJax's
 single-character `<mi>`: a bare `Math::Function::Int`/`Oint` token in
 inline style is an ordinary identifier atom — no operator-class spacing
