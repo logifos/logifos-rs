@@ -744,10 +744,110 @@ impl LabelSide {
     }
 }
 
-/// The table's styling vocabulary (Core 3.5). An empty alignment or spacing
-/// list leaves the layout's defaults in place; the wire envelope carries
-/// only `columnlines` and `frame`, so any other populated field refuses
-/// there rather than dropping.
+/// One authored column width (`mtable@columnwidth`, rs#358): a fixed
+/// length (a percentage resolves against the width left for columns), the
+/// natural widest-cell width (`auto`), or a content-fitting `fit` column
+/// that shares a fixed table width's leftover with other `fit` columns.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ColumnWidth {
+    Auto,
+    Fit,
+    Length(Length),
+}
+
+impl ColumnWidth {
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value.trim() {
+            "auto" => Self::Auto,
+            "fit" => Self::Fit,
+            other => Self::Length(Length::parse(other)?),
+        })
+    }
+
+    pub fn to_css(self) -> String {
+        match self {
+            Self::Auto => "auto".into(),
+            Self::Fit => "fit".into(),
+            Self::Length(length) => length.to_css(),
+        }
+    }
+}
+
+/// A table's vertical anchor name (`mtable@align`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableVerticalAlign {
+    Axis,
+    Top,
+    Center,
+    Bottom,
+    Baseline,
+}
+
+impl TableVerticalAlign {
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "axis" => Self::Axis,
+            "top" => Self::Top,
+            "center" => Self::Center,
+            "bottom" => Self::Bottom,
+            "baseline" => Self::Baseline,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Axis => "axis",
+            Self::Top => "top",
+            Self::Center => "center",
+            Self::Bottom => "bottom",
+            Self::Baseline => "baseline",
+        }
+    }
+}
+
+/// The table's vertical alignment (`mtable@align`): about the math axis by
+/// default, or anchored to a row (`align="axis 2"`; a negative row number
+/// counts from the last row).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TableAlign {
+    pub vertical: TableVerticalAlign,
+    pub row: Option<i32>,
+}
+
+impl Default for TableAlign {
+    fn default() -> Self {
+        Self {
+            vertical: TableVerticalAlign::Axis,
+            row: None,
+        }
+    }
+}
+
+impl TableAlign {
+    pub fn parse(value: &str) -> Option<Self> {
+        let mut words = value.split_whitespace();
+        let vertical = TableVerticalAlign::parse(words.next()?)?;
+        let row = match words.next() {
+            Some(word) => Some(word.parse::<i32>().ok()?),
+            None => None,
+        };
+        if words.next().is_some() {
+            return None;
+        }
+        Some(Self { vertical, row })
+    }
+
+    pub fn to_css(self) -> String {
+        match self.row {
+            Some(row) => format!("{} {row}", self.vertical.as_str()),
+            None => self.vertical.as_str().into(),
+        }
+    }
+}
+
+/// The table's styling vocabulary (Core 3.5 and MathJax's table defaults).
+/// An empty alignment or spacing list leaves the layout's defaults in place.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TableStyle {
     /// The vertical rules between columns, cycled per boundary; an empty
@@ -766,11 +866,38 @@ pub struct TableStyle {
     pub row_spacing: Vec<Length>,
     /// Gaps between columns.
     pub column_spacing: Vec<Length>,
-    /// The authored table width. A percentage stays refused: the renderer
-    /// has no containing block to resolve it against.
+    /// The authored table width. A percentage resolves to the natural
+    /// width: the renderer has no containing block to resolve it against.
     pub width: Option<Length>,
     /// The side of `mlabeledtr` labels; carried until the label model lands.
     pub side: Option<LabelSide>,
+    /// The explicit `mtable@displaystyle` (rs#358): MathJax gives the cells
+    /// display style only when the table names it; absent or false keeps
+    /// the compact-table inline style.
+    pub displaystyle: Option<bool>,
+    /// Per-column widths (`mtable@columnwidth`); a short list repeats its
+    /// last entry, an empty list means every column is `auto`.
+    pub column_width: Vec<ColumnWidth>,
+    /// `mtable@equalrows`: every row takes the tallest row's extent.
+    pub equal_rows: Option<bool>,
+    /// `mtable@equalcolumns`: every column takes the widest column's width.
+    pub equal_columns: Option<bool>,
+    /// `mtable@align`: the vertical anchor; absent means the math axis.
+    pub align: Option<TableAlign>,
+    /// `mtable@framespacing`: horizontal then vertical; empty takes
+    /// MathJax's 0.4em / 0.5ex default.
+    pub frame_spacing: Vec<Length>,
+    /// `mtable@minlabelspacing`: the gap between the grid and its labels.
+    pub min_label_spacing: Option<Length>,
+    /// The `mlabeledtr` labels of the rows (rs#358): one slot per row, an
+    /// unlabeled row `None`; the label sits outside the grid on `side`.
+    pub labels: Vec<Option<Formula>>,
+    /// The display indentation (`math@indentalign`, inherited by the table):
+    /// the alignment a display-block labeled table's canvas is laid out in.
+    pub indent_align: Option<IndentAlign>,
+    /// The display indent shift (`math@indentshift`, inherited by the
+    /// table), a length in the MathJax grammar.
+    pub indent_shift: Option<Length>,
 }
 
 /// The side of an explicit line break its operator content sits on

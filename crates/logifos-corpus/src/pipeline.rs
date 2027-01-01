@@ -151,6 +151,7 @@ fn execute(
     let display = settings.mathjax && kind == "mathml" && logifos::api::mathjax_display(text);
     if settings.mathjax && kind == "mathml" {
         logifos::api::apply_mathjax_display(text, &mut model);
+        logifos::api::apply_mathjax_tables(text, &mut model);
     }
     passed("parse", observations);
     let formula = formula_of(&model).map_err(|failure| refused("transform", failure))?;

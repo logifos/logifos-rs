@@ -26,12 +26,21 @@ pub(super) struct Cell<'a> {
 
 pub(super) fn table<'a>(
     rows: Vec<Vec<Cell<'a>>>,
+    labels: Vec<Option<Node<'a>>>,
     table_style: &TableStyle,
     fonts: &mut FontProvider,
     layout_style: ResolvedStyle,
+    math_display: bool,
 ) -> Result<Node<'a>, LayoutError> {
     if fonts.design().mathjax() {
-        return super::table_mathjax::table(rows, table_style, fonts, layout_style);
+        return super::table_mathjax::table(
+            rows,
+            labels,
+            table_style,
+            fonts,
+            layout_style,
+            math_display,
+        );
     }
     let size = layout_style.font_size_px;
     // The design's matrix defaults, read before the face borrow.

@@ -4,8 +4,11 @@
 use logifos_layout::design::Profile;
 use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutOptions};
-use logifos_layout::Design;
-use logifos_model::{Formula, Length, LengthUnit, TableLines, TableStyle};
+use logifos_layout::{BoxKind, BoxTree, Design};
+use logifos_model::{
+    ColumnWidth, Formula, Length, LengthUnit, MathColor, PresentationStyle, TableAlign, TableLines,
+    TableStyle, TableVerticalAlign,
+};
 
 const FS: f64 = 18.0;
 
@@ -373,4 +376,389 @@ fn spreads_a_fixed_width_over_the_columns() {
     .unwrap();
     close_enough(laid.tree.metrics().width(), 5.0 * FS);
     close_enough(laid.glyphs[0].origin.x(), (5.0 * FS - w) / 2.0);
+}
+
+fn height_of(bytes: &[u8], digest: &str, text: &str) -> f64 {
+    let mut fonts = provider(bytes, digest, mathjax());
+    layout(&symbol(text), &mut fonts, options())
+        .unwrap()
+        .tree
+        .metrics()
+        .height()
+}
+
+fn find_kind_y(tree: &BoxTree, matches: &dyn Fn(BoxKind) -> bool, offset: f64) -> Option<f64> {
+    if matches(tree.kind()) {
+        return Some(offset);
+    }
+    for child in tree.children() {
+        if let Some(y) = find_kind_y(child.node(), matches, offset + child.offset().y()) {
+            return Some(y);
+        }
+    }
+    None
+}
+
+/// An explicit `mtable displaystyle="true"` gives the cells display style
+/// (rs#358): the sum takes MathJax's 1.112 em display variant instead of
+/// the 0.936 em inline glyph.
+#[test]
+fn an_authored_displaystyle_gives_the_cells_display_style() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let rows = || vec![vec![Formula::Operator("∑".into())]];
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let styled = layout(
+        &table(
+            rows(),
+            TableStyle {
+                displaystyle: Some(true),
+                ..TableStyle::default()
+            },
+        ),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    close_enough(styled.tree.metrics().width(), 1.112 * FS);
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let plain = layout(&table(rows(), TableStyle::default()), &mut fonts, options()).unwrap();
+    close_enough(plain.tree.metrics().width(), 0.936 * FS);
+}
+
+/// A fixed columnwidth and an auto column under a fixed table width: the
+/// frame pays 0.07 em each side and framespacing 0.4 em each side, the
+/// boundary 0.8 em, leaving 8.4 em for the columns: the 2 em column takes
+/// its length and the auto column the rest (MathJax's getColumnWidthsFixed).
+#[test]
+fn fixed_columnwidths_and_a_table_width_distribute_like_mathjax() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let w = width_of(&bytes, &digest, "a") / FS;
+    let style = TableStyle {
+        frame: TableLines::Solid,
+        width: Some(Length::parse("10em").unwrap()),
+        column_width: vec![
+            ColumnWidth::Length(Length::parse("2em").unwrap()),
+            ColumnWidth::Auto,
+        ],
+        ..TableStyle::default()
+    };
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let laid = layout(
+        &table(vec![vec![symbol("a"), symbol("a")]], style),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    close_enough(laid.tree.metrics().width(), 10.14 * FS);
+    close_enough(
+        laid.glyphs[0].origin.x(),
+        (0.07 + 0.4 + (2.0 - w) / 2.0) * FS,
+    );
+    close_enough(
+        laid.glyphs[1].origin.x(),
+        (0.07 + 0.4 + 2.0 + 0.8 + (6.4 - w) / 2.0) * FS,
+    );
+}
+
+/// A fit column takes a fixed table width's leftover before an auto column
+/// (MathJax's getColumnWidthsFixed): 10 em without a frame leaves 9.2 em
+/// for two columns, so the fit column takes 9.2 - w and the auto column w.
+#[test]
+fn a_fit_column_takes_the_leftover_before_an_auto_column() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let w = width_of(&bytes, &digest, "a") / FS;
+    let style = TableStyle {
+        width: Some(Length::parse("10em").unwrap()),
+        column_width: vec![ColumnWidth::Fit, ColumnWidth::Auto],
+        ..TableStyle::default()
+    };
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let laid = layout(
+        &table(vec![vec![symbol("a"), symbol("a")]], style),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    close_enough(laid.tree.metrics().width(), 10.14 * FS);
+    close_enough(laid.glyphs[0].origin.x(), (9.2 - 2.0 * w) / 2.0 * FS);
+    close_enough(laid.glyphs[1].origin.x(), (10.0 - w) * FS);
+}
+
+/// Authored equalcolumns widens every column to the widest and equalrows
+/// splits the tallest row's total extent, keeping each row's baseline
+/// offset (the design flags stay off): columns "a" and "mmm" both take
+/// mmm's width; rows (0.75, 0.25) and (1.5, 0.25) become (1.125, 0.625)
+/// and (1.5, 0.25).
+#[test]
+fn an_authored_equalrows_and_equalcolumns_override_the_design_flags() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let w_a = width_of(&bytes, &digest, "a") / FS;
+    let w_m = width_of(&bytes, &digest, "mmm") / FS;
+    let w_d = width_of(&bytes, &digest, "d") / FS;
+    assert!(w_m > w_a);
+    let tall = Formula::Space(
+        Some(Length {
+            value: 0.0,
+            unit: LengthUnit::Em,
+        }),
+        Some(Length {
+            value: 1.5,
+            unit: LengthUnit::Em,
+        }),
+        Some(Length {
+            value: 0.25,
+            unit: LengthUnit::Em,
+        }),
+    );
+    let style = TableStyle {
+        equal_rows: Some(true),
+        equal_columns: Some(true),
+        ..TableStyle::default()
+    };
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let laid = layout(
+        &table(
+            vec![vec![symbol("a"), symbol("mmm")], vec![tall, symbol("d")]],
+            style,
+        ),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    close_enough(laid.tree.metrics().width(), (2.0 * w_m + 0.8) * FS);
+    let total = 2.0 * 1.75 + 0.431;
+    close_enough(laid.tree.metrics().height(), (total / 2.0 + 0.25) * FS);
+    close_enough(laid.tree.metrics().depth(), (total / 2.0 - 0.25) * FS);
+    // Row 0's baseline sits 1.125 em into the row; row 1 starts at
+    // 1.75 + 0.431 em and its baseline 1.5 em further.
+    close_enough(laid.glyphs[0].origin.y(), 1.125 * FS);
+    close_enough(laid.glyphs[1].origin.y(), 1.125 * FS);
+    close_enough(laid.glyphs[2].origin.y(), (1.75 + 0.431 + 1.5) * FS);
+    close_enough(laid.glyphs[0].origin.x(), (w_m - w_a) / 2.0 * FS);
+    close_enough(
+        laid.glyphs[2].origin.x(),
+        (w_m + 0.8 + (w_m - w_d) / 2.0) * FS,
+    );
+}
+
+/// Authored align anchors the table (top, bottom, center) or a named edge
+/// of a row (MathJax's getBBoxHD/getVerticalPosition): two strut rows total
+/// 2.431 em; align "axis 1" puts the first row's axis 0.75 - 0.25 em below
+/// the table's top, and "top -1" anchors the last row's slot top 1.2155 em
+/// down.
+#[test]
+fn an_authored_align_anchors_the_table_or_a_row() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let total = 2.0 + 0.431;
+    let laid_with = |align: TableAlign| -> (f64, f64) {
+        let style = TableStyle {
+            align: Some(align),
+            ..TableStyle::default()
+        };
+        let mut fonts = provider(&bytes, &digest, mathjax());
+        let laid = layout(
+            &table(vec![vec![empty()], vec![empty()]], style),
+            &mut fonts,
+            options(),
+        )
+        .unwrap();
+        (laid.tree.metrics().height(), laid.tree.metrics().depth())
+    };
+    for (vertical, height, depth) in [
+        (TableVerticalAlign::Top, 0.0, total),
+        (TableVerticalAlign::Bottom, total, 0.0),
+        (TableVerticalAlign::Center, total / 2.0, total / 2.0),
+        (TableVerticalAlign::Baseline, total / 2.0, total / 2.0),
+        (
+            TableVerticalAlign::Axis,
+            total / 2.0 + 0.25,
+            total / 2.0 - 0.25,
+        ),
+    ] {
+        let (h, d) = laid_with(TableAlign {
+            vertical,
+            row: None,
+        });
+        close_enough(h, height * FS);
+        close_enough(d, depth * FS);
+    }
+    let (h, d) = laid_with(TableAlign {
+        vertical: TableVerticalAlign::Axis,
+        row: Some(1),
+    });
+    close_enough(h, 0.5 * FS);
+    close_enough(d, (total - 0.5) * FS);
+    let (h, d) = laid_with(TableAlign {
+        vertical: TableVerticalAlign::Top,
+        row: Some(-1),
+    });
+    close_enough(h, 1.2155 * FS);
+    close_enough(d, (total - 1.2155) * FS);
+}
+
+/// Authored framespacing replaces the 0.4 em / 0.5 ex default inside the
+/// frame: "1em 2em" makes a one-symbol table (w + 0.14 + 2) em wide and
+/// (1.0 + 2*(0.07 + 2)) em tall, the cell inset 0.07 + 1 em from the left
+/// and 0.07 + 2 em from the top.
+#[test]
+fn authored_framespacing_replaces_the_default_inside_the_frame() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let w = width_of(&bytes, &digest, "a") / FS;
+    let style = TableStyle {
+        frame: TableLines::Solid,
+        frame_spacing: vec![Length::parse("1em").unwrap(), Length::parse("2em").unwrap()],
+        ..TableStyle::default()
+    };
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let laid = layout(
+        &table(vec![vec![symbol("a")]], style),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    let total = 1.0 + 2.0 * (0.07 + 2.0);
+    close_enough(laid.tree.metrics().width(), (w + 0.14 + 2.0) * FS);
+    close_enough(laid.tree.metrics().height(), (total / 2.0 + 0.25) * FS);
+    close_enough(laid.tree.metrics().depth(), (total / 2.0 - 0.25) * FS);
+    close_enough(laid.glyphs[0].origin.x(), (0.07 + 1.0) * FS);
+    close_enough(laid.glyphs[0].origin.y(), (0.07 + 2.0 + 0.75) * FS);
+}
+
+/// A cell's box-tree content (a background panel, a fraction bar, a rule)
+/// is placed relative to its row's box in the stack, not at an absolute
+/// table offset: the second row's panel sits at row 1's own top
+/// (1.0 + 0.431 em) plus the cell inset, never a row height too low.
+#[test]
+fn a_cell_panel_in_a_later_row_stays_in_its_row() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let h_a = height_of(&bytes, &digest, "a") / FS;
+    let panel = Formula::Sequence(vec![Formula::Styled {
+        style: PresentationStyle {
+            math_background: Some(MathColor::parse("red").unwrap()),
+            ..PresentationStyle::default()
+        },
+        content: Box::new(symbol("a")),
+    }]);
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let laid = layout(
+        &table(vec![vec![empty()], vec![panel]], TableStyle::default()),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    let panel_y = find_kind_y(
+        &laid.tree,
+        &|kind| matches!(kind, BoxKind::Background(_)),
+        0.0,
+    )
+    .expect("background panel laid out")
+        / FS;
+    close_enough(panel_y, 1.431 + 0.75 - h_a);
+    // The table's ink stays inside its own logical box.
+    let ink = laid.tree.ink_bounds().expect("panel ink");
+    assert!(ink.origin().y() >= 0.0);
+    assert!(ink.origin().y() + ink.height() <= 1.4655 * FS + 0.9655 * FS + 1e-9);
+}
+
+/// An `mlabeledtr` label sits outside the grid on its side, minlabelspacing
+/// apart: an inline table pays the margin on the label's side only, while
+/// a display-block math centres the grid between two margins (MathJax's
+/// getBBoxLR and full-width display layout, rs#358).
+#[test]
+fn labels_sit_outside_the_grid_on_their_side() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let w = width_of(&bytes, &digest, "a") / FS;
+    let w1 = width_of(&bytes, &digest, "1") / FS;
+    let m = 0.8;
+    let labelled = |side: Option<logifos_model::LabelSide>| {
+        table(
+            vec![vec![symbol("a")]],
+            TableStyle {
+                labels: vec![Some(symbol("1"))],
+                side,
+                ..TableStyle::default()
+            },
+        )
+    };
+    // Inline, side right: the grid leads, the label follows.
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let laid = layout(&labelled(None), &mut fonts, options()).unwrap();
+    close_enough(laid.tree.metrics().width(), (w + m + w1) * FS);
+    close_enough(laid.glyphs[0].origin.x(), 0.0);
+    close_enough(laid.glyphs[1].origin.x(), (w + m) * FS);
+    // Display block: the grid is centred between two label margins and
+    // the label sits flush at the canvas edge.
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let displayed = LayoutOptions {
+        display: true,
+        ..options()
+    };
+    let laid = layout(&labelled(None), &mut fonts, displayed).unwrap();
+    close_enough(laid.tree.metrics().width(), (w + 2.0 * (w1 + m)) * FS);
+    close_enough(laid.glyphs[0].origin.x(), (w1 + m) * FS);
+    close_enough(laid.glyphs[1].origin.x(), (w + w1 + 2.0 * m) * FS);
+    // Inline, side left: the label leads, the grid follows after its margin.
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let laid = layout(
+        &labelled(Some(logifos_model::LabelSide::Left)),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    close_enough(laid.tree.metrics().width(), (w + w1 + m) * FS);
+    close_enough(laid.glyphs[0].origin.x(), 0.0);
+    close_enough(laid.glyphs[1].origin.x(), (w1 + m) * FS);
+}
+
+/// A display indent shift moves the grid inside the labeled table's
+/// canvas: align "left" with side "left" pays the label margin on the left
+/// only and places the grid at the larger of the margin and the shift
+/// (MathJax's getPadAlignShift and topTable).
+#[test]
+fn a_display_indent_shift_moves_the_grid_inside_the_labeled_canvas() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let w = width_of(&bytes, &digest, "a") / FS;
+    let w1 = width_of(&bytes, &digest, "1") / FS;
+    let m = 0.8;
+    let style = TableStyle {
+        labels: vec![Some(symbol("1"))],
+        side: Some(logifos_model::LabelSide::Left),
+        indent_align: Some(logifos_model::IndentAlign::Left),
+        indent_shift: Some(Length::parse("2em").unwrap()),
+        ..TableStyle::default()
+    };
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let displayed = LayoutOptions {
+        display: true,
+        ..options()
+    };
+    let laid = layout(
+        &table(vec![vec![symbol("a")]], style),
+        &mut fonts,
+        displayed,
+    )
+    .unwrap();
+    // Single left margin (label width + minlabelspacing); the shift 2em is
+    // wider than the margin, so the grid starts 2 em in.
+    close_enough(laid.tree.metrics().width(), (w + w1 + m) * FS);
+    close_enough(laid.glyphs[0].origin.x(), 2.0 * FS);
+    close_enough(laid.glyphs[1].origin.x(), 0.0);
 }

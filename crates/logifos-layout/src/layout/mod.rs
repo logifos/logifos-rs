@@ -1452,12 +1452,15 @@ fn build_construct<'a>(
             radical::root(radicand, index, fonts, style, path)
         }
         Formula::Table(rows, table_style) => {
-            // mtable sets math-style compact (Core 3.5 stylesheet rules).
-            let style = ResolvedStyle {
-                display: false,
-                ..style
-            };
+            // mtable sets math-style compact (Core 3.5 stylesheet rules);
+            // under the MathJax profile an explicit mtable
+            // `displaystyle="true"` gives the cells display style (rs#358).
+            let mathjax = fonts.design().mathjax();
+            let math_display = style.display;
+            let display = mathjax && table_style.displaystyle == Some(true);
+            let style = ResolvedStyle { display, ..style };
             let mut built = Vec::with_capacity(rows.len());
+            let mut labels = Vec::with_capacity(rows.len());
             for (row_index, row) in rows.iter().enumerate() {
                 let row_path = child_path(path, row_index);
                 let mut cells = Vec::with_capacity(row.len());
@@ -1489,9 +1492,51 @@ fn build_construct<'a>(
                         vertical,
                     });
                 }
+                let label = match table_style.labels.get(row_index) {
+                    Some(Some(label)) => {
+                        let (content, column, vertical) = match label {
+                            Formula::Styled {
+                                style: hints,
+                                content,
+                            } => {
+                                if !hints.valid_for(content, false, true) {
+                                    return Err(LayoutError::InvalidOptions);
+                                }
+                                (content.as_ref(), hints.column_align, hints.row_align)
+                            }
+                            _ => (label, None, None),
+                        };
+                        let node = build(
+                            content,
+                            fonts,
+                            style,
+                            budget,
+                            depth + 1,
+                            &child_path(&row_path, row.len()),
+                        )?;
+                        if mathjax {
+                            Some(node)
+                        } else {
+                            // The default layout keeps the label as the
+                            // row's first grid cell, as the conversion
+                            // always carried it.
+                            cells.insert(
+                                0,
+                                table::Cell {
+                                    node,
+                                    column,
+                                    vertical,
+                                },
+                            );
+                            None
+                        }
+                    }
+                    _ => None,
+                };
                 built.push(cells);
+                labels.push(label);
             }
-            table::table(built, table_style, fonts, style)
+            table::table(built, labels, table_style, fonts, style, math_display)
         }
     }
 }
