@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- MathJax profile: operator dictionary, fenced-row Inner class and token spacing (rs#359)
 - MathJax profile: mtable attributes, row-relative cell boxes and mlabeledtr labels (rs#358)
 - MathJax profile: menclose notation table, filled arrows and mpadded/mphantom residuals (rs#361)
 - MathJax profile: inline integral identifier class and cross-row TeX class lookahead (rs#357)
