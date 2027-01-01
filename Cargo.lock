@@ -199,9 +199,9 @@ checksum = "37b2a672a2cb129a2e41c10b1224bb368f9f37a2b16b612598138befd7b37eb5"
 
 [[package]]
 name = "cc"
-version = "1.16.0"
+version = "1.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7739e4728d64ba8d226aaa7b43327ae0f9c96845bd55e846e2611132900b3be4"
+checksum = "355a626255fbe048b67062f9259b69c73477cf818a1e6a2d106bc5a02759bf6d"
 dependencies = [
  "find-msvc-tools",
  "shlex 2.0.1",
@@ -449,9 +449,9 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.18"
+version = "0.1.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
+checksum = "0d1b9ec354a411fa7d951de8ee54c378126d56a67bb89840242de8472ee9322c"
 
 [[package]]
 name = "flate2"
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "logifos"
-version = "0.1.25"
+version = "0.1.26"
 dependencies = [
  "base64",
  "criterion",
@@ -704,7 +704,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-cli"
-version = "0.1.25"
+version = "0.1.26"
 dependencies = [
  "base64",
  "logifos",
@@ -714,7 +714,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-corpus"
-version = "0.1.25"
+version = "0.1.26"
 dependencies = [
  "logifos",
  "logifos-json",
@@ -729,7 +729,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-ffi"
-version = "0.1.25"
+version = "0.1.26"
 dependencies = [
  "logifos",
  "magnus",
@@ -738,7 +738,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-json"
-version = "0.1.25"
+version = "0.1.26"
 dependencies = [
  "serde",
  "serde_json",
@@ -746,7 +746,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-layout"
-version = "0.1.25"
+version = "0.1.26"
 dependencies = [
  "fontisan",
  "logifos-model",
@@ -755,7 +755,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-model"
-version = "0.1.25"
+version = "0.1.26"
 dependencies = [
  "logifos-json",
  "serde_json",
@@ -763,7 +763,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-svg"
-version = "0.1.25"
+version = "0.1.26"
 dependencies = [
  "logifos-layout",
  "xmlparser",
@@ -771,7 +771,7 @@ dependencies = [
 
 [[package]]
 name = "logifos-wasm"
-version = "0.1.25"
+version = "0.1.26"
 dependencies = [
  "logifos",
  "wasm-bindgen",
@@ -1231,9 +1231,9 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rhoella"
-version = "0.3.81"
+version = "0.3.82"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "328576739460ae9cbe3a45970035ed48ffc01672f3da2cc96e205a9c26dbda92"
+checksum = "042575f14b8d7f86ef45985a8383b6532b0eef5f23bec22c671ec970f65989af"
 dependencies = [
  "memmap2",
  "serde",
