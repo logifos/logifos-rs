@@ -11,6 +11,7 @@
 //! the Formula children alone.
 
 use super::{auto_op, operator, ResolvedStyle, TexClass};
+use logifos_model::operator::OperatorForm as Form;
 use logifos_model::Formula;
 
 /// Whether a formula renders no atom, the layout's `Node::empty`: an empty
@@ -71,6 +72,21 @@ fn mathchoice_branch<'a>(
     }
 }
 
+/// An empty token carrying explicit lspace/rspace: its `setTeXclass`
+/// returns null like any operator with spacing attributes, breaking the
+/// class chain between the live atoms around it.
+fn spacing_break(formula: &Formula, style: ResolvedStyle) -> bool {
+    match formula {
+        Formula::Styled {
+            style: hints,
+            content,
+        } => {
+            (hints.left_space.is_some() || hints.right_space.is_some()) && is_empty(content, style)
+        }
+        _ => false,
+    }
+}
+
 fn text_empty(text: &str) -> bool {
     let collapsed = logifos_model::collapse_token_text(text);
     !collapsed
@@ -88,10 +104,48 @@ pub(super) fn integral_identifier(text: &str, style: ResolvedStyle) -> bool {
     !style.display && matches!(text, "\u{222b}" | "\u{222e}")
 }
 
+/// Whether a token's text is MathJax's pseudo-script class (quotes, `*`,
+/// degree and script figures, primes): the wire cannot tell a generic
+/// `<mo>`'s Symbol from a `<mi>`'s, and MathJax's class of every
+/// pseudo-script character is the operator's (it only appears as an
+/// operator in the corpus).
+pub(super) fn pseudoscript_token(text: &str) -> bool {
+    operator::mathjax_pseudoscript(text)
+}
+
+/// MathJax's `markMrows`: a row of at least two children whose first and
+/// last children are stretchy fence operators (the dictionary's `fence`
+/// and `stretchy` flags on the first's prefix form and the last's postfix
+/// form, unless authored `stretchy="false"`) is an Inner atom (rs#359).
+pub(super) fn fenced_row(children: &[Formula], style: ResolvedStyle) -> bool {
+    if children.len() < 2 {
+        return false;
+    }
+    fenced_end(&children[0], Form::Prefix, style)
+        && fenced_end(&children[children.len() - 1], Form::Postfix, style)
+}
+
+fn fenced_end(formula: &Formula, form: Form, style: ResolvedStyle) -> bool {
+    match formula {
+        Formula::Styled {
+            style: hints,
+            content,
+        } => hints.stretchy != Some(false) && fenced_end(content, form, style),
+        Formula::Operator(text) => {
+            !operator::is_symbol_text(text)
+                && !integral_identifier(text, style)
+                && operator::mathjax_fence_stretchy(text, form)
+        }
+        _ => false,
+    }
+}
+
 /// The TeX class a row's child presents as an atom, from its Formula
 /// alone, before MathJax's class adjustments. Only the Bin, Rel, Close and
 /// Punct classes steer the lookahead adjustment; every other input reads as
-/// Ord.
+/// Ord. An operator with explicit lspace/rspace does not adjust its
+/// previous sibling (`MmlMo.setTeXclass` returns null), and a stretchy
+/// fenced row is the Inner atom MathJax's `markMrows` tags it.
 pub(super) fn atom_class(
     formula: &Formula,
     pos: usize,
@@ -99,16 +153,33 @@ pub(super) fn atom_class(
     style: ResolvedStyle,
 ) -> TexClass {
     match formula {
-        Formula::Styled { content, .. } => atom_class(content, pos, total, style),
+        Formula::Styled {
+            style: hints,
+            content,
+        } => {
+            // Explicit lspace/rspace on an operator breaks the class chain:
+            // it never adjusts the previous atom and wraps no class.
+            if hints.left_space.is_some() || hints.right_space.is_some() {
+                return TexClass::None;
+            }
+            atom_class(content, pos, total, style)
+        }
         Formula::Operator(text) => {
-            if operator::is_symbol_text(text) || integral_identifier(text, style) {
+            if operator::mathjax_pseudoscript(text) {
+                // Inherited zero lspace/rspace: setTeXclass returns null.
+                TexClass::None
+            } else if operator::is_symbol_text(text) || integral_identifier(text, style) {
                 TexClass::Ord
             } else {
                 operator::tex_class(text, operator::form(pos, total))
             }
         }
         Formula::Symbol(text) => {
-            if auto_op(text, style) {
+            if operator::mathjax_pseudoscript(text) {
+                // Pseudo-script inherited zero lspace/rspace: setTeXclass
+                // returns null and no previous atom is adjusted.
+                TexClass::None
+            } else if auto_op(text, style) {
                 TexClass::Op
             } else {
                 TexClass::Ord
@@ -118,8 +189,20 @@ pub(super) fn atom_class(
         | Formula::Style(children)
         | Formula::ErrorGroup(children)
         | Formula::Padded(children)
-        | Formula::Phantom(children) => row_atom_class(children, pos, total, style),
-        Formula::PaddedBox { content, .. } => row_atom_class(content, pos, total, style),
+        | Formula::Phantom(children) => {
+            if fenced_row(children, style) {
+                TexClass::Inner
+            } else {
+                row_atom_class(children, pos, total, style)
+            }
+        }
+        Formula::PaddedBox { content, .. } => {
+            if fenced_row(content, style) {
+                TexClass::Inner
+            } else {
+                row_atom_class(content, pos, total, style)
+            }
+        }
         Formula::MathChoice {
             display,
             text,
@@ -190,8 +273,26 @@ pub(super) fn lookaheads(
     let total = live.len();
     for (pos, &index) in live.iter().enumerate() {
         out[index] = match live.get(pos + 1) {
-            Some(&next) => Some(atom_class(&children[next], pos + 1, total, style)),
-            None => own,
+            Some(&next) => {
+                if children[index + 1..next]
+                    .iter()
+                    .any(|child| spacing_break(child, style))
+                {
+                    None
+                } else {
+                    Some(atom_class(&children[next], pos + 1, total, style))
+                }
+            }
+            None => {
+                if children[index + 1..]
+                    .iter()
+                    .any(|child| spacing_break(child, style))
+                {
+                    None
+                } else {
+                    own
+                }
+            }
         };
     }
     out

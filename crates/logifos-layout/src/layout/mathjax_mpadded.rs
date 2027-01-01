@@ -95,7 +95,8 @@ pub(super) fn padded_box<'a>(
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut node = super::rows::row(children, fonts, style, lookahead)?;
+    let fenced = super::mathjax_tex::fenced_row(content, style);
+    let mut node = super::rows::row(children, fonts, style, lookahead, fenced)?;
     let fs = style.font_size_px;
     let metrics = node.tree.metrics();
     // MathJax's child bbox width carries the trailing token's italic
