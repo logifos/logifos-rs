@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Move the conversion boundary to plurimath 0.1.14 (the Typst reader, asciiunits 0.1.6 and unitsdb-rs 0.1.4)
+- Add typst as a parse format at the conversion boundary
 - MathJax profile: ignore unreadable mfrac attribute spellings on the element (rs#360)
 - MathJax profile: fenced-row token walk and mi function-name scripted class (rs#360)
 - MathJax profile: script and fraction residuals (rs#360)

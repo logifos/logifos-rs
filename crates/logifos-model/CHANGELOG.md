@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Move the conversion boundary to plurimath 0.1.14 (the Typst reader, asciiunits 0.1.6 and unitsdb-rs 0.1.4)
 - MathJax profile: script and fraction residuals (rs#360)
 - MathJax profile: mfenced attribute defaults, fence classes and spacing (rs#393)
 - Rewrite the rgb/rgba prefix split with the ? operator (clippy question_mark)
