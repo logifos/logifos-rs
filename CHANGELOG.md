@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Receipt-17 (`2027-01-01-conformance-17`, logifos 0.1.21) regenerates the
+scoreboard with the operator dictionary, the fenced-row Inner class and the
+token spacing (rs#359): the profile STIX Two rows move from 3,760 to 4,104
+at >= 99 % ink agreement (95-99 % band 47 to 41; below 95 % from 1,913 to
+1,575; plurimath-testsuite 861 to 1,183, lasem 109 to 115, mathjax 1,070 to
+1,083, webkit-mathml 1,719 to 1,722), the median ink difference stays at 0;
+the default rows are unchanged (1,774 / 128 / 3,818; median ink 0.4247) and
+the own-font profile median ink difference moves from 0.5545 to 0.5334.
+
 Under the `mathjax` profile integrals and sums/products take their
 script-versus-limits placement from the source's MathML element
 (rs#313): plurimath's conversion collapses `<munder>`, `<mover>` and
