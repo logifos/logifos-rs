@@ -316,7 +316,7 @@ Conformance canon for the profile (rs#284): `logifos-corpus --canon mathjax
 `corpus/canon/logifos-mathjax/<font>/`, laying each MathML document out in
 MathJax's display style (inline unless the root asks for `display="block"` /
 `displaystyle="true"` or wraps its content in a top-level `mstyle
-displaystyle="true"`), and `benchmarks/sota/conformance.mjs` adds the
+displaystyle="true"`), and `benchmarks/published/conformance.mjs` adds the
 profile rows beside the default ones. The receipt also carries a
 below-99 % construct breakdown (rs#317): for every variant, the compared
 documents that use each MathML element of their corpus source (and the same
@@ -397,7 +397,7 @@ The `logifos` crate drops its dead C-ABI leftovers (rs#248): the uncompiled
 the real C ABI is `logifos-ffi` — and the crate builds `rlib` only instead of
 an export-less `cdylib`.
 
-Visual conformance receipts (rs#263): `benchmarks/sota/conformance.mjs`
+Visual conformance receipts (rs#263): `benchmarks/published/conformance.mjs`
 publishes the pixel-agreement receipt of logifos's SVG against MathJax 4's
 over the fetched MathML corpora, per grading font: both engines' canon
 artifacts paired with the manifests' input hashes checked, rasterized at
@@ -410,7 +410,7 @@ denominator. MathJax is rendered twice — its own fonts (`mathjax-newcm`)
 and the STIX Two Math font package (`render-canon-mathjax.mjs --font
 mathjax-stix2`, installed by `fetch-canon-mathjax.sh`), the same outlines as
 the `stix-two-math` grading face. The 2026-12-26 receipt
-(`benchmarks/sota/results/2026-12-26-conformance.{json,md}`,
+(`benchmarks/published/results/2026-12-26-conformance.{json,md}`,
 `docs/CONFORMANCE.md`): 13,850 documents compared on the own-font rows (13
 at ≥ 95 %), 7,162 on the STIX Two rows (1,145 at ≥ 99 %, 85 more at ≥ 95 %).
 `render-canon-mathjax.mjs` and `logifos-corpus --canon` now leave their
@@ -478,7 +478,7 @@ stateless single-request path is unchanged. `negotiate` lists `batch` in
 `implemented_operations` and advertises the new `batch_items` limit (1,024);
 the response ceiling rises from 1 MiB to 8 MiB to match the request ceiling
 and the shipped envelope schema, so a page-sized batch fits in one response.
-The `throughput` example adds a batch leg: over a 1-in-20 sample of the SOTA
+The `throughput` example adds a batch leg: over a 1-in-20 sample of the reference
 MathML corpora (442 documents, 411 boundary-rendered; chunks of at most 64
 items with one font set per chunk; loaded host, load average ~82) it measures
 4.95 ms per document (parse 0.37 ms, render 4.58 ms) against 132.8 ms per
@@ -544,7 +544,7 @@ workflow `release.yml`), so pushes to main release through release-plz. CI's
 publish check dry-runs `logifos-json`.
 
 The head-to-head timing harness adds a logifos column to the LaTeX corpus
-and a 2026-12-20 receipt (`benchmarks/sota/results/2026-12-20-render.md`).
+and a 2026-12-20 receipt (`benchmarks/published/results/2026-12-20-render.md`).
 The `throughput` example takes `format: "latex"` cases (the plurimath LaTeX
 conversion followed by the native stages, the path the LaTeX corpus grades)
 and the driver runs them beside KaTeX: logifos converts and renders 125 of
@@ -1227,7 +1227,7 @@ and the display-variant ceiling (16 bytes) still bounds an operator
 spelling. Over the reference corpora this renders 218 outcomes that refused
 (13,496 to 13,714, no failures).
 
-The head-to-head render timing lands (`benchmarks/sota/`, `docs/BENCHMARKS.md`):
+The head-to-head render timing lands (`benchmarks/published/`, `docs/BENCHMARKS.md`):
 a facade example times every corpus case over the boundary and through the
 native stages with the font loaded once, and a harness runs MathJax and KaTeX
 on the same documents, min-of-N after a full render proved consumption,

@@ -4,7 +4,7 @@
 // LaTeX corpus (logifos converts through plurimath's facade and renders
 // through its native stages).
 //
-//   node benchmarks/sota/bench.mjs [--runs 15] [--only corpus] [--out results/<name>] [--skip-katex]
+//   node benchmarks/published/bench.mjs [--runs 15] [--only corpus] [--out results/<name>] [--skip-katex]
 //
 // Every engine renders byte-identical documents (hashes checked against the
 // corpus manifests) through its canonical native binding; a render is timed
@@ -107,7 +107,7 @@ function stats(values) {
 function logifosLeg(cases) {
   const font = JSON.parse(readFileSync(join(root, 'corpus/fonts.json'), 'utf8')).fonts[0];
   const fontPath = join(root, 'corpus/fonts', font.id, font.path.split('/').at(-1));
-  const casesFile = join(tmpdir(), `logifos-sota-cases-${process.pid}.json`);
+  const casesFile = join(tmpdir(), `logifos-published-cases-${process.pid}.json`);
   writeFileSync(
     casesFile,
     JSON.stringify({ font: { path: fontPath, id: font.id }, runs, boundary_runs: boundaryRuns, cases }),

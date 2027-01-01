@@ -1,5 +1,5 @@
 {
-  "name": "logifos-sota",
+  "name": "logifos-published",
   "private": true,
   "description": "Head-to-head render timing: logifos against MathJax and KaTeX over the reference corpora.",
   "type": "module",

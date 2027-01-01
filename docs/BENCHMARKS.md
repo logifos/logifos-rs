@@ -3,12 +3,12 @@
 Head-to-head render timing of logifos against the reference renderers over
 the shared reference corpora, and the pipeline's own criterion target. The
 harness, its pins and every dated receipt live in
-[`benchmarks/sota/`](../benchmarks/sota/); this page publishes the current
+[`benchmarks/published/`](../benchmarks/published/); this page publishes the current
 tables. Losses are published with the same prominence as wins: a table that
 only shows victories is marketing, not measurement. Visual conformance —
 pixel agreement of the rendered SVGs against MathJax 4 — has its own page,
 [`docs/CONFORMANCE.md`](CONFORMANCE.md), from the same harness
-(`benchmarks/sota/conformance.mjs`).
+(`benchmarks/published/conformance.mjs`).
 
 ## Methodology
 
@@ -42,7 +42,7 @@ pixel agreement of the rendered SVGs against MathJax 4 — has its own page,
 
 Min-of-15, after one full render proved consumption. Mean / median µs per
 document on the shared set (the cases every engine rendered).
-[The receipt](../benchmarks/sota/results/2026-12-20-render.md). The run
+[The receipt](../benchmarks/published/results/2026-12-20-render.md). The run
 shared a loaded host (load average about 40 to 120 on 10 cores) and is
 measured after the conversion boundary (rs#211) and the face cache
 (rs#153): every engine's absolute times run above the 2026-12-07 receipt's,
@@ -123,7 +123,7 @@ parse and render requests together (shared means, on the loaded host).
 The `batch` op runs many `parse` and `render` items in one request under one
 shared options block: the font resources are decoded and hash-verified once
 and the resolved faces serve every render item. The `throughput` example's
-batch leg measures a 1-in-20 sample of the SOTA MathML corpora (442
+batch leg measures a 1-in-20 sample of the reference MathML corpora (442
 documents, 411 boundary-rendered; chunks of at most 64 items, one font set
 per chunk; loaded host, load average ~82): **4.95 ms per document** (parse
 0.37 ms, render 4.58 ms) against **132.8 ms per document** for the
@@ -155,9 +155,9 @@ builds `serde_json::Value` trees with fresh strings for every node.
 
 ```sh
 cargo bench -p logifos --bench pipeline            # the stage timings
-node benchmarks/sota/bench.mjs                            # a dated head-to-head receipt
+node benchmarks/published/bench.mjs                            # a dated head-to-head receipt
 ```
 
 The head-to-head run needs the fetched corpora and fonts, MathJax's canon
 environment (`scripts/fetch-canon-mathjax.sh`) and the driver's dependencies
-(`cd benchmarks/sota && npm ci`); see the harness README.
+(`cd benchmarks/published && npm ci`); see the harness README.

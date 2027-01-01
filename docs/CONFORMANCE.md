@@ -3,9 +3,9 @@
 Of the MathML documents both engines render, how many produce the same ink?
 This page publishes the dated receipts of that measurement, per corpus per
 grading font — the conformance number competitors do not publish. The harness
-is [`benchmarks/sota/conformance.mjs`](../benchmarks/sota/conformance.mjs);
+is [`benchmarks/published/conformance.mjs`](../benchmarks/published/conformance.mjs);
 every dated receipt lives in
-[`benchmarks/sota/results/`](../benchmarks/sota/results/) (`*-conformance.json`
+[`benchmarks/published/results/`](../benchmarks/published/results/) (`*-conformance.json`
 and `.md`); this page carries the current tables. Refusals of either engine
 stay in the denominator: losses as prominent as wins, like the timing
 receipts in [`docs/BENCHMARKS.md`](BENCHMARKS.md).
@@ -239,19 +239,19 @@ own-font rows and 1.44 on the STIX Two rows under the profile (1.16 and
 1.42 without) — both emissions round coordinates to thousandths, and the
 profile shares identical outlines under `<defs>`.
 
-[The logifos 0.1.19 receipt-15 (style hints, accent/limit placement, inline integral class)](../benchmarks/sota/results/2027-01-01-conformance-15.md)
-· [the logifos 0.1.18 receipt-14 (CSS named colours and zero mspace extents, rs#369)](../benchmarks/sota/results/2026-12-31-conformance-14.md)
-· [the logifos 0.1.17 receipt-13 (mspace extents, plurimath 0.1.12)](../benchmarks/sota/results/2026-12-31-conformance-13.md)
-· [the logifos 0.1.16 receipt-12 (mfenced default comma separator)](../benchmarks/sota/results/2026-12-31-conformance-12.md)
-· [the logifos 0.1.15 receipt-11 (nested-row display convention, rs#346)](../benchmarks/sota/results/2026-12-31-conformance-11.md)
-· [the logifos 0.1.14 receipt-10 (the text-fallback class, rs#338)](../benchmarks/sota/results/2026-12-31-conformance-10.md)
-· [the logifos 0.1.14 receipt (token mathvariant)](../benchmarks/sota/results/2026-12-31-conformance-9.md)
-· [the logifos 0.1.13 receipt (receipt-8, blank-document rule)](../benchmarks/sota/results/2026-12-30-conformance-8.md)
-· [the first logifos 0.1.13 receipt (receipt-7)](../benchmarks/sota/results/2026-12-30-conformance-7.md)
-· [the logifos 0.1.12 receipt of the same UTC day](../benchmarks/sota/results/2026-12-30-conformance-6.md)
-· [the logifos 0.1.11 receipt](../benchmarks/sota/results/2026-12-30-conformance-5.md)
-· [the logifos 0.1.9 receipt of the same UTC day](../benchmarks/sota/results/2026-12-29-conformance-4.md)
-· [the logifos 0.1.7 receipt of the same UTC day](../benchmarks/sota/results/2026-12-29-conformance-3.md)
-· [the logifos 0.1.6 receipt](../benchmarks/sota/results/2026-12-29-conformance-2.md)
-· [the logifos 0.1.5 receipt](../benchmarks/sota/results/2026-12-29-conformance.md)
-· [`benchmarks/sota/README.md`](../benchmarks/sota/README.md)
+[The logifos 0.1.19 receipt-15 (style hints, accent/limit placement, inline integral class)](../benchmarks/published/results/2027-01-01-conformance-15.md)
+· [the logifos 0.1.18 receipt-14 (CSS named colours and zero mspace extents, rs#369)](../benchmarks/published/results/2026-12-31-conformance-14.md)
+· [the logifos 0.1.17 receipt-13 (mspace extents, plurimath 0.1.12)](../benchmarks/published/results/2026-12-31-conformance-13.md)
+· [the logifos 0.1.16 receipt-12 (mfenced default comma separator)](../benchmarks/published/results/2026-12-31-conformance-12.md)
+· [the logifos 0.1.15 receipt-11 (nested-row display convention, rs#346)](../benchmarks/published/results/2026-12-31-conformance-11.md)
+· [the logifos 0.1.14 receipt-10 (the text-fallback class, rs#338)](../benchmarks/published/results/2026-12-31-conformance-10.md)
+· [the logifos 0.1.14 receipt (token mathvariant)](../benchmarks/published/results/2026-12-31-conformance-9.md)
+· [the logifos 0.1.13 receipt (receipt-8, blank-document rule)](../benchmarks/published/results/2026-12-30-conformance-8.md)
+· [the first logifos 0.1.13 receipt (receipt-7)](../benchmarks/published/results/2026-12-30-conformance-7.md)
+· [the logifos 0.1.12 receipt of the same UTC day](../benchmarks/published/results/2026-12-30-conformance-6.md)
+· [the logifos 0.1.11 receipt](../benchmarks/published/results/2026-12-30-conformance-5.md)
+· [the logifos 0.1.9 receipt of the same UTC day](../benchmarks/published/results/2026-12-29-conformance-4.md)
+· [the logifos 0.1.7 receipt of the same UTC day](../benchmarks/published/results/2026-12-29-conformance-3.md)
+· [the logifos 0.1.6 receipt](../benchmarks/published/results/2026-12-29-conformance-2.md)
+· [the logifos 0.1.5 receipt](../benchmarks/published/results/2026-12-29-conformance.md)
+· [`benchmarks/published/README.md`](../benchmarks/published/README.md)
