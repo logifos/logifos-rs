@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.26
+- MathJax profile: script and fraction residuals (rs#360)
 - MathJax profile: script and fraction residuals (rs#360)
 - MathJax profile: mfenced attribute defaults, fence classes and spacing (rs#393)
 - Rewrite the rgb/rgba prefix split with the ? operator (clippy question_mark)

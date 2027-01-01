@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.26
+- MathJax profile: long mo spellings keep their plain Symbol (rs#408)
+- MathJax profile: ignore unreadable mfrac attribute spellings on the element (rs#360)
+- MathJax profile: fenced-row token walk and mi function-name scripted class (rs#360)
+- MathJax profile: script and fraction residuals (rs#360)
 - MathJax profile: ignore unreadable mfrac attribute spellings on the element (rs#360)
 - MathJax profile: fenced-row token walk and mi function-name scripted class (rs#360)
 - MathJax profile: script and fraction residuals (rs#360)
