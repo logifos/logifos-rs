@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- MathJax profile: token identity, authored spacing and variant residuals (rs#359)
 - Line breaking for inline math and the display-overflow policies (rs#286, rs#362)
 - MathJax profile: malformed and empty MathML recovery into the merror box (rs#315)
 - MathJax profile: operator dictionary, fenced-row Inner class and token spacing (rs#359)

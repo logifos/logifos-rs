@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Rewrite the rgb/rgba prefix split with the ? operator (clippy question_mark)
+- Move logifos-model's logifos-json dependency to dev-dependencies for cargo's unused_dependencies lint
+- Decode CSS rgb()/rgba() colours and ignore unmapped colour spellings (rs#402)
+- MathJax profile: token identity, authored spacing and variant residuals (rs#359)
 - Move the conversion boundary to plurimath 0.1.13 (presentation attributes and CSS style declarations)
 - Speech narration follows MathJax ClearSpeak rules; add Euro Braille (rs#364)
 - Speech parity with MathJax 4.1.3 (rs#364): ClearSpeak narration rules for fractions, roots, powers, functions, operator names, sets and intervals, integrals, sums and matrices; SSML character hints and SRE pause times; Euro Braille transcription (`speech::braille`)

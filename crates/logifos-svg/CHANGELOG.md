@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Decode CSS rgb()/rgba() colours and ignore unmapped colour spellings (rs#402)
 - Line breaking for inline math and the display-overflow policies (rs#286, rs#362)
 - MathJax profile: menclose notation table, filled arrows and mpadded/mphantom residuals (rs#361)
 - MathJax profile: root viewBox is the metrics box (rs#324)
