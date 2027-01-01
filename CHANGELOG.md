@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+Under the `mathjax` profile the script and fraction residuals take
+MathJax 4.1.3's rules (rs#360):
+
+- the absolute CSS lengths (`px`, `in`, `cm`, `mm`) of `mspace`, `mpadded`
+  and `mtable` resolve at the call's root size rather than the
+  script-scaled one (MathJax's `length2em` divides them by the root
+  px-per-em, which the wrapper's `rscale` scales back to the root em);
+  relative units (`em`, `ex`, `pt`, `pc`) and percentages keep the local
+  size, and `q` reads unitless as in MathJax's grammar;
+- a scripted `mi` token or operator base carries its TeX class and
+  `autoOP` flag (`MmlMsubsup.setTeXclass`), so a scripted operator name
+  (`sin^2 x`) is an operator atom and takes the thin space before the next
+  operand, while a row or mstyle around an `mi` stays Ord;
+- a pseudo-script operator (a prime, quote, degree or script figure) in
+  the superscript or subscript position of `msup`, `msubsup` or
+  `mmultiscripts` draws MathJax's `-tex-variant` glyph — the STIX Two
+  Math face's `.var` companion glyphs (the large primes and quotes),
+  measured by the face's `post` glyph names; every other `mo` keeps the
+  normal glyph;
+- an `<mfrac>`'s `numalign`, `denomalign` and `linethickness` are read
+  from the source (the conversion drops the alignments and the wire
+  decode ignores a nonzero rule): a source pass writes them as hints on
+  the fraction, an unreadable authored spelling is ignored as MathML
+  ignores an invalid attribute, and the mathjax fraction draws the
+  authored rule thickness (named `thin`/`medium`/`thick`, a length, or a
+  unitless multiple of the 0.06 em fallback) and its clearance;
+- `<math mode="display">` (MathML 3) and `display="block"` beside
+  `displaystyle="false"` follow MathJax's display convention;
+- the token source pass walks inside a folded fence
+  (`Math::Function::Fenced`), so the fence content's tokens are aligned and
+  rewritten as the source reads (`<mn>-1</mn>` inside a fenced row draws
+  the minus sign).
+
+The default profile is unchanged.
+
 Receipt-21 (`2027-01-01-conformance-21`, logifos 0.1.25) regenerates the
 scoreboard with the `<mfenced>` attribute defaults, fence classes and
 spacing (rs#393): the profile STIX Two rows move from 4,451 to 4,650 at

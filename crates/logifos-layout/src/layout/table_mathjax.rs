@@ -28,16 +28,18 @@ pub(super) fn table<'a>(
     math_display: bool,
 ) -> Result<Node<'a>, LayoutError> {
     let size = layout_style.font_size_px;
+    // The call's root size: MathJax's absolute CSS lengths (px, in, cm, mm)
+    // resolve against the root em even inside a script-scaled table (rs#360).
+    let root = layout_style.base_font_size_px;
     let axis = fonts.math_constant_px(MathConstant::AxisHeight, size)?;
     let has_labels = labels.iter().any(Option::is_some);
     let label_side = table_style.side.unwrap_or(LabelSide::Right);
     let min_label_spacing = table_style
         .min_label_spacing
         .as_ref()
-        .map_or(mathjax::MINLABELSPACING, |length| {
-            mathjax::length_em(length, 1.0)
-        })
-        * size;
+        .map_or(mathjax::MINLABELSPACING * size, |length| {
+            mathjax::length_px(length, size, root, 1.0)
+        });
     let (
         design_equal_rows,
         design_equal_cols,
@@ -68,9 +70,9 @@ pub(super) fn table<'a>(
     // the design's matrix gap, then MathJax's default (in em).
     let gap = |list: &[Length], index: usize, design: Option<f64>, default: f64| -> f64 {
         list.get(index).or_else(|| list.last()).map_or_else(
-            || design.unwrap_or(default),
-            |length| mathjax::length_em(length, 1.0),
-        ) * size
+            || design.unwrap_or(default) * size,
+            |length| mathjax::length_px(length, size, root, 1.0),
+        )
     };
     let row_gap = |index: usize| {
         gap(
@@ -173,13 +175,13 @@ pub(super) fn table<'a>(
             mathjax::FRAMESPACING_X * size,
         ]
     } else {
-        let horizontal = mathjax::length_em(&table_style.frame_spacing[0], 1.0) * size;
+        let horizontal = mathjax::length_px(&table_style.frame_spacing[0], size, root, 1.0);
         // A one-length list leaves the vertical share undefined in MathJax
         // (its convertLengths yields no second entry), so it adds nothing.
         let vertical = table_style
             .frame_spacing
             .get(1)
-            .map_or(0.0, |length| mathjax::length_em(length, 1.0) * size);
+            .map_or(0.0, |length| mathjax::length_px(length, size, root, 1.0));
         [horizontal, vertical, horizontal]
     };
     let lead_row_gap = if outside_rows { row_gap(0) / 2.0 } else { 0.0 };
@@ -268,7 +270,7 @@ pub(super) fn table<'a>(
         let each = match width_attr {
             None => col_w.iter().copied().fold(0.0f64, f64::max),
             Some(width) => {
-                let available = mathjax::length_em(&width, 0.0) * size
+                let available = mathjax::length_px(&width, size, root, 0.0)
                     - gap_total
                     - frame_space[0]
                     - frame_space[2]
@@ -278,7 +280,7 @@ pub(super) fn table<'a>(
         };
         computed.fill(each);
     } else if let Some(width) = width_attr {
-        let o = mathjax::length_em(&width, 0.0) * size
+        let o = mathjax::length_px(&width, size, root, 0.0)
             - gap_total
             - frame_space[0]
             - frame_space[2]
@@ -295,7 +297,7 @@ pub(super) fn table<'a>(
         for (column, &natural) in col_w.iter().enumerate() {
             leftover -= match column_width(column) {
                 ColumnWidth::Fit | ColumnWidth::Auto => natural,
-                ColumnWidth::Length(length) => mathjax::length_em(&length, o_em) * size,
+                ColumnWidth::Length(length) => mathjax::length_px(&length, size, root, o_em),
             };
         }
         let extra = if sharing > 0 && leftover > 0.0 {
@@ -307,14 +309,14 @@ pub(super) fn table<'a>(
             *computed = match column_width(column) {
                 ColumnWidth::Fit => natural + extra,
                 ColumnWidth::Auto => natural + if fits == 0 { extra } else { 0.0 },
-                ColumnWidth::Length(length) => mathjax::length_em(&length, o_em) * size,
+                ColumnWidth::Length(length) => mathjax::length_px(&length, size, root, o_em),
             };
         }
     } else {
         for (column, width) in computed.iter_mut().enumerate() {
             if let ColumnWidth::Length(length) = column_width(column) {
                 if length.unit != LengthUnit::Percent {
-                    *width = mathjax::length_em(&length, 0.0) * size;
+                    *width = mathjax::length_px(&length, size, root, 0.0);
                 }
             }
         }
@@ -326,7 +328,7 @@ pub(super) fn table<'a>(
         + frame_space[2]
         + 2.0 * lead_column_gap;
     let width_total = match width_attr {
-        Some(width) => natural.max(mathjax::length_em(&width, 0.0) * size + 2.0 * frame_line),
+        Some(width) => natural.max(mathjax::length_px(&width, size, root, 0.0) + 2.0 * frame_line),
         None => natural,
     };
 
@@ -364,8 +366,7 @@ pub(super) fn table<'a>(
         table_style
             .indent_shift
             .as_ref()
-            .map_or(0.0, |length| mathjax::length_em(length, 1.0))
-            * size
+            .map_or(0.0, |length| mathjax::length_px(length, size, root, 1.0))
     } else {
         0.0
     };

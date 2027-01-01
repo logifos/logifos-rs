@@ -24,6 +24,7 @@ pub(super) fn fraction<'a>(
     denominator: Node<'a>,
     numerator_align: Option<logifos_model::ColumnAlign>,
     denominator_align: Option<logifos_model::ColumnAlign>,
+    rule: Option<logifos_model::FractionRule>,
     fonts: &mut FontProvider,
     style: ResolvedStyle,
 ) -> Result<Node<'a>, LayoutError> {
@@ -32,6 +33,7 @@ pub(super) fn fraction<'a>(
         denominator,
         numerator_align,
         denominator_align,
+        rule,
         fonts,
         style,
         true,
@@ -45,6 +47,7 @@ pub(super) fn fraction_with_bar<'a>(
     denominator: Node<'a>,
     numerator_align: Option<logifos_model::ColumnAlign>,
     denominator_align: Option<logifos_model::ColumnAlign>,
+    rule: Option<logifos_model::FractionRule>,
     fonts: &mut FontProvider,
     style: ResolvedStyle,
     bar: bool,
@@ -55,6 +58,7 @@ pub(super) fn fraction_with_bar<'a>(
             denominator,
             numerator_align,
             denominator_align,
+            rule,
             fonts,
             style,
             bar,
@@ -309,6 +313,23 @@ fn aligned(
     ])
 }
 
+/// The authored `linethickness` in CSS pixels at the fraction's own size:
+/// MathJax's `length2em(linethickness, .06)` — the named thin/medium/thick
+/// factors of the rule thickness (STIX Two Math's 0.068 em), a length
+/// (relative units at the fraction's size, the absolute CSS units at the
+/// call's root size), or a unitless multiple of the 0.06 em fallback.
+fn mathjax_rule_px(rule: logifos_model::FractionRule, local_px: f64, root_px: f64) -> f64 {
+    use logifos_model::FractionRule;
+    const FALLBACK_EM: f64 = 0.06;
+    match rule {
+        FractionRule::Named(kind) => kind.multiplier() * crate::mathjax::RULE_THICKNESS * local_px,
+        FractionRule::Multiple(value) => value * FALLBACK_EM * local_px,
+        FractionRule::Length(length) => {
+            crate::mathjax::length_px(&length, local_px, root_px, FALLBACK_EM)
+        }
+    }
+}
+
 /// MathJax 4's TeX fraction geometry (ts/output/common/Wrappers/mfrac.ts):
 /// the numerator/denominator baselines sit `num1`/`num2` and
 /// `denom1`/`denom2` from the baseline, cleared by 3.5 (display) or 1.5
@@ -323,12 +344,27 @@ fn mathjax_fraction<'a>(
     denominator: Node<'a>,
     numerator_align: Option<logifos_model::ColumnAlign>,
     denominator_align: Option<logifos_model::ColumnAlign>,
+    rule: Option<logifos_model::FractionRule>,
     fonts: &mut FontProvider,
     style: ResolvedStyle,
     bar: bool,
 ) -> Result<Node<'a>, LayoutError> {
     let size = style.font_size_px;
-    let t = fonts.math_constant_px(MathConstant::FractionRuleThickness, size)?;
+    let font_t = fonts.math_constant_px(MathConstant::FractionRuleThickness, size)?;
+    // An authored rule thickness replaces the font's rule for a barred
+    // fraction; a barless fraction (atop) never draws or measures by it
+    // (MathJax's `getUVQ` keeps the font's `rule_thickness` whatever
+    // `linethickness` says).
+    let authored = if bar {
+        rule.map(|rule| mathjax_rule_px(rule, size, style.base_font_size_px))
+    } else {
+        None
+    };
+    let t = authored.unwrap_or(font_t);
+    // An authored zero thickness draws the atop shape: MathJax's
+    // `0 === t ? makeAtop : makeFraction(t)`.
+    let bar = bar && t != 0.0;
+    let separation = if bar { t } else { font_t };
     let axis = fonts.math_constant_px(MathConstant::AxisHeight, size)?;
     let display = style.display;
     let numerator_width = numerator.tree.metrics().width();
@@ -353,7 +389,7 @@ fn mathjax_fraction<'a>(
         } else {
             (0.444 * size, 0.345 * size)
         };
-        let p = if display { 7.0 } else { 3.0 } * t;
+        let p = if display { 7.0 } else { 3.0 } * separation;
         let q = u - numerator_depth - (denominator_height - v);
         if q < p {
             u += (p - q) / 2.0;
@@ -376,7 +412,11 @@ fn mathjax_fraction<'a>(
     let numerator_top = aligned_box(numerator.tree, width, num_x, numerator_width)?;
     let denominator_top = aligned_box(denominator.tree, width, den_x, denominator_width)?;
     let mut items = vec![StackItem::Box(numerator_top)];
-    if bar {
+    // MathJax draws the rule rect with a signed height (`makeFraction`
+    // passes `linethickness` through to the rect); a negative or zero
+    // height paints nothing and the children sit at their computed offsets
+    // (the negative clearance shifts them through the formulas above).
+    if bar && t > 0.0 {
         let rule_top = baseline - axis - t / 2.0;
         items.push(StackItem::Kern(Kern::new(
             rule_top - (numerator_height + numerator_depth),

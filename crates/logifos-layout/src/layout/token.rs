@@ -74,6 +74,16 @@ pub(super) fn token<'a>(
     } else {
         std::borrow::Cow::Borrowed(display.as_str())
     };
+    // MathJax's `-tex-variant` is the variant of a pseudo-script `mo` in a
+    // script position whose parent is an msup/msubsup/mmultiscripts wrapper
+    // (not an msub), with no authored mathvariant and not a large operator:
+    // the variant glyph set's glyph, the `.var` companion in STIX Two Math
+    // (rs#360). Any other `mo` takes the normal variant.
+    let tex_variant = mathjax
+        && style.mo_tex_variant
+        && operator.is_some_and(|text| {
+            !operator::large(text) && super::operator::mathjax_pseudoscript(text)
+        });
     // Core 3.2.1: a single-character identifier takes the italic variant by
     // default. An explicit or inherited mathvariant (`style.variant`) wins;
     // the default applies only when none is in effect. The variant mapping
@@ -173,7 +183,11 @@ pub(super) fn token<'a>(
             None => character,
         };
         budget.glyph()?;
-        let measured = fonts.measure(character, style.font_size_px)?;
+        let measured = if tex_variant && style.variant.is_none() {
+            fonts.measure_tex_variant(character, style.font_size_px)?
+        } else {
+            fonts.measure(character, style.font_size_px)?
+        };
         italic = measured.glyph.italics_correction_px;
         let mut metrics = measured.metrics;
         let mut ink_bounds = measured.ink_bounds;
@@ -238,7 +252,7 @@ pub(super) fn token<'a>(
     node.operator_font_size_px = operator.map(|_| style.font_size_px);
     // Under the mathjax profile an operator token carries its glyph's
     // italic correction as MathJax's mo wrapper does.
-    node.italic = if operator.is_some() && !fonts.design().mathjax() {
+    node.italic = if operator.is_some() && !mathjax {
         0.0
     } else {
         italic

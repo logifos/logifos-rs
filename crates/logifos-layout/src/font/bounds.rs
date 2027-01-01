@@ -121,6 +121,59 @@ impl FontProvider {
             .1;
         measured_glyph(font, glyph, font_size_px)
     }
+
+    /// Measures a character's MathJax `-tex-variant` glyph (rs#360): the
+    /// variant companion of the face's normal glyph by name, when the face
+    /// that supplies the character carries one; otherwise the character's own
+    /// glyph, exactly as `measure`.
+    pub fn measure_tex_variant(
+        &mut self,
+        character: char,
+        font_size_px: f64,
+    ) -> Result<MeasuredGlyph> {
+        super::check_size(font_size_px)?;
+        let located = self.faces.iter().enumerate().find_map(|(i, (id, font))| {
+            let glyph_id = font.glyph_id(character)?;
+            let variant = font
+                .glyph_name(glyph_id)
+                .and_then(|name| crate::mathjax_variants::variant_glyph_name(character, name))
+                .and_then(|name| font.glyph_id_by_name(&name))?;
+            Some((i, id.clone(), font.identity.clone(), variant))
+        });
+        let Some((index, resource_id, identity, glyph_id)) = located else {
+            return self.measure(character, font_size_px);
+        };
+        let font = &self.faces[index].1;
+        let metrics = font.glyph_metrics(glyph_id)?;
+        let outline_px = match font.outline(glyph_id) {
+            Ok(outline) => outline.map(|outline| {
+                super::scale_outline(outline, font_size_px / f64::from(font.metrics.units_per_em))
+            }),
+            Err(e) if e.kind == FontErrorKind::OutlinesUnavailable => None,
+            Err(e) => return Err(e),
+        };
+        let ic_em = crate::mathjax_variants::tex_variant_ic_em(character)
+            .unwrap_or_else(|| crate::italic_width_em(character));
+        let resolved = ResolvedGlyph {
+            resource_id,
+            identity,
+            glyph_id,
+            advance_px: font.scale(f64::from(metrics.advance), font_size_px)?,
+            left_side_bearing_px: font.scale(f64::from(metrics.left_side_bearing), font_size_px)?,
+            italics_correction_px: ic_em * font_size_px,
+            top_accent_px: font.scale(
+                font.math
+                    .top_accent(glyph_id)
+                    .map(f64::from)
+                    .unwrap_or(f64::from(metrics.advance) / 2.0),
+                font_size_px,
+            )?,
+            outline_px,
+        };
+        let measured = measured_glyph(font, resolved, font_size_px)?;
+        self.mark_used(index);
+        Ok(measured)
+    }
 }
 
 /// Derives a glyph's logical metrics and ink rectangle from its face bounds.

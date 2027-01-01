@@ -18,6 +18,7 @@ mod mathjax;
 mod mathjax_accents;
 mod mathjax_ic;
 mod mathjax_operator;
+mod mathjax_variants;
 
 pub use boxes::{
     anti_diagonal_arrow_barbs, ArcCorner, BoxKind, BoxTree, Kern, PositionedBox, StackItem,

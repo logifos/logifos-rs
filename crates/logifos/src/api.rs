@@ -535,15 +535,21 @@ pub fn mathjax_display(source: &str) -> bool {
         return false;
     };
     let tag = &rest[..end];
-    if let Some(value) = attribute(tag, "displaystyle") {
-        return value == "true";
+    // MathJax's MmlMath computes `displaystyle || display === "block"`: an
+    // explicit displaystyle="true" makes the formula display, and a block
+    // display (the MathML Core `display="block"`, or the MathML 3
+    // `mode="display"` that sets the inherited display to block unless the
+    // element authors its own) wins even beside displaystyle="false".
+    if attribute(tag, "displaystyle").is_some_and(|value| value == "true") {
+        return true;
     }
-    if let Some(value) = attribute(tag, "display") {
-        if value == "block" {
-            return true;
-        }
-        if value == "inline" {
-            return false;
+    match attribute(tag, "display") {
+        Some(value) if value == "block" => return true,
+        Some(_) => {}
+        None => {
+            if attribute(tag, "mode").is_some_and(|value| value == "display") {
+                return true;
+            }
         }
     }
     let content = rest[end + 1..].trim_start();
@@ -614,6 +620,16 @@ pub fn apply_mathjax_tokens(source: &str, model: &mut Value) {
 /// design profile is `mathjax`, as does the corpus pipeline.
 pub fn apply_mathjax_fences(source: &str, model: &mut Value) {
     crate::mathjax_fences::apply(source, model);
+}
+
+/// Writes the MathML source's `mfrac` attributes into a wire model
+/// (rs#360): the conversion keeps `linethickness` and `bevelled` but drops
+/// `numalign`/`denomalign`, and neither inherits `numalign`, `denomalign`
+/// nor `linethickness` from `<math>`/`<mstyle>` ancestors. The wire's
+/// `parse` runs it for a MathML request whose design profile is `mathjax`,
+/// as does the corpus pipeline.
+pub fn apply_mathjax_fractions(source: &str, model: &mut Value) {
+    crate::mathjax_fractions::apply(source, model);
 }
 
 /// MathJax's recovery from malformed MathML (rs#315): the source rewritten

@@ -86,6 +86,10 @@ pub struct PresentationStyle {
     pub numerator_align: Option<ColumnAlign>,
     /// The mfrac denominator alignment (Core 3.3.2 denomalign).
     pub denominator_align: Option<ColumnAlign>,
+    /// The mfrac rule thickness (Core 3.3.2 linethickness): the mathjax
+    /// profile draws the authored rule; the default layout keeps the face's
+    /// fraction rule.
+    pub fraction_rule: Option<crate::FractionRule>,
     /// The math element display indentation (Core 3.5 indentalign): the
     /// value belongs to the embedding page, so the formula's own box does
     /// not move.
@@ -636,6 +640,7 @@ impl PresentationStyle {
             script_size_multiplier: inner.script_size_multiplier.or(self.script_size_multiplier),
             numerator_align: inner.numerator_align.or(self.numerator_align),
             denominator_align: inner.denominator_align.or(self.denominator_align),
+            fraction_rule: inner.fraction_rule.or(self.fraction_rule),
             indent_align: inner.indent_align.or(self.indent_align),
         }
     }
@@ -697,8 +702,15 @@ impl PresentationStyle {
                 // resolved to a generic Symbol as well.
                 || ((self.right_space.is_some() || self.left_space.is_some())
                     && matches!(content, Formula::Symbol(_)))
-                || ((self.numerator_align.is_some() || self.denominator_align.is_some())
-                    && matches!(content, Formula::Fraction(..) | Formula::Bevelled(..))))
+                || ((self.numerator_align.is_some()
+                    || self.denominator_align.is_some()
+                    || self.fraction_rule.is_some())
+                    && matches!(
+                        content,
+                        Formula::Fraction(..)
+                            | Formula::FractionNoBar(..)
+                            | Formula::Bevelled(..)
+                    )))
             && (self.display.is_none() || (root && matches!(content, Formula::Sequence(_))))
             && ((self.displaystyle.is_none()
                 && self.script_level.is_none()
@@ -730,9 +742,20 @@ impl PresentationStyle {
             && (self.fence.is_none() || matches!(content, Formula::Operator(_)))
             && (self.script_size_multiplier.is_none() || grouping)
             && (self.numerator_align.is_none()
-                || matches!(content, Formula::Fraction(..) | Formula::Bevelled(..)))
+                || matches!(
+                    content,
+                    Formula::Fraction(..) | Formula::FractionNoBar(..) | Formula::Bevelled(..)
+                ))
             && (self.denominator_align.is_none()
-                || matches!(content, Formula::Fraction(..) | Formula::Bevelled(..)))
+                || matches!(
+                    content,
+                    Formula::Fraction(..) | Formula::FractionNoBar(..) | Formula::Bevelled(..)
+                ))
+            && (self.fraction_rule.is_none()
+                || matches!(
+                    content,
+                    Formula::Fraction(..) | Formula::FractionNoBar(..) | Formula::Bevelled(..)
+                ))
             && (self.indent_align.is_none() || (root && matches!(content, Formula::Sequence(_))))
             && (self.accent.is_none()
                 || matches!(

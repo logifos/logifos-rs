@@ -42,6 +42,12 @@ pub struct ResolvedStyle {
     /// The inherited CSS visibility: a hidden subtree keeps its layout
     /// space and removes its painted output.
     pub hidden: bool,
+    /// MathJax's `-tex-variant` scope for a pseudo-script `mo` (rs#360): the
+    /// node sits in a script position whose parent wrapper is an `msup`,
+    /// `msubsup` or `mmultiscripts` (not `msub`), reached through
+    /// single-child wrappers, so a pseudo-script character (primes, quotes,
+    /// degree and script figures) takes the variant glyph set.
+    pub mo_tex_variant: bool,
 }
 
 impl LayoutOptions {
@@ -67,6 +73,7 @@ impl LayoutOptions {
             color: None,
             variant: None,
             hidden: false,
+            mo_tex_variant: false,
             script_min_size_px: None,
             script_size_multiplier: None,
         })
@@ -186,6 +193,9 @@ impl ResolvedStyle {
         Ok(Self {
             display: false,
             cramped,
+            // A derived script or fraction child leaves the script-position
+            // scope; the script arms set it for their own children.
+            mo_tex_variant: false,
             ..self.at_level(fonts, script_level)?
         })
     }

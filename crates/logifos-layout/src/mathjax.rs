@@ -51,14 +51,19 @@ pub(crate) const STRUT_D: f64 = 0.25;
 /// MathJax's `minlabelspacing` default for `mlabeledtr` labels, in em.
 pub(crate) const MINLABELSPACING: f64 = 0.8;
 
+/// One MathJax pixel in em: the canon page's 16.7015 px/em (16 px em, ex
+/// factor 0.5, x_height 0.479), i.e. 1 / (8 / x_height).
+pub(crate) const PX_EM: f64 = X_HEIGHT / 8.0;
+
 /// MathJax's `length2em` in em for a model length: `em`, `ex` (0.431 em),
-/// `pt` (0.1 em, TeX point), `pc` (1.2 em), `px`/`in`/`cm`/`mm`/`q` at the
-/// canon page's 16.7015 px/em (16 px em, ex factor 0.5, x_height 0.479), and
-/// a percentage or unitless share of `base_em`.
+/// `pt` (0.1 em, TeX point) and `pc` (1.2 em) are fractions of the current
+/// font size; `px`/`in`/`cm`/`mm` are the canon page's absolute units; a
+/// percentage is a share of `base_em`; `q` is absent from MathJax's grammar,
+/// so the number reads as a unitless multiple of `base_em`. The result is in
+/// em of the size the caller multiplies by; an absolute unit is a root-em
+/// value — `length_px` applies it at the root size.
 pub(crate) fn length_em(length: &logifos_model::Length, base_em: f64) -> f64 {
     use logifos_model::LengthUnit;
-    // 1 px in em: 1 / (8 / x_height).
-    const PX_EM: f64 = X_HEIGHT / 8.0;
     let v = length.value;
     match length.unit {
         LengthUnit::Em => v,
@@ -69,8 +74,41 @@ pub(crate) fn length_em(length: &logifos_model::Length, base_em: f64) -> f64 {
         LengthUnit::In => v * 96.0 * PX_EM,
         LengthUnit::Cm => v * (96.0 / 2.54) * PX_EM,
         LengthUnit::Mm => v * (96.0 / 25.4) * PX_EM,
-        LengthUnit::Q => v * (96.0 / 101.6) * PX_EM,
+        LengthUnit::Q => v * base_em,
         LengthUnit::Percent => v / 100.0 * base_em,
+        LengthUnit::Width | LengthUnit::Height | LengthUnit::Depth => 0.0,
+    }
+}
+
+/// MathJax's `length2em` in CSS pixels for a node laid out at `local_px`
+/// inside a call whose root size is `root_px`: the relative units (`em`,
+/// `ex`, `pt`, `pc`) follow the node's own script-scaled size, while the
+/// absolute units (`px`, `in`, `cm`, `mm`) resolve against the root size —
+/// MathJax divides them by the root px-per-em in the node's local em, which
+/// the wrapper's `rscale` scales back to the root em. `MmlMspace`,
+/// `MmlMpadded` and `MmlMtable` all read `length2em` without passing a scale,
+/// so their absolute lengths stay at the root size inside scripts and
+/// fractions (rs#360). A percentage is a share of `base_em` at the local
+/// size; `q` reads unitless against `base_em`.
+pub(crate) fn length_px(
+    length: &logifos_model::Length,
+    local_px: f64,
+    root_px: f64,
+    base_em: f64,
+) -> f64 {
+    use logifos_model::LengthUnit;
+    let v = length.value;
+    match length.unit {
+        LengthUnit::Em => v * local_px,
+        LengthUnit::Ex => v * MATHML_EX * local_px,
+        LengthUnit::Pt => v * 0.1 * local_px,
+        LengthUnit::Pc => v * 1.2 * local_px,
+        LengthUnit::Px => v * PX_EM * root_px,
+        LengthUnit::In => v * 96.0 * PX_EM * root_px,
+        LengthUnit::Cm => v * (96.0 / 2.54) * PX_EM * root_px,
+        LengthUnit::Mm => v * (96.0 / 25.4) * PX_EM * root_px,
+        LengthUnit::Q => v * base_em * local_px,
+        LengthUnit::Percent => v / 100.0 * base_em * local_px,
         LengthUnit::Width | LengthUnit::Height | LengthUnit::Depth => 0.0,
     }
 }
