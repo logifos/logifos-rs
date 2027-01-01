@@ -757,12 +757,15 @@ fn styled_from_hints(
                 let name = value
                     .as_str()
                     .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
-                let color = crate::MathColor::parse(name)
-                    .ok_or_else(|| refusal(WireErrorCode::UnsupportedField, &key_path))?;
-                if key == "mathcolor" {
-                    style.math_color = Some(color);
-                } else {
-                    style.math_background = Some(color);
+                // MathJax hands an unmapped colour name to the SVG fill,
+                // where CSS ignores it and the ink stays the default
+                // (rs#402): the hint is dropped rather than refused.
+                if let Some(color) = crate::MathColor::parse(name) {
+                    if key == "mathcolor" {
+                        style.math_color = Some(color);
+                    } else {
+                        style.math_background = Some(color);
+                    }
                 }
             }
             "mathsize" | "scriptminsize" | "maxsize" => {
@@ -1150,16 +1153,19 @@ fn decode_node(
             ),
             _ => (None, name_owner.clone()),
         };
-        let (name, name_path) = name;
+        let (name, _name_path) = name;
         let name = name.ok_or_else(|| refusal(WireErrorCode::UnsupportedClass, &name_owner))?;
-        let color = MathColor::parse(name)
-            .ok_or_else(|| refusal(WireErrorCode::UnsupportedClass, &name_path))?;
         let content = decode_value(
             required(fields, "parameter_two", &fields_path)?,
             &pointer(&fields_path, "parameter_two"),
             depth + 1,
             budget,
         )?;
+        // An unmapped colour spelling paints nothing in MathJax (CSS ignores
+        // the invalid fill): the wrapper decodes as its content (rs#402).
+        let Some(color) = MathColor::parse(name) else {
+            return Ok(content);
+        };
         return Ok(wrap_styled(
             if background {
                 PresentationStyle {

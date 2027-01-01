@@ -203,6 +203,9 @@ pub enum MathColor {
     Blue,
     /// A `#rrggbb` spelling, resolved at paint time.
     Hex(u32),
+    /// A CSS `rgb()`/`rgba()` colour with an alpha channel (0 transparent ..
+    /// 255 opaque), spelled `rgba(r, g, b, a)` at paint time.
+    Rgba(u32, u8),
 }
 
 impl MathColor {
@@ -212,7 +215,63 @@ impl MathColor {
             Self::Red => "red".into(),
             Self::Blue => "blue".into(),
             Self::Hex(value) => format!("#{value:06x}"),
+            Self::Rgba(value, alpha) => format!(
+                "rgba({}, {}, {}, {})",
+                (value >> 16) & 0xff,
+                (value >> 8) & 0xff,
+                value & 0xff,
+                f64::from(alpha) / 255.0
+            ),
         }
+    }
+
+    /// CSS `rgb(r, g, b)` / `rgba(r, g, b, a)`: integer or percentage
+    /// channels and an alpha in 0..=1 or a percentage, comma or space
+    /// separated (MathJax hands these spellings to the SVG fill, rs#402).
+    fn function(text: &str) -> Option<(u32, Option<u8>)> {
+        let (body, alpha_expected) = if let Some(rest) = text.strip_prefix("rgb(") {
+            (rest.strip_suffix(')')?, false)
+        } else if let Some(rest) = text.strip_prefix("rgba(") {
+            (rest.strip_suffix(')')?, true)
+        } else {
+            return None;
+        };
+        let parts: Vec<&str> = body
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|part| !part.is_empty())
+            .collect();
+        if parts.len() != if alpha_expected { 4 } else { 3 } {
+            return None;
+        }
+        let channel = |part: &str| -> Option<u8> {
+            let value = if let Some(pct) = part.strip_suffix('%') {
+                pct.parse::<f64>().ok()? * 2.55
+            } else {
+                part.parse::<f64>().ok()?
+            };
+            if !value.is_finite() {
+                return None;
+            }
+            Some(value.clamp(0.0, 255.0).round() as u8)
+        };
+        let r = u32::from(channel(parts[0])?);
+        let g = u32::from(channel(parts[1])?);
+        let b = u32::from(channel(parts[2])?);
+        let alpha = if alpha_expected {
+            let part = parts[3];
+            let value = if let Some(pct) = part.strip_suffix('%') {
+                pct.parse::<f64>().ok()? / 100.0
+            } else {
+                part.parse::<f64>().ok()?
+            };
+            if !value.is_finite() {
+                return None;
+            }
+            Some((value.clamp(0.0, 1.0) * 255.0).round() as u8)
+        } else {
+            None
+        };
+        Some(((r << 16) | (g << 8) | b, alpha))
     }
 
     /// The CSS Color 4 named colours in their `#rrggbb` value (the full
@@ -382,6 +441,12 @@ impl MathColor {
         }
         if let Some(hex) = Self::named(&text) {
             return Some(Self::Hex(hex));
+        }
+        if let Some((channels, alpha)) = Self::function(&text) {
+            return Some(match alpha {
+                None | Some(255) => Self::Hex(channels),
+                Some(alpha) => Self::Rgba(channels, alpha),
+            });
         }
         let digits = text.strip_prefix('#')?;
         // CSS's short hex expands each digit: #f00 is #ff0000.
