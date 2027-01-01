@@ -704,6 +704,9 @@ fn hints_map(style: &crate::PresentationStyle, displaystyle: Option<bool>) -> Va
     if let Some(align) = style.denominator_align {
         insert("denomalign", json!(align_spelling(&align)));
     }
+    if let Some(rule) = style.fraction_rule {
+        insert("linethickness", json!(rule.spelling()));
+    }
     Value::Object(hints)
 }
 
@@ -876,6 +879,15 @@ fn styled_from_hints(
                 style.row_align = Some(
                     crate::RowAlign::parse(name)
                         .ok_or_else(|| refusal(WireErrorCode::UnsupportedField, &key_path))?,
+                );
+            }
+            "linethickness" => {
+                let spelling = value
+                    .as_str()
+                    .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?;
+                style.fraction_rule = Some(
+                    crate::FractionRule::parse(spelling)
+                        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
                 );
             }
             _ => return Err(refusal(WireErrorCode::UnsupportedField, &key_path)),

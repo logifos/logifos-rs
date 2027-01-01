@@ -507,6 +507,7 @@ fn build_with<'a>(
     let mut movable_limits: Option<bool> = None;
     let mut numerator_align: Option<logifos_model::ColumnAlign> = None;
     let mut denominator_align: Option<logifos_model::ColumnAlign> = None;
+    let mut fraction_rule: Option<logifos_model::FractionRule> = None;
     let (formula, style) = if let Formula::Styled {
         style: hints,
         content,
@@ -521,6 +522,7 @@ fn build_with<'a>(
         movable_limits = hints.movable_limits;
         numerator_align = hints.numerator_align;
         denominator_align = hints.denominator_align;
+        fraction_rule = hints.fraction_rule;
         symmetric = hints.symmetric;
         fence_hint = hints.fence == Some(true);
         if hints.right_space.is_some() || hints.left_space.is_some() {
@@ -689,6 +691,24 @@ fn build_with<'a>(
             } else {
                 vec![None; children.len()]
             };
+            // A script-position pseudo-script scope (`mo_tex_variant`)
+            // reaches the row's only live child: MathJax's `coreParent`
+            // walks single-child wrappers, and a row of several atoms ends
+            // it (rs#360).
+            let child_style = if style.mo_tex_variant
+                && children
+                    .iter()
+                    .filter(|child| !mathjax_tex::is_empty(child, style))
+                    .count()
+                    != 1
+            {
+                ResolvedStyle {
+                    mo_tex_variant: false,
+                    ..style
+                }
+            } else {
+                style
+            };
             // MathJax's `markMrows`: a row fenced by stretchy fences is an
             // Inner atom (rs#359).
             let fenced = mathjax && mathjax_tex::fenced_row(children, style);
@@ -699,7 +719,7 @@ fn build_with<'a>(
                     build_with(
                         child,
                         fonts,
-                        style,
+                        child_style,
                         budget,
                         depth + 1,
                         &child_path(path, index),
@@ -729,6 +749,7 @@ fn build_with<'a>(
             let fraction_align = FractionAlign {
                 numerator: numerator_align.or_else(|| design.fraction_numerator_alignment()),
                 denominator: denominator_align.or_else(|| design.fraction_denominator_alignment()),
+                rule: fraction_rule,
             };
             let mut node = build_construct(
                 formula,
@@ -759,12 +780,19 @@ fn script_styles(
     fonts: &mut FontProvider,
     style: ResolvedStyle,
 ) -> Result<(ResolvedStyle, ResolvedStyle), LayoutError> {
+    // Both children of an msubsup/mmultiscripts sit under a `msubsup`-kind
+    // wrapper, where a pseudo-script `mo` takes MathJax's `-tex-variant`
+    // (a plain msub's subscript keeps the normal variant; rs#360).
     Ok((
         ResolvedStyle {
             prime: true,
+            mo_tex_variant: true,
             ..style.raise(fonts, 1, true)?
         },
-        style.raise(fonts, 1, style.cramped)?,
+        ResolvedStyle {
+            mo_tex_variant: true,
+            ..style.raise(fonts, 1, style.cramped)?
+        },
     ))
 }
 
@@ -900,6 +928,9 @@ fn scripted_pair<'a>(
 struct FractionAlign {
     numerator: Option<logifos_model::ColumnAlign>,
     denominator: Option<logifos_model::ColumnAlign>,
+    /// The authored `mfrac` rule thickness (`linethickness`), applied under
+    /// the mathjax profile only.
+    rule: Option<logifos_model::FractionRule>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -937,13 +968,15 @@ fn build_construct<'a>(
             // Under the mathjax profile an mspace extent takes MathJax's
             // length2em grammar (em/ex/px/pt/pc/in/cm/mm/mu at MathJax's
             // values), the resolution mpadded and the table widths use; the
-            // default layout keeps CSS pixels.
+            // absolute CSS units resolve at the call's root size, not the
+            // script-scaled one (rs#360). The default layout keeps CSS
+            // pixels.
             let px = |length: &Option<logifos_model::Length>| {
                 length
                     .as_ref()
                     .map_or(0.0, |l| {
                         if mathjax {
-                            crate::mathjax::length_em(l, 0.0) * size
+                            crate::mathjax::length_px(l, size, style.base_font_size_px, 0.0)
                         } else {
                             l.px(size, ex)
                         }
@@ -1032,7 +1065,14 @@ fn build_construct<'a>(
             Ok(node)
         }
         Formula::Symbol(text) => {
-            let mut node = token::token(text, None, fonts, style, budget, path)?;
+            // A Symbol token is never MathJax's operator element (the token
+            // source pass marks every `<mo>` as an operator, rs#359), so a
+            // script position takes no `-tex-variant` glyph for it.
+            let token_style = ResolvedStyle {
+                mo_tex_variant: false,
+                ..style
+            };
+            let mut node = token::token(text, None, fonts, token_style, budget, path)?;
             // MathJax's autoOP: a multi-character alphanumeric identifier in
             // the normal variant is an operator atom for spacing.
             if auto_op(text, style) {
@@ -1044,7 +1084,7 @@ fn build_construct<'a>(
             // (quotes, `*`, degree and script figures) reads its text, so
             // the token keeps it as an operator atom for the spacing pass.
             if fonts.design().mathjax() && mathjax_tex::pseudoscript_token(text) {
-                node.operator = Some(text.as_str());
+                node.operator = Some(text);
                 node.operator_token = true;
             }
             Ok(node)
@@ -1099,6 +1139,7 @@ fn build_construct<'a>(
                     denominator,
                     fraction_align.numerator,
                     fraction_align.denominator,
+                    fraction_align.rule,
                     fonts,
                     style,
                     false,
@@ -1108,6 +1149,7 @@ fn build_construct<'a>(
                     denominator,
                     fraction_align.numerator,
                     fraction_align.denominator,
+                    fraction_align.rule,
                     fonts,
                     style,
                 ),
@@ -1140,6 +1182,7 @@ fn build_construct<'a>(
                 denominator,
                 fraction_align.numerator,
                 fraction_align.denominator,
+                fraction_align.rule,
                 fonts,
                 style,
                 false,
@@ -1171,7 +1214,12 @@ fn build_construct<'a>(
         Formula::Superscript(base, script) => {
             let base_info = scripts::mathjax_base(base, style, fonts);
             let base = build(base, fonts, style, budget, depth + 1, &child_path(path, 0))?;
-            let raised = style.raise(fonts, 1, style.cramped)?;
+            // The superscript of an msup is under a `msubsup`-kind wrapper
+            // (rs#360).
+            let raised = ResolvedStyle {
+                mo_tex_variant: true,
+                ..style.raise(fonts, 1, style.cramped)?
+            };
             let script = build(
                 script,
                 fonts,

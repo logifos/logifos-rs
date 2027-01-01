@@ -227,6 +227,47 @@ impl RuleThickness {
     }
 }
 
+/// An `mfrac` rule thickness (MathML `linethickness`): a named rule
+/// thickness (`thin`/`medium`/`thick`, a factor of the font's rule
+/// thickness), a length, or a unitless multiple of MathJax's 0.06 em
+/// fallback (`length2em(value, .06)`). A percentage reads as that fallback
+/// too (its share of 0.06 em); `q` is absent from MathJax's grammar and
+/// reads as a plain multiple.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FractionRule {
+    Named(RuleThickness),
+    Length(Length),
+    Multiple(f64),
+}
+
+impl FractionRule {
+    /// Parses a `linethickness` spelling, as MathJax's `length2em` reads it.
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        if let Some(named) = RuleThickness::parse(&text.to_ascii_lowercase()) {
+            return Some(Self::Named(named));
+        }
+        if let Ok(value) = text.parse::<f64>() {
+            return value.is_finite().then_some(Self::Multiple(value));
+        }
+        let length = Length::parse(text)?;
+        Some(match length.unit {
+            LengthUnit::Percent => Self::Multiple(length.value / 100.0),
+            LengthUnit::Q => Self::Multiple(length.value),
+            _ => Self::Length(length),
+        })
+    }
+
+    /// The spelling the wire's hint map carries; `parse` reads it back.
+    pub fn spelling(self) -> String {
+        match self {
+            Self::Named(named) => named.spelling().to_owned(),
+            Self::Multiple(value) => format!("{value}"),
+            Self::Length(length) => length.to_css(),
+        }
+    }
+}
+
 /// MathJax's named em lengths (its `Dn` table, reached by `length2em`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NamedLength {
@@ -1733,5 +1774,110 @@ mod tests {
             Formula::from_wire(wire.as_object().unwrap()).unwrap(),
             formula
         );
+    }
+}
+
+#[cfg(test)]
+mod fraction_rule_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn fraction_rule_reads_mathjax_length2em_spellings() {
+        assert_eq!(
+            FractionRule::parse("thin"),
+            Some(FractionRule::Named(RuleThickness::Thin))
+        );
+        assert_eq!(
+            FractionRule::parse("thick"),
+            Some(FractionRule::Named(RuleThickness::Thick))
+        );
+        // A unitless number is MathJax's 0.06 em fallback multiple.
+        assert_eq!(FractionRule::parse("5"), Some(FractionRule::Multiple(5.0)));
+        assert_eq!(
+            FractionRule::parse("0.5"),
+            Some(FractionRule::Multiple(0.5))
+        );
+        // A percentage is its share of that fallback; `q` is unitless.
+        assert_eq!(
+            FractionRule::parse("200%"),
+            Some(FractionRule::Multiple(2.0))
+        );
+        assert_eq!(FractionRule::parse("2q"), Some(FractionRule::Multiple(2.0)));
+        assert_eq!(
+            FractionRule::parse("3px"),
+            Some(FractionRule::Length(Length {
+                value: 3.0,
+                unit: LengthUnit::Px
+            }))
+        );
+        assert_eq!(
+            FractionRule::parse("0.5em"),
+            Some(FractionRule::Length(Length {
+                value: 0.5,
+                unit: LengthUnit::Em
+            }))
+        );
+        assert_eq!(FractionRule::parse("verythick"), None);
+        for spelling in [
+            "thin", "medium", "thick", "5", "0.5", "200%", "3px", "0.5em",
+        ] {
+            let rule = FractionRule::parse(spelling).unwrap();
+            assert_eq!(FractionRule::parse(&rule.spelling()), Some(rule));
+        }
+    }
+
+    #[test]
+    fn fraction_hints_round_trip_through_the_wire() {
+        let child = json!({"class": "Math::Symbols::Symbol", "fields": {"value": "x"}});
+        let styled = json!({
+            "class": "Math::Formula::Styled",
+            "fields": {
+                "hints": {
+                    "numalign": "left",
+                    "denomalign": "right",
+                    "linethickness": "thick",
+                },
+                "value": [{
+                    "class": "Math::Function::Frac",
+                    "fields": {"parameter_one": child, "parameter_two": child},
+                }],
+            },
+        });
+        let formula = Formula::from_wire(styled.as_object().unwrap()).unwrap();
+        let Formula::Styled { style, content } = &formula else {
+            panic!("expected Styled, got {formula:?}");
+        };
+        assert_eq!(style.numerator_align, Some(ColumnAlign::Left));
+        assert_eq!(style.denominator_align, Some(ColumnAlign::Right));
+        assert_eq!(
+            style.fraction_rule,
+            Some(FractionRule::Named(RuleThickness::Thick))
+        );
+        assert!(matches!(**content, Formula::Fraction(..)));
+        let wire = formula.to_wire().unwrap();
+        assert_eq!(
+            wire["fields"]["hints"],
+            json!({"numalign": "left", "denomalign": "right", "linethickness": "thick"})
+        );
+        assert_eq!(
+            Formula::from_wire(wire.as_object().unwrap()).unwrap(),
+            formula
+        );
+        let barless = json!({
+            "class": "Math::Formula::Styled",
+            "fields": {
+                "hints": {"numalign": "left"},
+                "value": [{
+                    "class": "Math::Function::Frac",
+                    "fields": {
+                        "parameter_one": child,
+                        "parameter_two": child,
+                        "options": {"linethickness": "0"},
+                    },
+                }],
+            },
+        });
+        assert!(Formula::from_wire(barless.as_object().unwrap()).is_ok());
     }
 }

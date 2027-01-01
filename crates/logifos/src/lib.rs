@@ -3,6 +3,7 @@
 pub mod api;
 mod mathjax_errors;
 mod mathjax_fences;
+mod mathjax_fractions;
 mod mathjax_limits;
 mod mathjax_source;
 mod mathjax_tables;

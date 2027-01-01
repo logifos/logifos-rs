@@ -163,6 +163,7 @@ fn execute(
         logifos::api::apply_mathjax_limits(text, &mut model);
         logifos::api::apply_mathjax_tokens(text, &mut model);
         logifos::api::apply_mathjax_fences(text, &mut model);
+        logifos::api::apply_mathjax_fractions(text, &mut model);
     }
     passed("parse", observations);
     let formula = formula_of(&model).map_err(|failure| refused("transform", failure))?;
@@ -454,6 +455,14 @@ mod tests {
             "<math><mstyle displaystyle=\"false\"><mfrac/></mstyle></math>"
         ));
         assert!(!mathjax_display("<math display=\"inline\"><mfrac/></math>"));
+        // MathML 3's mode="display" sets the display to block, as does
+        // display="block" beside displaystyle="false" (MathJax's MmlMath
+        // computes displaystyle || display === "block"; rs#360).
+        assert!(mathjax_display("<math mode=\"display\"><mfrac/></math>"));
+        assert!(mathjax_display(
+            "<math display=\"block\" displaystyle=\"false\"><mfrac/></math>"
+        ));
+        assert!(!mathjax_display("<math mode=\"inline\"><mfrac/></math>"));
     }
 
     #[test]

@@ -388,6 +388,12 @@ pub(super) fn multi<'a>(
 pub(super) struct MathjaxBase {
     /// `isCharBase`: a single-character mi, mn or mo token.
     pub is_char: bool,
+    /// The base child is MathJax's `mi` token (a `Formula::Symbol`
+    /// directly, not through a row or mstyle wrapper), whose TeX class the
+    /// script wrapper copies (`MmlMsubsup.setTeXclass`). A token source
+    /// pass marks every `<mo>` as an operator (rs#359), so a Symbol here is
+    /// an `<mi>`/`<mn>` token.
+    pub mi: bool,
     /// `baseCharZero`'s condition: a char base that is not a large
     /// operator.
     pub char_zero: bool,
@@ -426,11 +432,16 @@ pub(super) fn mathjax_base(
     style: ResolvedStyle,
     fonts: &mut FontProvider,
 ) -> MathjaxBase {
+    // MathJax's `Ws.setTeXclass` copies an `mi` base's class into the
+    // script wrapper; only a direct `mi` token (not an mrow or mstyle
+    // around one) takes that branch.
+    let mi = matches!(formula, Formula::Symbol(_));
     match core_of(formula) {
         Formula::Symbol(text) => {
             let single = logifos_model::collapse_token_text(text).chars().count() == 1;
             MathjaxBase {
                 is_char: single,
+                mi,
                 char_zero: single,
                 core_token: true,
                 largeop_display: false,
@@ -445,6 +456,7 @@ pub(super) fn mathjax_base(
             let grow = fonts.design().big_operator_grow().unwrap_or(true);
             MathjaxBase {
                 is_char: single,
+                mi: false,
                 char_zero: single && !large,
                 core_token: true,
                 largeop_display: single && style.display && grow && large,
@@ -528,6 +540,24 @@ struct Placement {
     glyphs: Vec<PlacedGlyph>,
 }
 
+/// MathJax's `MmlMsubsup.setTeXclass`: the script wrapper copies its base
+/// child's TeX class only when the base is an `mi` token or an embellished
+/// operator; a row, mstyle or other wrapper around an `mi` leaves the
+/// wrapper Ord. An operator base's carried text still decides the scripted
+/// operator's class in the row (rs#357). A scripted `mi` function name
+/// (`sin^2`) keeps its operator class and `autoOP` flag, so it takes the
+/// thin space before the next operand and turns Ord before a Bin or Rel.
+fn script_class<'a>(
+    base: &Node<'a>,
+    info: MathjaxBase,
+) -> (Option<&'a str>, crate::layout::TexClass, bool) {
+    match base.operator {
+        Some(_) => (base.operator, base.tex_class, base.auto_op),
+        None if info.mi => (None, base.tex_class, base.auto_op),
+        None => (None, crate::layout::TexClass::Ord, false),
+    }
+}
+
 /// Places the base at `base_x` and each script at its x, baseline-shifting
 /// through the existing raised/lowered wrappers, in one hbox of exactly
 /// `total_width`.
@@ -538,6 +568,8 @@ fn compose<'a>(
     placements: Vec<Placement>,
     total_width: f64,
     operator: Option<&'a str>,
+    tex_class: crate::layout::TexClass,
+    auto_op: bool,
     operator_font_size_px: Option<f64>,
     right_space: Option<f64>,
     empty: bool,
@@ -609,8 +641,8 @@ fn compose<'a>(
         glyphs,
         operator,
         operator_font_size_px,
-        tex_class: crate::layout::TexClass::Ord,
-        auto_op: false,
+        tex_class,
+        auto_op,
         italic: 0.0,
         empty,
         right_space,
@@ -687,9 +719,9 @@ fn mathjax_superscript<'a>(
     let space = fonts.math_constant_px(MathConstant::SpaceAfterScript, fs)?;
     let total = (script_x + script_metrics.width()).max(mj_width(&base)) + space;
     let empty = base.empty && script.empty;
-    let operator = base.operator;
-    let operator_font_size_px = base.operator_font_size_px;
-    let right_space = base.right_space;
+    let (operator, tex_class, auto_op) = script_class(&base, info);
+    let operator_font_size_px = operator.and(base.operator_font_size_px);
+    let right_space = operator.and(base.right_space);
     let (tree, inner_y) = raised(script.tree, u)?;
     compose(
         base,
@@ -702,6 +734,8 @@ fn mathjax_superscript<'a>(
         }],
         total,
         operator,
+        tex_class,
+        auto_op,
         operator_font_size_px,
         right_space,
         empty,
@@ -739,9 +773,9 @@ fn mathjax_subscript<'a>(
     let space = fonts.math_constant_px(MathConstant::SpaceAfterScript, fs)?;
     let total = (script_x + script_metrics.width()).max(mj_width(&base)) + space;
     let empty = base.empty && script.empty;
-    let operator = base.operator;
-    let operator_font_size_px = base.operator_font_size_px;
-    let right_space = base.right_space;
+    let (operator, tex_class, auto_op) = script_class(&base, info);
+    let operator_font_size_px = operator.and(base.operator_font_size_px);
+    let right_space = operator.and(base.right_space);
     let (tree, inner_y) = lowered(script.tree, v)?;
     compose(
         base,
@@ -754,6 +788,8 @@ fn mathjax_subscript<'a>(
         }],
         total,
         operator,
+        tex_class,
+        auto_op,
         operator_font_size_px,
         right_space,
         empty,
@@ -794,9 +830,8 @@ fn mathjax_subsup<'a>(
     let space = fonts.math_constant_px(MathConstant::SpaceAfterScript, fs)?;
     let total = (sub_x + sub.w).max(sup_x + sup.w).max(mj_width(&base)) + space;
     let empty = base.empty && sub.empty && sup.empty;
-    let operator = base
-        .operator
-        .filter(|text| !super::operator::is_fence(text));
+    let (operator, tex_class, auto_op) = script_class(&base, info);
+    let operator = operator.filter(|text| !super::operator::is_fence(text));
     let operator_font_size_px = operator.and(base.operator_font_size_px);
     let right_space = operator.and(base.right_space);
     let (sub_tree, sub_inner) = lowered(sub.tree, v)?;
@@ -820,6 +855,8 @@ fn mathjax_subsup<'a>(
         ],
         total,
         operator,
+        tex_class,
+        auto_op,
         operator_font_size_px,
         right_space,
         empty,
@@ -948,9 +985,8 @@ fn mathjax_multiscripts<'a>(
         cursor += pair.pair_w;
     }
     let total = if has_post { cursor + space } else { cursor };
-    let operator = base
-        .operator
-        .filter(|text| !super::operator::is_fence(text));
+    let (operator, tex_class, auto_op) = script_class(&base, info);
+    let operator = operator.filter(|text| !super::operator::is_fence(text));
     let operator_font_size_px = operator.and(base.operator_font_size_px);
     let right_space = operator.and(base.right_space);
     compose(
@@ -959,6 +995,8 @@ fn mathjax_multiscripts<'a>(
         placements,
         total,
         operator,
+        tex_class,
+        auto_op,
         operator_font_size_px,
         right_space,
         all_empty,

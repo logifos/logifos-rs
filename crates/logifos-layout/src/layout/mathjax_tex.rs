@@ -224,15 +224,18 @@ pub(super) fn atom_class(
             let chosen = mathchoice_branch(display, text, script, script_script, style);
             atom_class(chosen, pos, total, style)
         }
-        // A scripted operator presents its base operator's class, as
-        // rows::row reads the scripted node's inherited operator text.
+        // A scripted wrapper takes its base core's class
+        // (`MmlMsubsup.setTeXclass`): a scripted `mi`, `mn` or `mo` copies
+        // the base wrapper's class and autoOP flag, so a scripted operator
+        // carries its dictionary class and a scripted function name is an
+        // operator atom; any other base stays Ord.
         Formula::Superscript(base, _)
         | Formula::Subscript(base, _)
         | Formula::Under(base, _)
         | Formula::Over(base, _)
         | Formula::SubSup(base, _, _)
         | Formula::UnderOver(base, _, _)
-        | Formula::MultiScripts { base, .. } => scripted_atom_class(base, pos, total),
+        | Formula::MultiScripts { base, .. } => scripted_atom_class(base, pos, total, style),
         // A MathJax `mspace` has texClass NONE and its `setTeXclass` returns
         // the previous node: it carries no class of its own and the class
         // chain passes over it (rs#393).
@@ -241,14 +244,51 @@ pub(super) fn atom_class(
     }
 }
 
-fn scripted_atom_class(base: &Formula, pos: usize, total: usize) -> TexClass {
-    match base {
-        Formula::Styled { content, .. } => scripted_atom_class(content, pos, total),
-        Formula::Operator(text) if !operator::is_symbol_text(text) => {
-            operator::tex_class(text, operator::form(pos, total))
+/// The operator text a scripted wrapper's base carries into `rows::row`,
+/// mirroring how `build` yields a node's `operator`: a direct operator
+/// token, a Styled wrapper's content, or a row whose single live child is
+/// one (which MathJax's `MmlMrow` returns as its core).
+fn base_operator(formula: &Formula, style: ResolvedStyle) -> Option<&str> {
+    match formula {
+        Formula::Styled { content, .. } => base_operator(content, style),
+        Formula::Operator(text) if !operator::is_symbol_text(text) => Some(text.as_str()),
+        Formula::Sequence(children)
+        | Formula::Style(children)
+        | Formula::ErrorGroup(children)
+        | Formula::Padded(children)
+        | Formula::Phantom(children) => {
+            let mut live = children.iter().filter(|child| !is_empty(child, style));
+            match (live.next(), live.next()) {
+                (Some(only), None) => base_operator(only, style),
+                _ => None,
+            }
         }
-        _ => TexClass::Ord,
+        Formula::PaddedBox { content, .. } => {
+            let mut live = content.iter().filter(|child| !is_empty(child, style));
+            match (live.next(), live.next()) {
+                (Some(only), None) => base_operator(only, style),
+                _ => None,
+            }
+        }
+        _ => None,
     }
+}
+
+fn scripted_atom_class(base: &Formula, pos: usize, total: usize, style: ResolvedStyle) -> TexClass {
+    if let Some(text) = base_operator(base, style) {
+        return operator::tex_class(text, operator::form(pos, total));
+    }
+    // Only a direct `mi` token's class is copied into the script wrapper
+    // (`Ws.setTeXclass`); a row or mstyle around the `mi` stays Ord. A
+    // multi-character alphanumeric identifier is an operator atom (autoOP).
+    if let Formula::Symbol(text) = base {
+        return if auto_op(text, style) {
+            TexClass::Op
+        } else {
+            TexClass::Ord
+        };
+    }
+    TexClass::Ord
 }
 
 /// A row used as an atom: a row of one live child presents that child (its
@@ -392,6 +432,7 @@ mod tests {
             script_size_multiplier: None,
             variant: None,
             hidden: false,
+            mo_tex_variant: false,
         }
     }
 

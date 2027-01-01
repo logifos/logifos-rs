@@ -60,6 +60,10 @@ pub struct FontFace {
     pub x_height: Option<i16>,
     pub math: MathTable,
     mappings: Vec<(u32, u32)>,
+    /// The face's glyph names by glyph id (`post` format 1/2), when the
+    /// face carries one; the `mathjax` profile's `-tex-variant` glyphs are
+    /// companions of the normal glyphs by name (rs#360).
+    glyph_names: Option<Vec<String>>,
     advances: Vec<GlyphMetrics>,
     bounds: Option<Vec<Option<GlyphBounds>>>,
     /// Per-glyph contour points in font units; `None` for a contourless glyph.
@@ -173,6 +177,12 @@ impl FontFace {
             None
         };
         let math = MathTable::parse(required(&font, "MATH")?.bytes, maxp.num_glyphs)?;
+        let glyph_names = font
+            .post()
+            .ok()
+            .flatten()
+            .map(|post| post.glyph_names())
+            .filter(|names| names.len() == n);
         let x_height = font
             .os2()
             .map_err(upstream)?
@@ -192,6 +202,7 @@ impl FontFace {
             x_height,
             math,
             mappings,
+            glyph_names,
             advances,
             bounds,
             outlines: points,
@@ -204,6 +215,23 @@ impl FontFace {
             .ok()
             .map(|i| self.mappings[i].1 as u16)
             .filter(|&glyph| glyph != 0)
+    }
+
+    /// The face's name for a glyph, when its `post` table lists names.
+    pub fn glyph_name(&self, glyph: u16) -> Option<&str> {
+        self.glyph_names
+            .as_ref()?
+            .get(usize::from(glyph))
+            .map(String::as_str)
+    }
+
+    /// The first glyph id the face's `post` table names `name`.
+    pub fn glyph_id_by_name(&self, name: &str) -> Option<u16> {
+        let names = self.glyph_names.as_ref()?;
+        names
+            .iter()
+            .position(|candidate| candidate == name)
+            .and_then(|index| u16::try_from(index).ok())
     }
 
     pub fn glyph_metrics(&self, glyph: u16) -> Result<GlyphMetrics> {

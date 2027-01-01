@@ -28,8 +28,15 @@ struct ContentBox {
 
 /// MathJax's `dimen(value, childBBox, axis, floor)`: the extent in em. An
 /// extent (`axis` given) is floored at zero; `lspace` and `voffset` (no
-/// axis) are signed and take no leading-sign addition.
-fn dimen(extent: &PaddedExtent, axis: Option<PaddedDimension>, content: ContentBox) -> f64 {
+/// axis) are signed and take no leading-sign addition. `root_scale` is the
+/// call's root size over the node's own size: the absolute CSS units resolve
+/// against the root em, so their local-em value is scaled by it (rs#360).
+fn dimen(
+    extent: &PaddedExtent,
+    axis: Option<PaddedDimension>,
+    content: ContentBox,
+    root_scale: f64,
+) -> f64 {
     let base = match extent.word.or(axis) {
         Some(PaddedDimension::Width) => content.width,
         Some(PaddedDimension::Height) => content.height,
@@ -43,13 +50,13 @@ fn dimen(extent: &PaddedExtent, axis: Option<PaddedDimension>, content: ContentB
         PaddedUnit::Ex => value * MATHML_EX,
         PaddedUnit::Pt => value * 0.1,
         PaddedUnit::Pc => value * 1.2,
-        PaddedUnit::Px => value * PX_EM,
+        PaddedUnit::Px => value * PX_EM * root_scale,
         // MathJax's grammar has no `q`: the number reads unitless, a
         // multiple of the base dimension.
         PaddedUnit::Q => value * base,
-        PaddedUnit::In => value * 96.0 * PX_EM,
-        PaddedUnit::Cm => value * (96.0 / 2.54) * PX_EM,
-        PaddedUnit::Mm => value * (96.0 / 25.4) * PX_EM,
+        PaddedUnit::In => value * 96.0 * PX_EM * root_scale,
+        PaddedUnit::Cm => value * (96.0 / 2.54) * PX_EM * root_scale,
+        PaddedUnit::Mm => value * (96.0 / 25.4) * PX_EM * root_scale,
         PaddedUnit::Mu => value / 18.0,
         PaddedUnit::Percent => value / 100.0 * base,
         PaddedUnit::Width | PaddedUnit::Height | PaddedUnit::Depth => value * base,
@@ -101,6 +108,7 @@ pub(super) fn padded_box<'a>(
     let fenced = super::mathjax_tex::fenced_row(content, style);
     let mut node = super::rows::row(children, fonts, style, lookahead, fenced, before)?;
     let fs = style.font_size_px;
+    let root_scale = style.base_font_size_px / fs;
     let metrics = node.tree.metrics();
     // MathJax's child bbox width carries the trailing token's italic
     // correction: `width="2width"` over `<mi>f</mi>` doubles the mi
@@ -111,22 +119,35 @@ pub(super) fn padded_box<'a>(
         depth: metrics.depth() / fs,
     };
     let width = extents.width.as_ref().map_or(metrics.width(), |extent| {
-        dimen(extent, Some(PaddedDimension::Width), content_box) * fs
+        dimen(
+            extent,
+            Some(PaddedDimension::Width),
+            content_box,
+            root_scale,
+        ) * fs
     });
     let height = extents.height.as_ref().map_or(metrics.height(), |extent| {
-        dimen(extent, Some(PaddedDimension::Height), content_box) * fs
+        dimen(
+            extent,
+            Some(PaddedDimension::Height),
+            content_box,
+            root_scale,
+        ) * fs
     });
     let depth = extents.depth.as_ref().map_or(metrics.depth(), |extent| {
-        dimen(extent, Some(PaddedDimension::Depth), content_box) * fs
+        dimen(
+            extent,
+            Some(PaddedDimension::Depth),
+            content_box,
+            root_scale,
+        ) * fs
     });
-    let lspace = extents
-        .left_space
-        .as_ref()
-        .map_or(0.0, |extent| dimen(extent, None, content_box) * fs);
-    let voffset = extents
-        .vertical_offset
-        .as_ref()
-        .map_or(0.0, |extent| dimen(extent, None, content_box) * fs);
+    let lspace = extents.left_space.as_ref().map_or(0.0, |extent| {
+        dimen(extent, None, content_box, root_scale) * fs
+    });
+    let voffset = extents.vertical_offset.as_ref().map_or(0.0, |extent| {
+        dimen(extent, None, content_box, root_scale) * fs
+    });
     // The content keeps its own baseline: the box's height sets where the
     // baseline sits from the top, and the vertical offset moves the content
     // up inside it.
