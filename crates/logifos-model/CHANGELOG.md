@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.24
+- Rewrite the rgb/rgba prefix split with the ? operator (clippy question_mark)
+- Move logifos-model's logifos-json dependency to dev-dependencies for cargo's unused_dependencies lint
+- Decode CSS rgb()/rgba() colours and ignore unmapped colour spellings (rs#402)
+- MathJax profile: token identity, authored spacing and variant residuals (rs#359)
 - Rewrite the rgb/rgba prefix split with the ? operator (clippy question_mark)
 - Move logifos-model's logifos-json dependency to dev-dependencies for cargo's unused_dependencies lint
 - Decode CSS rgb()/rgba() colours and ignore unmapped colour spellings (rs#402)
