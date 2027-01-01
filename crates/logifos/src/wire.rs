@@ -734,7 +734,10 @@ pub(super) fn handle(request: &Value, bytes: &[u8]) -> Result<Value> {
     }
     match operation {
         "parse" => {
-            if !matches!(request["format"].as_str(), Some("mathml") | Some("latex")) {
+            if !matches!(
+                request["format"].as_str(),
+                Some("mathml") | Some("latex") | Some("typst")
+            ) {
                 return Err(invalid("/format"));
             }
             text(&request["source"], "/source")?;
@@ -961,7 +964,10 @@ fn batch_item(
     }
     match operation {
         "parse" => {
-            if !matches!(item["format"].as_str(), Some("mathml") | Some("latex")) {
+            if !matches!(
+                item["format"].as_str(),
+                Some("mathml") | Some("latex") | Some("typst")
+            ) {
                 return Err(invalid("/format"));
             }
             let source = text(&item["source"], "/source")?;

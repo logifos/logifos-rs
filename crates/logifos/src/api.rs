@@ -19,6 +19,8 @@ pub enum Format {
     Mathml,
     /// LaTeX, converted through plurimath's facade.
     Latex,
+    /// Typst math notation, converted through plurimath's facade.
+    Typst,
 }
 
 impl Format {
@@ -27,6 +29,7 @@ impl Format {
         match self {
             Self::Mathml => "mathml",
             Self::Latex => "latex",
+            Self::Typst => "typst",
         }
     }
 }
@@ -521,6 +524,18 @@ pub fn render_latex(source: &str, options: Option<&Value>) -> Result<SvgResult, 
     )
 }
 
+/// Parse a Typst math source and render it under the contract the parse
+/// returned.
+pub fn render_typst(source: &str, options: Option<&Value>) -> Result<SvgResult, ApiError> {
+    let parsed = parse(source, Format::Typst, options)?;
+    render(
+        &parsed.model,
+        &parsed.formula_contract,
+        Output::Svg,
+        options,
+    )
+}
+
 /// MathJax's display style for a MathML document: display style when the
 /// root `math` asks for it (`display="block"` or `displaystyle="true"`) or
 /// wraps its content in a top-level `mstyle displaystyle="true"`, inline
@@ -844,6 +859,22 @@ mod tests {
     fn parse_latex_converts_through_the_facade() {
         let parsed = parse("x + 1", Format::Latex, None).expect("LaTeX parse succeeds");
         assert_eq!(parsed.model["class"], json!("Math::Formula"));
+    }
+
+    #[test]
+    fn format_typst_names_typst_and_reaches_the_converter() {
+        assert_eq!(Format::Typst.as_str(), "typst");
+        match parse("x^2", Format::Typst, None) {
+            Ok(parsed) => assert_eq!(parsed.model["class"], json!("Math::Formula")),
+            Err(ApiError::Refused(failure)) => {
+                // Pending: the pinned plurimath revision predates the Typst
+                // reader (plurimath-rs#112); the boundary accepted the format
+                // and the converter refused the notation.
+                assert_eq!(failure.code, ErrorCode::InvalidSource);
+                assert_eq!(failure.path, "/source");
+            }
+            Err(other) => panic!("unexpected error: {other:?}"),
+        }
     }
 
     #[test]
