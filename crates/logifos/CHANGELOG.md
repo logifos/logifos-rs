@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- MathJax profile: mtable attributes, row-relative cell boxes and mlabeledtr labels (rs#358)
+- MathJax profile: menclose notation table, filled arrows and mpadded/mphantom residuals (rs#361)
 - MathJax profile: visibility, hidden subtrees and MathJax mathsize resolution (rs#314)
 - Move the conversion boundary to plurimath 0.1.12 (mspace extents in the MathML model)
 - Move the conversion boundary to plurimath 0.1.11 (mfenced default comma separator)
