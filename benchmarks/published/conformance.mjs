@@ -2,7 +2,7 @@
 // Visual conformance receipts: logifos's SVG against MathJax's for the same
 // MathML, over the reference corpora (rs#263).
 //
-//   node benchmarks/sota/conformance.mjs [--only corpus] [--font id] [--limit n] [--out results/<name>]
+//   node benchmarks/published/conformance.mjs [--only corpus] [--font id] [--limit n] [--out results/<name>]
 //
 // Pairs the canon artifacts the way the canon comparison does: for each
 // MathML case of a fetched corpus (its input hash checked against the

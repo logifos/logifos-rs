@@ -92,7 +92,7 @@ carries the current tables.
 - `bench.mjs` - the driver: selects the cases, builds and runs the logifos
   timer, runs MathJax and KaTeX, writes the receipt.
 - `receipt.mjs` - the receipt's Markdown from its JSON (the driver uses it;
-  `node benchmarks/sota/receipt.mjs results/<name>.json` renders a kept
+  `node benchmarks/published/receipt.mjs results/<name>.json` renders a kept
   receipt again).
 - `conformance.mjs` - the visual conformance driver: pairs the canon
   artifacts, rasterizes both engines' SVGs, writes the receipt.
@@ -111,19 +111,19 @@ carries the current tables.
 ./scripts/fetch-reference-corpus.sh
 ./scripts/fetch-canon-mathjax.sh
 # once: the drivers' dependencies
-(cd benchmarks/sota && npm ci)
+(cd benchmarks/published && npm ci)
 
 # every corpus, MathJax and KaTeX, a dated receipt
-node benchmarks/sota/bench.mjs
+node benchmarks/published/bench.mjs
 
 # one corpus, fewer runs, a named receipt
-node benchmarks/sota/bench.mjs --only lasem --runs 5 --out results/trial
+node benchmarks/published/bench.mjs --only lasem --runs 5 --out results/trial
 
 # the visual conformance receipt: the canon artifacts first
 cargo run --release -p logifos-corpus -- --canon mathjax
 node scripts/render-canon-mathjax.mjs
 node scripts/render-canon-mathjax.mjs --font mathjax-stix2
-node benchmarks/sota/conformance.mjs
+node benchmarks/published/conformance.mjs
 ```
 
 The logifos timer builds in release (`cargo build --release -p logifos

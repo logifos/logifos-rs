@@ -1,6 +1,6 @@
 // The receipt's Markdown, from its JSON: one table over the shared set.
 //
-//   node benchmarks/sota/receipt.mjs results/<name>.json
+//   node benchmarks/published/receipt.mjs results/<name>.json
 //
 // bench.mjs writes both from the same numbers; this renders a kept JSON
 // again (a table over a different slice is a different receipt, never an
@@ -50,7 +50,7 @@ export function markdown(receipt) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const source = process.argv[2];
   if (!source) {
-    console.error('usage: node benchmarks/sota/receipt.mjs results/<name>.json');
+    console.error('usage: node benchmarks/published/receipt.mjs results/<name>.json');
     process.exit(2);
   }
   const receipt = JSON.parse(readFileSync(source, 'utf8'));
