@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+Receipt-16 (`2027-01-01-conformance-16`, logifos 0.1.20) regenerates the
+scoreboard with the mtable attributes and row-relative cells (rs#358) and
+the menclose/mpadded/mphantom residuals (rs#361): the profile STIX Two rows
+move from 3,622 to 3,760 at >= 99 % ink agreement (95-99 % band 60 to 47;
+below 95 % from 2,033 to 1,913; mathjax 957 to 1,070, lasem 101 to 109,
+webkit-mathml 1,702 to 1,719), the median ink difference stays at 0; the
+logifos refusal count falls from 468 to 458, both rendered rises from 7,180
+to 7,190 and the compared set from 5,715 to 5,720; the default rows keep
+1,774 at >= 99 % (below 95 % 3,818; median ink 0.4247) and the own-font
+profile median moves 0.5651 to 0.5545.
+
 Under the `mathjax` profile the token spacing follows MathJax 4.1.3's own
 operator dictionary and TeX-class rules (rs#359). Operators class from
 MathJax's `OPTABLE` (prefix, infix, postfix, with its form fallback order)
