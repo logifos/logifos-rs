@@ -78,7 +78,7 @@ receipts in [`docs/BENCHMARKS.md`](BENCHMARKS.md).
   documents, how many fall below 99 % and 95 % agreement, and the below-99 %
   share; the Markdown lists the top constructs per variant.
 
-## The 2027-01-01 logifos 0.1.19 receipt-15 (darwin arm64, logifos 0.1.19, MathJax 4.1.3)
+## The 2027-01-01 logifos 0.1.20 receipt-16 (darwin arm64, logifos 0.1.20, MathJax 4.1.3)
 
 | corpus | logifos font | logifos profile | MathJax font | documents | both rendered | multi-line, not compared | over budget, not compared | unparsable, not compared | text fallback, not compared | ≥ 99 % | ≥ 95 % | < 95 % | median ink difference | median size ratio | median width ratio | median height ratio | refused: logifos, MathJax |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -90,38 +90,38 @@ receipts in [`docs/BENCHMARKS.md`](BENCHMARKS.md).
 | jeuclid | cambria-math | mathjax | own (NewCM) | 4 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0.5577 | 1.6626 | 0.9888 | 1.0154 | 2, 3 |
 | lasem | stix-two-math | default | own (NewCM) | 422 | 381 | 67 | 0 | 0 | 49 | 2 | 0 | 263 | 0.8888 | 1.6185 | 0.9756 | 0.95 | 10, 38 |
 | lasem | stix-two-math | default | STIX Two (same face) | 422 | 380 | 67 | 0 | 0 | 52 | 19 | 0 | 242 | 0.8713 | 2.1197 | 1.0079 | 1 | 10, 39 |
-| lasem | stix-two-math | mathjax | own (NewCM) | 422 | 381 | 67 | 0 | 0 | 49 | 2 | 1 | 262 | 0.7426 | 1.2703 | 0.9667 | 0.989 | 10, 38 |
-| lasem | stix-two-math | mathjax | STIX Two (same face) | 422 | 380 | 67 | 0 | 0 | 52 | 101 | 3 | 157 | 0.3707 | 1.6209 | 1 | 1 | 10, 39 |
+| lasem | stix-two-math | mathjax | own (NewCM) | 422 | 381 | 67 | 0 | 0 | 49 | 2 | 1 | 262 | 0.7399 | 1.2688 | 0.9709 | 0.9921 | 10, 38 |
+| lasem | stix-two-math | mathjax | STIX Two (same face) | 422 | 380 | 67 | 0 | 0 | 52 | 109 | 2 | 150 | 0.215 | 1.6198 | 1 | 1 | 10, 39 |
 | lasem | cambria-math | default | own (NewCM) | 422 | 381 | 67 | 0 | 0 | 49 | 2 | 0 | 263 | 0.8926 | 1.6768 | 1.0217 | 0.9598 | 14, 38 |
-| lasem | cambria-math | mathjax | own (NewCM) | 422 | 381 | 67 | 0 | 0 | 49 | 2 | 0 | 263 | 0.7485 | 1.3053 | 0.9851 | 0.9972 | 14, 38 |
-| mathjax | stix-two-math | default | own (NewCM) | 2254 | 2073 | 124 | 5 | 1 | 109 | 180 | 18 | 1636 | 0.7064 | 1.1208 | 0.983 | 1 | 52, 154 |
-| mathjax | stix-two-math | default | STIX Two (same face) | 2254 | 2077 | 125 | 5 | 1 | 125 | 416 | 17 | 1388 | 0.7631 | 1.3899 | 1 | 0.9583 | 52, 150 |
-| mathjax | stix-two-math | mathjax | own (NewCM) | 2254 | 2073 | 124 | 5 | 1 | 109 | 103 | 4 | 1727 | 0.6483 | 1.0918 | 0.9756 | 1.0146 | 52, 154 |
-| mathjax | stix-two-math | mathjax | STIX Two (same face) | 2254 | 2077 | 125 | 5 | 1 | 125 | 957 | 10 | 854 | 0 | 1.286 | 1 | 1 | 52, 150 |
-| mathjax | cambria-math | default | own (NewCM) | 2254 | 1994 | 122 | 5 | 1 | 87 | 181 | 12 | 1586 | 0.7093 | 1.2348 | 0.9913 | 1 | 158, 154 |
-| mathjax | cambria-math | mathjax | own (NewCM) | 2254 | 2021 | 122 | 5 | 1 | 87 | 100 | 3 | 1703 | 0.6704 | 1.1053 | 0.963 | 1.0068 | 129, 154 |
+| lasem | cambria-math | mathjax | own (NewCM) | 422 | 381 | 67 | 0 | 0 | 49 | 2 | 0 | 263 | 0.7396 | 1.3053 | 0.9865 | 1 | 14, 38 |
+| mathjax | stix-two-math | default | own (NewCM) | 2254 | 2082 | 128 | 5 | 1 | 109 | 180 | 18 | 1641 | 0.7098 | 1.1211 | 0.983 | 1 | 43, 154 |
+| mathjax | stix-two-math | default | STIX Two (same face) | 2254 | 2086 | 129 | 5 | 1 | 125 | 416 | 17 | 1393 | 0.7648 | 1.39 | 1 | 0.9583 | 43, 150 |
+| mathjax | stix-two-math | mathjax | own (NewCM) | 2254 | 2082 | 128 | 5 | 1 | 109 | 100 | 4 | 1735 | 0.6289 | 1.0918 | 0.9767 | 1.0109 | 43, 154 |
+| mathjax | stix-two-math | mathjax | STIX Two (same face) | 2254 | 2086 | 129 | 5 | 1 | 125 | 1070 | 4 | 752 | 0 | 1.2903 | 1 | 1 | 43, 150 |
+| mathjax | cambria-math | default | own (NewCM) | 2254 | 2003 | 126 | 5 | 1 | 87 | 181 | 12 | 1591 | 0.7103 | 1.2352 | 0.9913 | 1 | 149, 154 |
+| mathjax | cambria-math | mathjax | own (NewCM) | 2254 | 2030 | 126 | 5 | 1 | 87 | 97 | 3 | 1711 | 0.6485 | 1.1046 | 0.9829 | 1 | 120, 154 |
 | plurimath-testsuite | stix-two-math | default | own (NewCM) | 2112 | 1748 | 56 | 0 | 0 | 75 | 0 | 0 | 1617 | 0.7001 | 1.3024 | 0.9505 | 1 | 114, 322 |
 | plurimath-testsuite | stix-two-math | default | STIX Two (same face) | 2112 | 1748 | 56 | 0 | 0 | 89 | 287 | 14 | 1302 | 0.5836 | 1.6645 | 1 | 1 | 114, 322 |
-| plurimath-testsuite | stix-two-math | mathjax | own (NewCM) | 2112 | 1748 | 56 | 0 | 0 | 75 | 0 | 14 | 1603 | 0.5869 | 1.2162 | 0.9612 | 0.9836 | 114, 322 |
+| plurimath-testsuite | stix-two-math | mathjax | own (NewCM) | 2112 | 1748 | 56 | 0 | 0 | 75 | 0 | 14 | 1603 | 0.5869 | 1.2162 | 0.9615 | 0.9848 | 114, 322 |
 | plurimath-testsuite | stix-two-math | mathjax | STIX Two (same face) | 2112 | 1748 | 56 | 0 | 0 | 89 | 861 | 28 | 714 | 0 | 1.624 | 1 | 1 | 114, 322 |
 | plurimath-testsuite | cambria-math | default | own (NewCM) | 2112 | 1741 | 56 | 0 | 0 | 75 | 0 | 0 | 1610 | 0.7202 | 1.3088 | 0.9889 | 0.9901 | 121, 322 |
-| plurimath-testsuite | cambria-math | mathjax | own (NewCM) | 2112 | 1741 | 56 | 0 | 0 | 75 | 0 | 0 | 1610 | 0.6364 | 1.2472 | 0.9776 | 0.9646 | 121, 322 |
-| webkit-mathml | stix-two-math | default | own (NewCM) | 4029 | 2799 | 98 | 0 | 0 | 1018 | 125 | 30 | 1528 | 0.392 | 1.0199 | 0.963 | 0.9844 | 290, 1099 |
-| webkit-mathml | stix-two-math | default | STIX Two (same face) | 4029 | 2974 | 101 | 0 | 0 | 844 | 1051 | 97 | 881 | 0.0054 | 1.1537 | 1 | 1 | 290, 814 |
-| webkit-mathml | stix-two-math | mathjax | own (NewCM) | 4029 | 2799 | 98 | 0 | 0 | 1018 | 87 | 34 | 1562 | 0.3627 | 1.0971 | 0.96 | 1 | 290, 1099 |
-| webkit-mathml | stix-two-math | mathjax | STIX Two (same face) | 4029 | 2974 | 101 | 0 | 0 | 844 | 1702 | 19 | 308 | 0 | 1.2688 | 1 | 1 | 290, 814 |
-| webkit-mathml | cambria-math | default | own (NewCM) | 4029 | 2745 | 90 | 0 | 0 | 995 | 121 | 24 | 1515 | 0.4901 | 0.9642 | 0.9841 | 0.9881 | 346, 1099 |
-| webkit-mathml | cambria-math | mathjax | own (NewCM) | 4029 | 2747 | 90 | 0 | 0 | 995 | 85 | 25 | 1552 | 0.4336 | 1.0572 | 0.9852 | 1 | 344, 1099 |
-| **total, MathJax own fonts** | | | | 17642 | 13864 | 680 | 10 | 2 | 2457 | 611 | 84 | 10020 | 0.6474 | 1.1585 | 0.9737 | 1 | 1109, 3232 |
-| **total, MathJax STIX Two** | | | | 8821 | 7180 | 349 | 5 | 1 | 1110 | 1774 | 128 | 3813 | 0.4247 | 1.4242 | 1 | 1 | 468, 1328 |
-| **total, MathJax own fonts, logifos mathjax profile** | | | | 17642 | 13893 | 680 | 10 | 2 | 2457 | 379 | 81 | 10284 | 0.5651 | 1.1482 | 0.9704 | 1 | 1078, 3232 |
-| **total, MathJax STIX Two, logifos mathjax profile** | | | | 8821 | 7180 | 349 | 5 | 1 | 1110 | 3622 | 60 | 2033 | 0 | 1.4398 | 1 | 1 | 468, 1328 |
+| plurimath-testsuite | cambria-math | mathjax | own (NewCM) | 2112 | 1741 | 56 | 0 | 0 | 75 | 0 | 0 | 1610 | 0.6346 | 1.2472 | 0.9783 | 0.9701 | 121, 322 |
+| webkit-mathml | stix-two-math | default | own (NewCM) | 4029 | 2800 | 99 | 0 | 0 | 1018 | 125 | 30 | 1528 | 0.392 | 1.0199 | 0.963 | 0.9844 | 289, 1099 |
+| webkit-mathml | stix-two-math | default | STIX Two (same face) | 4029 | 2975 | 102 | 0 | 0 | 844 | 1051 | 97 | 881 | 0.0054 | 1.1537 | 1 | 1 | 289, 814 |
+| webkit-mathml | stix-two-math | mathjax | own (NewCM) | 4029 | 2800 | 99 | 0 | 0 | 1018 | 92 | 34 | 1557 | 0.3581 | 1.0971 | 0.963 | 1 | 289, 1099 |
+| webkit-mathml | stix-two-math | mathjax | STIX Two (same face) | 4029 | 2975 | 102 | 0 | 0 | 844 | 1719 | 13 | 297 | 0 | 1.2688 | 1 | 1 | 289, 814 |
+| webkit-mathml | cambria-math | default | own (NewCM) | 4029 | 2746 | 91 | 0 | 0 | 995 | 121 | 24 | 1515 | 0.4901 | 0.9642 | 0.9841 | 0.9881 | 345, 1099 |
+| webkit-mathml | cambria-math | mathjax | own (NewCM) | 4029 | 2746 | 91 | 0 | 0 | 995 | 90 | 25 | 1545 | 0.4285 | 1.0572 | 0.9852 | 1 | 345, 1099 |
+| **total, MathJax own fonts** | | | | 17642 | 13884 | 690 | 10 | 2 | 2457 | 611 | 84 | 10030 | 0.6476 | 1.1585 | 0.9737 | 1 | 1089, 3232 |
+| **total, MathJax STIX Two** | | | | 8821 | 7190 | 354 | 5 | 1 | 1110 | 1774 | 128 | 3818 | 0.4247 | 1.4244 | 1 | 1 | 458, 1328 |
+| **total, MathJax own fonts, logifos mathjax profile** | | | | 17642 | 13911 | 690 | 10 | 2 | 2457 | 383 | 81 | 10288 | 0.5545 | 1.149 | 0.9756 | 1 | 1060, 3232 |
+| **total, MathJax STIX Two, logifos mathjax profile** | | | | 8821 | 7190 | 354 | 5 | 1 | 1110 | 3760 | 47 | 1913 | 0 | 1.4396 | 1 | 1 | 458, 1328 |
 
 ### Reading the receipt
 
 The **STIX Two rows** are the layout comparison: the same glyph outlines on
 both sides. Without the profile (`logifos profile: default`), 1,774 of the
-5,715 compared documents reach 99 % ink agreement (128 more at 95 %; 3,813
+5,720 compared documents reach 99 % ink agreement (128 more at 95 %; 3,818
 below), and the medians of the width and height ratios are 1.000 and 1.000.
 The remaining documents disagree because the engines place the same glyphs
 differently: spacing and padding defaults differ, and MathJax renders a
@@ -142,10 +142,12 @@ and the munder/mover/munderover limit gaps with the 0.75 ic skew (rs#296),
 the accent, limit and stretchy-delimiter placement rules (rs#300, rs#360:
 the raised base bbox and its background panel, stretchy delimiter
 variants), the radical geometry (rs#297), the stretchy fences (rs#298),
-the table geometry (rs#299), the menclose notation table and extenders
-(rs#301), the mpadded extent resolution and placement (rs#301: MathJax's
-`dimen` rules — pseudo-units, percentages of the content, the leading-sign
-additions, signed `lspace` and `voffset`), the `<mspace>` extents under
+the table geometry and the mtable attributes with row-relative cell boxes
+(rs#299, rs#358), the menclose notation table, extenders and filled arrows
+(rs#301, rs#361), the mpadded extent resolution and placement (rs#301:
+MathJax's `dimen` rules — pseudo-units, percentages of the content, the
+leading-sign additions, signed `lspace` and `voffset` — and the
+mpadded/mphantom residuals of rs#361), the `<mspace>` extents under
 MathJax's `length2em` grammar (rs#354: the named mathspace lengths and
 em/ex/px/pt/pc/in/cm/mm/mu), the style presentation hints — `visibility`,
 `mathsize` (rs#314: MathJax's `length2em` grammar and its named sizes),
@@ -162,19 +164,19 @@ convention reaching every nested row (rs#346: the conversion marks each
 `Math::Formula` row with the inherited `displaystyle: true` default, whose
 hint overrode the root's inline style; a nested `<mstyle displaystyle>` is
 honored by the wire decode). They raise the STIX Two same-face bands from
-1,774 to 3,622 at >= 99 % (60 documents in the 95-99 % band; 2,033 below
-from 3,813), put the median width and height ratios at 1.000 and 1.000,
+1,774 to 3,760 at >= 99 % (47 documents in the 95-99 % band; 1,913 below
+from 3,818), put the median width and height ratios at 1.000 and 1.000,
 and cut the median ink difference from 0.4247 to 0; per corpus the >= 99 %
-band is 957 (mathjax), 1,702 (webkit-mathml), 861 (plurimath-testsuite),
-101 (lasem) and 1 (jeuclid). The token `mathvariant` fix moves 434
+band is 1,070 (mathjax), 1,719 (webkit-mathml), 861 (plurimath-testsuite),
+109 (lasem) and 1 (jeuclid). The token `mathvariant` fix moves 434
 documents into the >= 99 % band and 32 into the 95-99 % band: 514 of the
 515 MathJax path-rendered `<mtext mathvariant=…>` documents are
 single-`<mtext>` documents (webkit `non-core/mathvariant/*`), whose variant
 glyphs now reach the layout.
 
 Receipt-10 counts MathJax's `<text>` fallback documents as rendered and not
-compared (rs#338): 1,110 of the 7,180 both-rendered STIX Two documents
-carry a `<text>` element, and 2,457 of the 13,866 own-font documents do.
+compared (rs#338): 1,110 of the 7,190 both-rendered STIX Two documents
+carry a `<text>` element, and 2,457 of the 13,884 own-font documents do.
 MathJax writes a character its bundled SVG font lacks (a mathtext variant
 the font package omits, an unknown character, an explicit-font `mtext`) as
 `<text>` for the page's fonts to measure and draw, and the canon renderer's
@@ -182,8 +184,8 @@ DOM-less liteDOM adaptor has no text metrics: MathJax sizes the box from
 its unknown-character defaults (0.6 em wide, 0.95 em high per character),
 not from a glyph. On the STIX Two rows 1,104 of the 1,110 fell below 95 %
 (21 against a blank logifos render) and 6 reached 99 %. With the class
-excluded the compared set is 5,715 documents per STIX Two row (10,717
-own-font default, 10,744 own-font profile). Receipt-11 (logifos 0.1.15,
+excluded the compared set is 5,720 documents per STIX Two row (10,725
+own-font default, 10,752 own-font profile). Receipt-11 (logifos 0.1.15,
 rs#346) applied the profile's display convention to nested rows, moving
 the profile rows from 2,871 to 2,911 at >= 99 %. Receipt-12 (logifos 0.1.16)
 moved the conversion boundary to plurimath 0.1.11, whose MathML reader
@@ -208,15 +210,27 @@ and MathJax's zero extent for a non-length mspace spelling (rs#369),
 returning the logifos refusal count from 473 to 468, both rendered to
 7,180 and the compared set to 5,715 (four of the recovered documents score
 below 95 % and one is multi-line, not compared). Receipt-15 (logifos 0.1.19)
-adds the profile's style presentation hints (visibility, mathsize;
+added the profile's style presentation hints (visibility, mathsize;
 rs#314), the accent, limit and stretchy-delimiter placement rules (rs#360)
-and the inline integral identifier class (rs#357): the profile rows move
+and the inline integral identifier class (rs#357): the profile rows moved
 from 3,434 to 3,622 at >= 99 % (webkit-mathml 1,546 to 1,702,
 plurimath-testsuite 833 to 861, mathjax 954 to 957, lasem 100 to 101),
-from 138 to 60 in the 95-99 % band and from 2,143 to 2,033 below 95 %; the
-median ink difference stays at 0; the default rows stay at 1,774 / 128 /
+from 138 to 60 in the 95-99 % band and from 2,143 to 2,033 below 95 %, the
+median ink difference stayed at 0; the default rows stayed at 1,774 / 128 /
 3,813 (median ink difference 0.4247) and the own-font profile median ink
-difference moves from 0.5759 to 0.5651.
+difference moved from 0.5759 to 0.5651. Receipt-16 (logifos 0.1.20) adds
+the mtable attributes and row-relative cell boxes (rs#358) and the
+menclose/mpadded/mphantom residuals (rs#361): the profile rows move from
+3,622 to 3,760 at >= 99 % (mathjax 957 to 1,070, lasem 101 to 109,
+webkit-mathml 1,702 to 1,719), from 60 to 47 in the 95-99 % band and from
+2,033 to 1,913 below 95 %, the median ink difference stays at 0; the
+default rows' below-95 % count moves from 3,813 to 3,818 (1,774 at
+>= 99 % unchanged; median ink difference 0.4247); the own-font profile
+median ink difference moves from 0.5651 to 0.5545 and the own-font default
+from 0.6474 to 0.6476. The same work returns ten previously refused
+documents: the logifos refusal count falls from 468 to 458, both rendered
+rises from 7,180 to 7,190, and the compared set from 5,715 to 5,720 (five
+of the ten are multi-line, not compared).
 
 The blank-document rule of receipt-8 (rs#337) still holds: a document where
 neither raster draws ink has no disagreeing pixel and scores agreement 1
@@ -231,7 +245,7 @@ constructs — `mstyle` sizes and attributes, `maction`, error recovery
 (`style` and `mathsize`, the `Int`/`Oint` limits form).
 
 The **own-font rows** compare different faces (MathJax New Computer Modern
-against STIX Two Math or Cambria Math): the median ink difference is 0.57
+against STIX Two Math or Cambria Math): the median ink difference is 0.55
 under the profile (0.65 without).
 
 Logifos's SVGs are close in size: the median byte ratio is 1.15 on the
@@ -239,7 +253,8 @@ own-font rows and 1.44 on the STIX Two rows under the profile (1.16 and
 1.42 without) — both emissions round coordinates to thousandths, and the
 profile shares identical outlines under `<defs>`.
 
-[The logifos 0.1.19 receipt-15 (style hints, accent/limit placement, inline integral class)](../benchmarks/published/results/2027-01-01-conformance-15.md)
+[The logifos 0.1.20 receipt-16 (mtable attributes and row-relative cells, menclose/mpadded/mphantom residuals)](../benchmarks/published/results/2027-01-01-conformance-16.md)
+· [the logifos 0.1.19 receipt-15 (style hints, accent/limit placement, inline integral class)](../benchmarks/published/results/2027-01-01-conformance-15.md)
 · [the logifos 0.1.18 receipt-14 (CSS named colours and zero mspace extents, rs#369)](../benchmarks/published/results/2026-12-31-conformance-14.md)
 · [the logifos 0.1.17 receipt-13 (mspace extents, plurimath 0.1.12)](../benchmarks/published/results/2026-12-31-conformance-13.md)
 · [the logifos 0.1.16 receipt-12 (mfenced default comma separator)](../benchmarks/published/results/2026-12-31-conformance-12.md)
