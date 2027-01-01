@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+Receipt-22 (`2027-01-01-conformance-22`, logifos 0.1.26) regenerates the
+scoreboard with the MathJax profile's script and fraction residuals
+(rs#360) and the long-`<mo>` spelling fix returning the six webkit-mathml
+documents (rs#408): the profile STIX Two rows move from 4,650 to 4,839 at
+>= 99 % ink agreement (95-99 % band 21 to 20; below 95 % 1,046 to 861;
+mathjax 1,400 to 1,445, webkit-mathml 1,824 to 1,884, plurimath-testsuite
+1,295 to 1,365, lasem 130 to 144) — 84.6 % of the 5,720 compared documents;
+the median ink difference stays at 0; the default rows are unchanged
+(1,836 / 133 / 3,751; median ink 0.3962) and the own-font profile median
+moves 0.5045 to 0.4963; the profile refusals return from 440 to 434.
+
 The `mathjax` profile's token pass no longer marks a long `<mo>` spelling
 (over 16 bytes without whitespace) as an operator token (rs#408): the
 layout's operator gate refuses such a spelling with `RESOURCE_LIMIT`, so
