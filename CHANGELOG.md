@@ -2,6 +2,76 @@
 
 ## Unreleased
 
+The speech narrator follows MathJax 4.1.3's ClearSpeak rules (SRE 5)
+for the constructs the typed model carries (rs#364):
+
+- Fractions read "over" when both sides are simples (`x over y`) and
+  "the fraction with numerator … and denominator …" otherwise, with
+  small integer fractions read as words (`one half`, `two thirds`,
+  `five halves`, `two oneths`; numerator 1–19, denominator 1–10); a
+  mixed number reads "2 and one half".
+- Roots read "the square root of", "the cube root of", "the fourth root
+  of", "the n-th root of" (numbers worded to ten, numeric ordinals from
+  eleven, letters as `n-th`, compound indices part by part); powers read
+  "squared", "cubed", "to the n-th power", "to the negative 1 power",
+  "to the 0 power", "to the 21st power" and "raised to the … power" for
+  compound exponents; subscripts and combined scripts read "sub" with
+  the same power phrase (`x sub i squared`).
+- Function applications read ClearSpeak's function names and argument
+  forms: `sine x`, `the sine of open paren x plus 1 close paren`,
+  `sine squared x`, `the inverse sine of x`, `hyperbolic sine of x`,
+  `l n x`/`l n of x`, `the log base 2 of x`, `exp x`, `f of x`,
+  `f of open paren x plus 1 close paren`, `f inverse of x`,
+  `f squared of x`, `f prime x`, `determinant A`, `the gcd of open
+  paren a comma b close paren`, `max of open paren a comma b close
+  paren`; a simple letter with a simple parenthesized argument reads
+  "a of b", a complex one multiplies (`a times open paren b plus c
+  close paren`).
+- Operator names follow SRE's English symbol table: Greek letters by
+  name (`theta`, `alpha`, `pi`, `triangle` for Δ, `partial
+  differential`, `nabla`), `is a member of`, `is not a member of`,
+  `subset of`, `subset of or equal to`, `superset of`, `union`,
+  `intersection`, `set minus`, `almost equals`, `is identical to`,
+  `right double arrow`, `left right double arrow`, `proportional to`,
+  `empty set`, `infinity`; `*` reads `asterisk`, `,` `comma`, `:`
+  `colon`, `!` `factorial`, and a leading `−` reads `negative`.
+- Implicit multiplication reads with a space for adjacent identifiers
+  (`a b`, `2 x`) and "times" when an operand is fenced (`2 times x`,
+  `open paren x plus 1 close paren times y`); an invisible-apply glue
+  makes a letter a function.
+- Sets and intervals read `the set of all x such that …`, `the set of
+  all x in R such that …`, `the set 1 comma 2 comma 3`, `the interval
+  from a to b including a but not including b`, `the interval from 0
+  to infinity not including 0`, and ordinary fences drop around simple
+  content (`(x)` → `x`, `[x]` → `x`) and keep their bracket words
+  otherwise.
+- Integrals, sums, products, big unions and limit functions read their
+  limits and body: `the integral from 0 to 1 of x d x`, `the double
+  integral of f d x`, `the contour integral over C of f d z`, `the sum
+  from i equals 1 to n of i`, `the sum over i of i`, `the sum under n
+  of i`, `the product from i equals 1 to n of i`, `lim over x right
+  arrow 0 of f of x`, `max over x of f`.
+- Matrices read `the 2 by 2 matrix Row 1: a b Row 2: c d`, row and
+  column vectors, `the 1 by 1 matrix with entry a`, column-labelled
+  complex cells, `the determinant of the 2 by 2 matrix …`, and bare
+  tables `2 lines Line 1: a b Line 2: c d`; overbrace/underbrace and
+  accents read `x hat`, `x bar`, `x right arrow`, `x dot above`,
+  `a plus b with bottom brace below`; absolute values, metrics, floors
+  and ceilings read `the absolute value of x`, `the metric of x`,
+  `floor of x`, `ceiling of x`; string literals read their text,
+  enclosures read `enclosed with box …` and `crossed out …`.
+- The SSML rendition (rs#265) wraps single-letter Latin identifiers in
+  `<say-as interpret-as="character">` as SRE does, uses SRE's 250 ms
+  short pause and 750 ms matrix-heading pause, and pauses after a big
+  operator's limits and before a structured function argument. The
+  `<mark>` paths, their node scheme and the plain `aria-label` are
+  unchanged.
+- `logifos_model::speech::braille` transcribes a formula into Euro
+  Braille (SRE 5's `euro` braille code) from SRE's euro character
+  tables and structural spelling, pinned against MathJax 4.1.3's
+  TeX-sourced braille labels; the wire `alt_text` options are
+  unchanged.
+
 Receipt-16 (`2027-01-01-conformance-16`, logifos 0.1.20) regenerates the
 scoreboard with the mtable attributes and row-relative cells (rs#358) and
 the menclose/mpadded/mphantom residuals (rs#361): the profile STIX Two rows
