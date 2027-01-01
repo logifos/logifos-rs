@@ -236,6 +236,16 @@ and `check.py` refuses a foreign contract with `UNSUPPORTED_CONTRACT` and a
   Under `speech-ssml` the `<desc>` carries the SSML document and the root's
   `aria-label` the plain narration of the same reading (rs#280), so
   assistive technology announces words, not markup.
+* Unreleased - speech parity (rs#364): `logifos_model::speech::narrate` and
+  `ssml` follow MathJax 4.1.3's ClearSpeak rules for the constructs the
+  model carries (fractions, roots, powers, function applications, operator
+  names, sets and intervals, integrals, sums, matrices, accents, fences,
+  enclosures); the SSML wraps single-letter identifiers in
+  `<say-as interpret-as="character">`, uses SRE's 250 ms short pause and
+  750 ms matrix-heading pause, and pauses after a big operator's limits and
+  a structured function argument. `logifos_model::speech::braille`
+  transcribes a formula into Euro Braille from SRE's euro tables. The wire
+  `alt_text` options and the `<mark>` paths are unchanged.
 * Unreleased - the `batch` operation (rs#235): many `parse`/`render` items in
   one request under one shared options block (the font set decoded and
   hash-verified once, the faces kept for each render item), with per-item

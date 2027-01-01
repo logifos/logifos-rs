@@ -20,6 +20,13 @@ Simle = "Simle"
 # plurimath's class for one carry of an mscarries row.
 Scarry = "Scarry"
 
+# MathJax 4.1.3 / SRE 5's English mathmap spells the Greek letter "lamda"
+# (its clearspeak speech output), and "nd" is the ordinal suffix (22nd):
+# reference spellings, not typos.
+nd = "nd"
+lamda = "lamda"
+Lamda = "Lamda"
+
 # LaTeX's \hom function name and KaTeX's \Braket macro (the command
 # tables in logifos-syntax-latex), and the Dirac ket among plurimath's
 # LaTeX expected-token names (the generated docs/REFUSALS.json carries the

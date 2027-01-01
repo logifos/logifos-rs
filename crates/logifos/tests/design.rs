@@ -653,8 +653,12 @@ fn alt_text_speech_ssml_wraps_the_narration_with_breaks_and_marks() {
     );
     assert!(ssml.ends_with("</speak>"), "closed document: {ssml}");
     assert!(
-        ssml.contains("<mark name=\"n/1\"/>plus<break time=\"200ms\"/> "),
+        ssml.contains("<mark name=\"n/1\"/>plus<break time=\"250ms\"/> "),
         "a break after the operator word: {ssml}"
+    );
+    assert!(
+        ssml.contains("<mark name=\"n/0\"/><say-as interpret-as=\"character\">x</say-as>"),
+        "a single-letter identifier carries the character hint: {ssml}"
     );
     let mut words = String::new();
     let mut inside_tag = false;
