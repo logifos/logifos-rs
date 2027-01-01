@@ -24,6 +24,7 @@ def run():
         cases.append((name, check.validate_request, value if isinstance(value, bytes) else raw(value), code))
     request('parse-unicode', parse)
     request('parse-latex', {**parse, 'format': 'latex', 'source': 'x + 1'})
+    request('parse-typst', {**parse, 'format': 'typst', 'source': 'x^2'})
     request('parse-format-unknown', {**parse, 'format': 'asciimath'}, 'INVALID_REQUEST')
     request('negotiate-envelope', negotiate)
     request('unknown-schema', {**parse, 'schema_version': 2}, 'UNSUPPORTED_SCHEMA')

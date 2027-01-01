@@ -54,17 +54,18 @@ message. Unknown envelope fields are `INVALID_REQUEST`; unknown option keys are
 | Operation | Required operation fields | Result |
 | --- | --- | --- |
 | `negotiate` | none | `kind: capabilities`: versions, `implemented_operations`, `outputs`, `formula_contract`, `syntax_contract: null`, `limits` |
-| `parse` | `format: mathml` or `latex`, `source: string` | `model` (the Formula wire model: `{class, fields}`) and `formula_contract` |
+| `parse` | `format: mathml`, `latex` or `typst`, `source: string` | `model` (the Formula wire model: `{class, fields}`) and `formula_contract` |
 | `render` | `formula`, `formula_contract`, `output: svg` or `png` | `svg`: the SVG document string; `receipt`: `svg_sha256`, `engine_version`, `fonts`, `formula_contract` |
 | `batch` | `items`: a list of `parse` and `render` item envelopes (each item omits the version fields and options) | `items`: one `{ok: true, result}` or `{ok: false, error}` per item, in request order |
 | `transform` | `format: mathml`, `direction: syntax_to_formula` or `formula_to_syntax`, `input`, `input_contract`, `output_contract` | always refuses `UNPINNED_CONTRACT`; not advertised |
 
-`parse`'s `format` names the notation plurimath's facade converts: `mathml` or
-`latex`. Any other value refuses `INVALID_REQUEST` at `/format`; a source the
-conversion refuses is `INVALID_SOURCE` at `/source`. The result is the Formula
-wire model and the contract it was encoded against; there is no separate
-syntax-value result. `transform` is recognized by its envelope only: it always
-refuses `UNPINNED_CONTRACT`, at `/mathml_syntax` for `syntax_to_formula` and at
+`parse`'s `format` names the notation plurimath's facade converts: `mathml`,
+`latex` or `typst` (Typst math notation). Any other value refuses
+`INVALID_REQUEST` at `/format`; a source the conversion refuses is
+`INVALID_SOURCE` at `/source`. The result is the Formula wire model and the
+contract it was encoded against; there is no separate syntax-value result.
+`transform` is recognized by its envelope only: it always refuses
+`UNPINNED_CONTRACT`, at `/mathml_syntax` for `syntax_to_formula` and at
 `/formula` for `formula_to_syntax`. AsciiMath is not a v1 format.
 
 `render` accepts exactly the pinned `formula_contract`; any other identity is

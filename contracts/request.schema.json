@@ -721,7 +721,8 @@
         "format": {
           "enum": [
             "mathml",
-            "latex"
+            "latex",
+            "typst"
           ]
         },
         "source": {
@@ -805,7 +806,8 @@
         "format": {
           "enum": [
             "mathml",
-            "latex"
+            "latex",
+            "typst"
           ]
         },
         "source": {

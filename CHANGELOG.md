@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+`parse` accepts `format: "typst"` for Typst math notation at the conversion
+boundary (rs#363): the format enum, request schema and contract document carry
+`typst` beside `mathml` and `latex`. Typst is syntax, so the conversion is
+plurimath's (plurimath-rs#112); the notation converts once the pinned plurimath
+revision carries the Typst reader, and until then the pinned converter refuses
+it typed as `INVALID_SOURCE`.
+
 Receipt-22 (`2027-01-01-conformance-22`, logifos 0.1.26) regenerates the
 scoreboard with the MathJax profile's script and fraction residuals
 (rs#360) and the long-`<mo>` spelling fix returning the six webkit-mathml

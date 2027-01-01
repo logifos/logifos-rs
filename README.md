@@ -35,7 +35,7 @@ let request = json!({
     "abi_version": 1,
     "schema_version": 1,
     "op": "parse",
-    "format": "mathml",   // or "latex"
+    "format": "mathml",   // or "latex", "typst"
     "source": "<math><mi>x</mi><mo>+</mo><mn>1</mn></math>"
 });
 let reply = logifos::request_json(request.to_string().as_bytes());
