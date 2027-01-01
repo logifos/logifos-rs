@@ -18,4 +18,4 @@ serde_json = { workspace = true }
 [dev-dependencies]
 # The wire_census example decodes the corpus bytes through the bounded JSON
 # crate; the library itself takes already decoded input.
-logifos-json = { path = "../logifos-json", version = "0.1.24" }
+logifos-json = { path = "../logifos-json", version = "0.1.25" }
