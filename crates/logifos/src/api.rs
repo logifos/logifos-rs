@@ -582,6 +582,17 @@ pub fn apply_mathjax_tables(source: &str, model: &mut Value) {
     crate::mathjax_tables::apply(source, model);
 }
 
+/// Writes the source's script-versus-limits placement for the large
+/// operators the conversion collapses (rs#313): an `<munder>`, `<mover>` or
+/// `<munderover>` over an integral or a sum/product becomes its limits
+/// construct, a `<msub>`/`<msup>`/`<msubsup>` its scripts construct, and an
+/// authored `movablelimits` rides the base as a hint. The wire's `parse`
+/// runs it for a MathML request whose design profile is `mathjax`, as does
+/// the corpus pipeline.
+pub fn apply_mathjax_limits(source: &str, model: &mut Value) {
+    crate::mathjax_limits::apply(source, model);
+}
+
 fn apply_displaystyle(node: &mut Value, display: bool) {
     match node {
         Value::Array(items) => {
