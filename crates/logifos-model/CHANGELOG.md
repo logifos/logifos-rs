@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Speech narration follows MathJax ClearSpeak rules; add Euro Braille (rs#364)
 - Speech parity with MathJax 4.1.3 (rs#364): ClearSpeak narration rules for fractions, roots, powers, functions, operator names, sets and intervals, integrals, sums and matrices; SSML character hints and SRE pause times; Euro Braille transcription (`speech::braille`)
 - MathJax profile: mtable attributes, row-relative cell boxes and mlabeledtr labels (rs#358)
 - MathJax profile: menclose notation table, filled arrows and mpadded/mphantom residuals (rs#361)
