@@ -32,6 +32,12 @@ use logifos_layout::{
     anti_diagonal_arrow_barbs, ArcCorner, Bounds, BoxKind, BoxTree, GeometryError, Metrics, Point,
 };
 
+/// MathJax's `createSVG` minimum viewBox extent, in em: `metrics.em /
+/// 1000`, 0.016 em on both axes, so an emptied box still carries a nonzero
+/// viewport (rs#361). The `mathjax` profile sets
+/// [`SvgOptions::min_extent_px`] to this times the layout font size.
+pub const MATHJAX_MIN_VIEWBOX_EM: f64 = 0.016;
+
 /// Per-emission presentation. No CSS, URLs, or raw XML are accepted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SvgOptions {
@@ -61,6 +67,12 @@ pub struct SvgOptions {
     /// matching MathJax's `0 -h w h+d` viewBox, which clips italic
     /// overhang). Off by default so the default emission is unchanged.
     pub metrics_viewport: bool,
+    /// Minimum viewport width and height in CSS pixels, anchored at the
+    /// viewport origin: MathJax's `createSVG` clamps both to `metrics.em /
+    /// 1000` (0.016 em), so an emptied box still carries a nonzero viewBox
+    /// (rs#361). Zero leaves the laid-out extent; the `mathjax` profile
+    /// sets 0.016 em. Off by default so the default emission is unchanged.
+    pub min_extent_px: f64,
 }
 
 impl Default for SvgOptions {
@@ -74,6 +86,7 @@ impl Default for SvgOptions {
             aria_label: None,
             reuse_glyphs: false,
             metrics_viewport: false,
+            min_extent_px: 0.0,
         }
     }
 }
@@ -87,6 +100,8 @@ pub enum SvgError {
     InvalidXmlCharacter,
     /// Padding must be a finite number within [0, 4096].
     InvalidPadding,
+    /// The minimum viewport extent must be a finite nonnegative number.
+    InvalidMinExtent,
     /// Combining logical and ink extents exceeded representable geometry.
     Geometry(GeometryError),
     /// Invalid outline commands, non-finite points, or glyph placement overflow.
@@ -99,6 +114,9 @@ impl fmt::Display for SvgError {
             Self::InvalidColor => f.write_str("SVG color must be a six-digit RGB hex string"),
             Self::InvalidXmlCharacter => f.write_str("SVG text contains an invalid XML character"),
             Self::InvalidPadding => f.write_str("SVG padding must be within [0, 4096] pixels"),
+            Self::InvalidMinExtent => {
+                f.write_str("SVG minimum viewport extent must be finite and nonnegative")
+            }
             Self::Geometry(error) => write!(f, "SVG viewport: {error}"),
             Self::Outline(error) => write!(f, "SVG {error}"),
         }
@@ -201,6 +219,9 @@ pub fn emit(
     if !options.padding_px.is_finite() || !(0.0..=4096.0).contains(&options.padding_px) {
         return Err(SvgError::InvalidPadding);
     }
+    if !options.min_extent_px.is_finite() || options.min_extent_px < 0.0 {
+        return Err(SvgError::InvalidMinExtent);
+    }
     for text in [&options.title, &options.desc].into_iter().flatten() {
         if !text.chars().all(is_xml_character) {
             return Err(SvgError::InvalidXmlCharacter);
@@ -221,8 +242,8 @@ pub fn emit(
     let viewport = Bounds::new(
         base.origin().x() - padding,
         base.origin().y() - padding,
-        base.width() + padding * 2.0,
-        base.height() + padding * 2.0,
+        (base.width() + padding * 2.0).max(options.min_extent_px),
+        (base.height() + padding * 2.0).max(options.min_extent_px),
     )?;
     let mut svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}px\" height=\"{}px\" viewBox=\"{} {} {} {}\"",
@@ -393,6 +414,46 @@ pub fn emit(
                     options.color.to_ascii_lowercase(),
                     number(node.stroke_width()),
                 ));
+            }
+            BoxKind::FilledPolygon => {
+                let points = node.path();
+                if points.len() >= 3 {
+                    svg.push_str("<path d=\"M");
+                    for (index, point) in points.iter().enumerate() {
+                        let separator = match index {
+                            0 => " ",
+                            _ => " L ",
+                        };
+                        svg.push_str(separator);
+                        svg.push_str(&number(point.x()));
+                        svg.push(' ');
+                        svg.push_str(&number(point.y()));
+                    }
+                    svg.push_str(" Z\" fill=\"");
+                    svg.push_str(&options.color.to_ascii_lowercase());
+                    svg.push_str("\"/>");
+                }
+            }
+            BoxKind::StrokedPolyline => {
+                let points = node.path();
+                if points.len() >= 2 {
+                    svg.push_str("<path d=\"M");
+                    for (index, point) in points.iter().enumerate() {
+                        let separator = match index {
+                            0 => " ",
+                            _ => " L ",
+                        };
+                        svg.push_str(separator);
+                        svg.push_str(&number(point.x()));
+                        svg.push(' ');
+                        svg.push_str(&number(point.y()));
+                    }
+                    svg.push_str("\" fill=\"none\" stroke=\"");
+                    svg.push_str(&options.color.to_ascii_lowercase());
+                    svg.push_str("\" stroke-width=\"");
+                    svg.push_str(&number(node.stroke_width()));
+                    svg.push_str("\" stroke-linecap=\"round\" stroke-linejoin=\"mitre\"/>");
+                }
             }
             BoxKind::Arc(corner) => {
                 let width = node.metrics().width();

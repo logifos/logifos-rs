@@ -379,9 +379,24 @@ fn padded_box<'a>(
 /// Core 3.3.6.2 mathbackground: a painted panel of the node's own metrics
 /// behind it, emitted first so the content paints over it. The content keeps
 /// its place.
-fn backgrounded<'a>(mut node: Node<'a>, color: MathColor) -> Result<Node<'a>, LayoutError> {
+fn backgrounded<'a>(
+    mut node: Node<'a>,
+    color: MathColor,
+    mathjax: bool,
+) -> Result<Node<'a>, LayoutError> {
     let metrics = node.tree.metrics();
-    let panel = BoxTree::background(metrics, color)?;
+    // MathJax's wrapper bbox width carries the content's trailing italic
+    // correction, and the panel spans it; the row advances the box by the
+    // correction after it, so both the advance and the painted panel keep
+    // the width MathJax paints (rs#361). The default profile's panel stays
+    // on the laid-out box alone.
+    let panel_width = if mathjax {
+        metrics.width() + node.italic
+    } else {
+        metrics.width()
+    };
+    let panel_metrics = Metrics::new(panel_width, metrics.height(), metrics.depth())?;
+    let panel = BoxTree::background(panel_metrics, color)?;
     node.tree = BoxTree::composed(
         crate::BoxKind::HBox,
         metrics,
@@ -400,9 +415,10 @@ fn finish<'a>(
     node: Node<'a>,
     background: Option<MathColor>,
     hidden: bool,
+    mathjax: bool,
 ) -> Result<Node<'a>, LayoutError> {
     let mut node = match background {
-        Some(color) => backgrounded(node, color)?,
+        Some(color) => backgrounded(node, color, mathjax)?,
         None => node,
     };
     if hidden {
@@ -440,6 +456,7 @@ fn build_with<'a>(
     if depth > MAX_DEPTH || budget.nodes > MAX_NODES {
         return Err(LayoutError::ResourceLimit);
     }
+    let mathjax = fonts.design().mathjax();
     let mut accent = false;
     let mut accent_hint: Option<bool> = None;
     let mut max_size_percent = None;
@@ -487,7 +504,7 @@ fn build_with<'a>(
             node.stretchy_fixed = hints.stretchy == Some(false);
             node.movable_limits = movable_limits;
             node.symmetric = symmetric;
-            return finish(node, background, style.hidden);
+            return finish(node, background, style.hidden, mathjax);
         }
         if hints.stretchy == Some(false) {
             let mut node = build_construct(
@@ -504,7 +521,7 @@ fn build_with<'a>(
             node.stretchy_fixed = true;
             node.movable_limits = movable_limits;
             node.symmetric = symmetric;
-            return finish(node, background, style.hidden);
+            return finish(node, background, style.hidden, mathjax);
         }
         accent = hints.accent == Some(true);
         accent_hint = hints.accent;
@@ -519,22 +536,20 @@ fn build_with<'a>(
     if let Formula::Menclose { notation, content } = formula {
         let inner: &Formula = content;
         if fonts.design().mathjax() {
-            if let Some(node) =
-                mathjax_menclose::enclose(notation, inner, fonts, style, budget, depth, path)?
-            {
-                return finish(node, background, style.hidden);
-            }
+            let node =
+                mathjax_menclose::enclose(notation, inner, fonts, style, budget, depth, path)?;
+            return finish(node, background, style.hidden, mathjax);
         }
         let node = menclose::enclose(notation, inner, fonts, style, budget, depth, path)?;
-        return finish(node, background, style.hidden);
+        return finish(node, background, style.hidden, mathjax);
     }
     if let Formula::Stack(align, rows) = formula {
         let node = stack::stack(*align, rows, fonts, style, budget, depth, path)?;
-        return finish(node, background, style.hidden);
+        return finish(node, background, style.hidden, mathjax);
     }
     if let Formula::LongDivision(division) = formula {
         let node = longdiv::long_division(division, fonts, style, budget, depth, path)?;
-        return finish(node, background, style.hidden);
+        return finish(node, background, style.hidden, mathjax);
     }
     if let Formula::PaddedBox {
         content,
@@ -562,7 +577,7 @@ fn build_with<'a>(
             path,
             lookahead,
         )?;
-        return finish(node, background, style.hidden);
+        return finish(node, background, style.hidden, mathjax);
     }
     let node: Result<Node<'a>, LayoutError> = match formula {
         Formula::MathChoice {
@@ -592,7 +607,7 @@ fn build_with<'a>(
         | Formula::Phantom(children) => {
             // An explicit line break splits the row into stacked lines.
             if let Some(node) = rows::lined(children, fonts, style, budget, depth, path)? {
-                return finish(node, background, style.hidden);
+                return finish(node, background, style.hidden, mathjax);
             }
             // Under the mathjax profile a row's children learn the TeX class
             // of the atom that follows them in the row (their next live
@@ -651,7 +666,7 @@ fn build_with<'a>(
             Ok(node)
         }
     };
-    let mut node = finish(node?, background, style.hidden)?;
+    let mut node = finish(node?, background, style.hidden, mathjax)?;
     node.movable_limits = movable_limits;
     Ok(node)
 }

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use logifos_layout::layout::PlacedGlyph;
-use logifos_layout::{Bounds, BoxTree, GeometryError, Kern, Metrics, Point, StackItem};
+use logifos_layout::{Bounds, BoxKind, BoxTree, GeometryError, Kern, Metrics, Point, StackItem};
 use logifos_svg::{emit, SvgDocument, SvgError, SvgOptions};
 use xmlparser::{ElementEnd, Token, Tokenizer};
 
@@ -1306,4 +1306,118 @@ fn reuse_glyphs_shares_identical_outlines_under_defs_and_use() {
     assert_eq!(plain.as_str().matches("<path").count(), 3);
     // Deterministic: the same input emits identical bytes.
     assert_eq!(emit(&tree, &glyphs, &options).unwrap().as_str(), svg);
+}
+
+#[test]
+fn filled_polygon_emits_its_vertices_as_a_closed_filled_path() {
+    let metrics = Metrics::new(12.0, 4.0, 0.0).unwrap();
+    let points = vec![
+        Point::new(0.0, 0.0).unwrap(),
+        Point::new(12.0, 2.0).unwrap(),
+        Point::new(6.0, 4.0).unwrap(),
+    ];
+    let tree = BoxTree::filled_polygon(metrics, points).unwrap();
+    assert_eq!(tree.kind(), BoxKind::FilledPolygon);
+    assert_eq!(tree.path().len(), 3);
+    assert_eq!(
+        tree.ink_bounds(),
+        Some(Bounds::new(0.0, 0.0, 12.0, 4.0).unwrap())
+    );
+    let document = emit_default(&tree);
+    assert!(
+        document
+            .as_str()
+            .contains("<path d=\"M 0 0 L 12 2 L 6 4 Z\" fill=\"#000000\"/>"),
+        "{}",
+        document.as_str()
+    );
+}
+
+#[test]
+fn stroked_polyline_emits_an_open_mitre_joined_stroke() {
+    let metrics = Metrics::new(10.0, 6.0, 0.0).unwrap();
+    let points = vec![
+        Point::new(10.0, 0.0).unwrap(),
+        Point::new(0.0, 0.0).unwrap(),
+        Point::new(4.0, 6.0).unwrap(),
+    ];
+    let tree = BoxTree::stroked_polyline(metrics, points, 2.0).unwrap();
+    assert_eq!(tree.kind(), BoxKind::StrokedPolyline);
+    assert_eq!(tree.stroke_width(), 2.0);
+    // The ink is the vertices' extent grown by half the stroke on each side.
+    assert_eq!(
+        tree.ink_bounds(),
+        Some(Bounds::new(-1.0, -1.0, 12.0, 8.0).unwrap())
+    );
+    let document = emit_default(&tree);
+    assert!(
+        document.as_str().contains(
+            "<path d=\"M 10 0 L 0 0 L 4 6\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"mitre\"/>"
+        ),
+        "{}",
+        document.as_str()
+    );
+    // A nonpositive stroke refuses.
+    let points = vec![Point::new(0.0, 0.0).unwrap(), Point::new(1.0, 1.0).unwrap()];
+    assert_eq!(
+        BoxTree::stroked_polyline(metrics, points, 0.0).unwrap_err(),
+        GeometryError::ZeroStroke
+    );
+    // An empty vertex list has no ink and paints nothing.
+    let empty = BoxTree::filled_polygon(metrics, Vec::new()).unwrap();
+    assert_eq!(empty.ink_bounds(), None);
+    assert!(!emit_default(&empty).as_str().contains("<path"));
+}
+
+#[test]
+fn min_viewport_extent_clamps_a_degenerate_box() {
+    // MathJax's createSVG clamps both viewBox axes to 0.016 em, so an
+    // emptied box still carries a nonzero viewport (rs#361).
+    let tree = BoxTree::space(Metrics::new(10.0, 0.0, 0.0).unwrap());
+    let options = SvgOptions {
+        metrics_viewport: true,
+        min_extent_px: 0.288,
+        ..SvgOptions::default()
+    };
+    let document = emit(&tree, &[], &options).unwrap();
+    assert!(
+        document.as_str().starts_with(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10px\" height=\"0.288px\" viewBox=\"0 0 10 0.288\""
+        ),
+        "{}",
+        document.as_str()
+    );
+    // The default keeps the zero height.
+    let plain = emit(
+        &tree,
+        &[],
+        &SvgOptions {
+            metrics_viewport: true,
+            ..SvgOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        plain
+            .as_str()
+            .contains("height=\"0px\" viewBox=\"0 0 10 0\""),
+        "{}",
+        plain.as_str()
+    );
+    // A non-degenerate extent above the minimum is untouched.
+    let wide = emit(&rule(10.0, 4.0, 0.0), &[], &options).unwrap();
+    assert!(wide
+        .as_str()
+        .contains("width=\"10px\" height=\"4px\" viewBox=\"0 0 10 4\""));
+    // Invalid minima refuse.
+    for min in [-1.0, f64::NAN, f64::INFINITY] {
+        let bad = SvgOptions {
+            min_extent_px: min,
+            ..SvgOptions::default()
+        };
+        assert_eq!(
+            emit(&rule(1.0, 1.0, 0.0), &[], &bad),
+            Err(SvgError::InvalidMinExtent)
+        );
+    }
 }

@@ -74,6 +74,14 @@ pub enum BoxKind {
     /// A stroked diagonal from the bottom-left corner to the top-right
     /// corner whose top-right end carries an arrowhead.
     AntiDiagonalArrow,
+    /// A filled polygon whose vertices live in [`BoxTree::path`], in the
+    /// box's local top-left coordinates: a MathJax menclose arrow's shaft
+    /// and head (rs#361).
+    FilledPolygon,
+    /// A stroked open polyline whose vertices live in [`BoxTree::path`],
+    /// in the box's local top-left coordinates, with round caps and mitre
+    /// joins: the MathJax menclose phasorangle (rs#361).
+    StrokedPolyline,
 }
 
 /// The corner an [`BoxKind::Arc`] is centered on.
@@ -150,6 +158,9 @@ pub struct BoxTree {
     ink_bounds: Option<Bounds>,
     children: Vec<PositionedBox>,
     stroke_width: f64,
+    /// The vertices of a polygon or polyline paint, relative to the box's
+    /// top-left corner; empty for every other kind.
+    path: Vec<Point>,
 }
 
 impl BoxTree {
@@ -161,6 +172,7 @@ impl BoxTree {
             ink_bounds,
             children: Vec::new(),
             stroke_width: 0.0,
+            path: Vec::new(),
         }
     }
 
@@ -246,6 +258,46 @@ impl BoxTree {
             ink_bounds: Some(ink),
             stroke_width,
             ..Self::leaf(metrics, None)
+        })
+    }
+
+    /// Constructs a filled polygon from its vertices, in the box's local
+    /// top-left coordinates; the vertices' bounding extent is the ink.
+    pub fn filled_polygon(metrics: Metrics, points: Vec<Point>) -> Result<Self, GeometryError> {
+        for point in &points {
+            finite(point.x())?;
+            finite(point.y())?;
+        }
+        let ink_bounds = vertex_bounds(&points, 0.0)?;
+        Ok(Self {
+            kind: BoxKind::FilledPolygon,
+            path: points,
+            ..Self::leaf(metrics, ink_bounds)
+        })
+    }
+
+    /// Constructs a stroked open polyline from its vertices, in the box's
+    /// local top-left coordinates, with round caps and mitre joins; the
+    /// stroke band around the vertices is the ink.
+    pub fn stroked_polyline(
+        metrics: Metrics,
+        points: Vec<Point>,
+        stroke_width: f64,
+    ) -> Result<Self, GeometryError> {
+        let stroke_width = finite(stroke_width)?;
+        if stroke_width <= 0.0 {
+            return Err(GeometryError::ZeroStroke);
+        }
+        for point in &points {
+            finite(point.x())?;
+            finite(point.y())?;
+        }
+        let ink_bounds = vertex_bounds(&points, stroke_width / 2.0)?;
+        Ok(Self {
+            kind: BoxKind::StrokedPolyline,
+            path: points,
+            stroke_width,
+            ..Self::leaf(metrics, ink_bounds)
         })
     }
 
@@ -458,6 +510,7 @@ impl BoxTree {
             ink_bounds: ink,
             children,
             stroke_width: 0.0,
+            path: Vec::new(),
         })
     }
 
@@ -469,6 +522,12 @@ impl BoxTree {
     /// The stroked shape's stroke width; zero on non-stroked kinds.
     pub fn stroke_width(&self) -> f64 {
         self.stroke_width
+    }
+
+    /// The vertices of a polygon or polyline paint, in local top-left
+    /// coordinates; empty for every other kind.
+    pub fn path(&self) -> &[Point] {
+        &self.path
     }
 
     /// Logical advance metrics in CSS pixels.
@@ -485,4 +544,26 @@ impl BoxTree {
     pub fn children(&self) -> &[PositionedBox] {
         &self.children
     }
+}
+
+/// The ink rectangle of a vertex list, grown by `margin` on every side;
+/// an empty list has no ink.
+fn vertex_bounds(points: &[Point], margin: f64) -> Result<Option<Bounds>, GeometryError> {
+    let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
+    let (mut min_y, mut max_y) = (f64::INFINITY, f64::NEG_INFINITY);
+    for point in points {
+        min_x = min_x.min(point.x());
+        max_x = max_x.max(point.x());
+        min_y = min_y.min(point.y());
+        max_y = max_y.max(point.y());
+    }
+    if points.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(Bounds::new(
+        min_x - margin,
+        min_y - margin,
+        max_x - min_x + margin * 2.0,
+        max_y - min_y + margin * 2.0,
+    )?))
 }

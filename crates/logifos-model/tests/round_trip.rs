@@ -1706,6 +1706,34 @@ fn mpadded_extents_keep_their_authored_form_through_the_wire() {
             },
         ),
         (
+            // A signed leading-dot fraction reads as its number (rs#361).
+            "-.5em",
+            PaddedExtent {
+                value: Some(-0.5),
+                unit: PaddedUnit::Em,
+                relative: true,
+                word: None,
+            },
+        ),
+        (
+            "-.25 height",
+            PaddedExtent {
+                value: Some(-0.25),
+                unit: PaddedUnit::Height,
+                relative: true,
+                word: Some(PaddedDimension::Height),
+            },
+        ),
+        (
+            "+.75width",
+            PaddedExtent {
+                value: Some(0.75),
+                unit: PaddedUnit::Width,
+                relative: true,
+                word: Some(PaddedDimension::Width),
+            },
+        ),
+        (
             "50%height",
             PaddedExtent {
                 value: Some(50.0),
@@ -1771,6 +1799,11 @@ fn mpadded_extents_keep_their_authored_form_through_the_wire() {
     // word after a number takes a space, named lengths keep their name.
     assert_eq!(PaddedExtent::parse("+1em").unwrap().to_css(), "+1em");
     assert_eq!(PaddedExtent::parse("-1em").unwrap().to_css(), "-1em");
+    assert_eq!(PaddedExtent::parse("-.5em").unwrap().to_css(), "-0.5em");
+    assert_eq!(
+        PaddedExtent::parse("-.25 height").unwrap().to_css(),
+        "-0.25 height"
+    );
     assert_eq!(
         PaddedExtent::parse("0.5width").unwrap().to_css(),
         "0.5 width"

@@ -6,8 +6,8 @@
 use logifos_layout::design::Profile;
 use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, Layout, LayoutOptions};
-use logifos_layout::Design;
-use logifos_model::{Formula, PaddedExtent};
+use logifos_layout::{BoxKind, BoxTree, Design, Metrics};
+use logifos_model::{Formula, MathColor, MathVariant, PaddedExtent, PresentationStyle};
 
 const FS: f64 = 1000.0;
 
@@ -148,6 +148,9 @@ fn signed_extents_add_the_content_dimension() {
         ("0.5width", 0.5 * w0),
         ("+0.5width", 1.5 * w0),
         ("-0.5width", 0.5 * w0),
+        // A signed leading-dot fraction (rs#361).
+        ("-.5width", 0.5 * w0),
+        ("-.5em", w0 - 500.0),
         // MathJax's quirk: a bare pseudo-unit word resolves to the base,
         // and the leading sign adds it once more.
         ("+width", 2.0 * w0),
@@ -199,6 +202,7 @@ fn lspace_and_voffset_are_signed_and_leave_the_box_alone() {
         ("0.5width", 0.5 * w0),
         ("+0.5width", 0.5 * w0),
         ("-0.5width", -0.5 * w0),
+        ("-.5em", -500.0),
         ("50%", 0.0),
         ("thin", 2.0 / 3.0 * 0.068 * FS),
         ("negativethickmathspace", -5.0 / 18.0 * 1000.0),
@@ -217,7 +221,15 @@ fn lspace_and_voffset_are_signed_and_leave_the_box_alone() {
     }
     // A bare pseudo-unit word resolves to the base; lspace and voffset take
     // no leading-sign addition.
-    for (text, expected) in [("1em", h0 - 1000.0), ("+height", 0.0), ("-height", 0.0)] {
+    for (text, expected) in [
+        ("1em", h0 - 1000.0),
+        ("+height", 0.0),
+        ("-height", 0.0),
+        // A signed leading-dot fraction resolves against the named
+        // dimension (rs#361): voffset = -0.25 height moves the content
+        // down by a quarter of the content's height.
+        ("-.25 height", h0 + 0.25 * h0),
+    ] {
         let laid =
             render(&padded(None, None, None, None, extent(text))).expect("grading face present");
         let metrics = laid.tree.metrics();
@@ -262,4 +274,138 @@ fn named_and_physical_lengths_resolve_at_mathjax_constant() {
             "width {text}: {width} vs {expected}"
         );
     }
+}
+
+#[test]
+fn the_mpadded_box_carries_no_italic_correction() {
+    if skip_unless_font() {
+        return;
+    }
+    // MathJax's mpadded wrapper is not a token: its box width is the
+    // resolved extent, so the content's italic correction neither leaks
+    // into the row nor inflates the box (rs#361).
+    let (bytes, digest) = stix().expect("grading face present");
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    // Upright f: advance 307 units, MathJax italic correction 72 (the
+    // math-italic forms carry their ic inside the advance).
+    let italic = Formula::Styled {
+        style: PresentationStyle {
+            math_variant: Some(MathVariant::Normal),
+            ..Default::default()
+        },
+        content: Box::new(Formula::Symbol("f".into())),
+    };
+    let lone = layout(&italic, &mut fonts, options()).unwrap();
+    let outer_width = lone.tree.metrics().width();
+    // MathJax's `<mi mathvariant="normal">f</mi>` bbox is 379 units at
+    // 1000 units/em: the advance plus its italic correction.
+    close_enough(outer_width, 379.0);
+    let width = PaddedExtent::parse("2width");
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let formula = Formula::Sequence(vec![
+        Formula::PaddedBox {
+            content: vec![italic],
+            width,
+            height: None,
+            depth: None,
+            left_space: None,
+            right_space: None,
+            vertical_offset: None,
+        },
+        Formula::Symbol("x".into()),
+    ]);
+    let laid = layout(&formula, &mut fonts, options()).unwrap();
+    // MathJax vector: viewBox width 1317 units; `2width` doubles the
+    // child's 379, and x follows at 758.
+    close_enough(laid.glyphs[1].origin.x(), 758.0);
+    close_enough(laid.tree.metrics().width(), 1317.0);
+}
+
+/// Every painted background panel in the tree, in preorder.
+fn backgrounds(tree: &BoxTree) -> Vec<(MathColor, Metrics)> {
+    let mut out = Vec::new();
+    let mut stack = vec![tree];
+    while let Some(node) = stack.pop() {
+        if let BoxKind::Background(color) = node.kind() {
+            out.push((color, node.metrics()));
+        }
+        for child in node.children().iter().rev() {
+            stack.push(child.node());
+        }
+    }
+    out
+}
+
+fn panel(color: MathColor, content: Formula) -> Formula {
+    Formula::Styled {
+        style: PresentationStyle {
+            math_background: Some(color),
+            ..Default::default()
+        },
+        content: Box::new(content),
+    }
+}
+
+#[test]
+fn a_phantom_keeps_its_extent_and_paints_only_its_own_panel() {
+    if skip_unless_font() {
+        return;
+    }
+    // MathJax's mphantom lays its children out normally (its bbox is
+    // theirs), renders none of them, and paints its own mathbackground
+    // panel: a child's panel never shows through (rs#361).
+    let (bytes, digest) = stix().expect("grading face present");
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let formula = panel(
+        MathColor::Red,
+        Formula::Phantom(vec![panel(MathColor::Blue, symbol())]),
+    );
+    let laid = layout(&formula, &mut fonts, options()).unwrap();
+    assert!(laid.glyphs.is_empty(), "the phantom paints no glyphs");
+    let panels = backgrounds(&laid.tree);
+    assert_eq!(panels.len(), 1, "only the phantom's own panel survives");
+    assert_eq!(panels[0].0, MathColor::Red);
+    close_enough(panels[0].1.width(), 559.0);
+    close_enough(panels[0].1.height(), 479.0);
+    close_enough(panels[0].1.depth(), 10.0);
+    // Without a panel the phantom paints nothing at all while keeping the
+    // content's extent.
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let bare = layout(
+        &Formula::Phantom(vec![panel(MathColor::Blue, symbol())]),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    assert!(bare.glyphs.is_empty());
+    assert!(backgrounds(&bare.tree).is_empty());
+    assert!(bare.tree.ink_bounds().is_none());
+    close_enough(bare.tree.metrics().width(), 559.0);
+    close_enough(bare.tree.metrics().height(), 479.0);
+    close_enough(bare.tree.metrics().depth(), 10.0);
+}
+
+#[test]
+fn an_mpadded_panel_covers_the_resolved_box() {
+    if skip_unless_font() {
+        return;
+    }
+    // MathJax's mpadded paints its mathbackground over the resolved box,
+    // not the content's shifted bounds; lspace and voffset move only the
+    // content (rs#361).
+    let (bytes, digest) = stix().expect("grading face present");
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let formula = panel(
+        MathColor::Red,
+        padded(extent("2em"), None, None, extent("0.5em"), extent("0.25em")),
+    );
+    let laid = layout(&formula, &mut fonts, options()).unwrap();
+    let panels = backgrounds(&laid.tree);
+    assert_eq!(panels.len(), 1);
+    assert_eq!(panels[0].0, MathColor::Red);
+    close_enough(panels[0].1.width(), 2000.0);
+    close_enough(panels[0].1.height(), 479.0);
+    close_enough(panels[0].1.depth(), 10.0);
+    close_enough(laid.glyphs[0].origin.x(), 500.0);
+    close_enough(laid.glyphs[0].origin.y(), 479.0 - 250.0);
 }

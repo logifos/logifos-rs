@@ -98,8 +98,11 @@ pub(super) fn padded_box<'a>(
     let mut node = super::rows::row(children, fonts, style, lookahead)?;
     let fs = style.font_size_px;
     let metrics = node.tree.metrics();
+    // MathJax's child bbox width carries the trailing token's italic
+    // correction: `width="2width"` over `<mi>f</mi>` doubles the mi
+    // wrapper's outer width, italic included (rs#361).
     let content_box = ContentBox {
-        width: metrics.width() / fs,
+        width: (metrics.width() + node.italic) / fs,
         height: metrics.height() / fs,
         depth: metrics.depth() / fs,
     };
@@ -135,5 +138,9 @@ pub(super) fn padded_box<'a>(
     for glyph in &mut node.glyphs {
         glyph.origin = glyph.origin.translated(Point::new(lspace, shift_y)?)?;
     }
+    // The mpadded wrapper is not a token: its box width is the resolved
+    // extent, so the content's italic correction does not advance the row
+    // (MathJax's wrapper `ic` is zero; rs#361).
+    node.italic = 0.0;
     Ok(node)
 }

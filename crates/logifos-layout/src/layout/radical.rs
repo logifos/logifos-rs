@@ -552,8 +552,10 @@ fn mathjax_sqrt<'a>(
 ) -> Result<Node<'a>, LayoutError> {
     let surd = mathjax_surd(&radicand, fonts, style, path)?;
     let base_metrics = radicand.tree.metrics();
+    // MathJax's radicand bbox width carries the trailing token's italic
+    // correction (rs#361).
     let (base_w, base_h, base_d) = (
-        base_metrics.width(),
+        add(base_metrics.width(), radicand.italic)?,
         base_metrics.height(),
         base_metrics.depth(),
     );
@@ -593,8 +595,10 @@ fn mathjax_root<'a>(
     let fs = style.font_size_px;
     let surd = mathjax_surd(&radicand, fonts, style, path)?;
     let base_metrics = radicand.tree.metrics();
+    // MathJax's radicand bbox width carries the trailing token's italic
+    // correction (rs#361).
     let (base_w, base_h, base_d) = (
-        base_metrics.width(),
+        add(base_metrics.width(), radicand.italic)?,
         base_metrics.height(),
         base_metrics.depth(),
     );

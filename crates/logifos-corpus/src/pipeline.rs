@@ -383,6 +383,11 @@ fn render(
     let options = SvgOptions {
         reuse_glyphs: mathjax_profile,
         metrics_viewport: mathjax_profile,
+        min_extent_px: if mathjax_profile {
+            18.0 * logifos_svg::MATHJAX_MIN_VIEWBOX_EM
+        } else {
+            0.0
+        },
         ..SvgOptions::default()
     };
     let svg = emit(&boxes.tree, &boxes.glyphs, &options).map_err(|e| {
@@ -393,6 +398,7 @@ fn render(
                 logifos_svg::SvgError::InvalidColor => "invalid_color",
                 logifos_svg::SvgError::InvalidXmlCharacter => "invalid_xml_character",
                 logifos_svg::SvgError::InvalidPadding => "invalid_padding",
+                logifos_svg::SvgError::InvalidMinExtent => "invalid_min_extent",
                 logifos_svg::SvgError::Geometry(_) => "invalid_geometry",
                 logifos_svg::SvgError::Outline(_) => "invalid_outline",
             },
