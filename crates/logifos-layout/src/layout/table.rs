@@ -402,6 +402,7 @@ pub(super) fn table<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     })
 }
 

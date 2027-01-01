@@ -132,6 +132,7 @@ pub(super) fn fraction_with_bar<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     })
 }
 
@@ -177,6 +178,7 @@ pub(super) fn bevelled<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     };
     let (numerator_tree, numerator_y) = raised(numerator.tree, up)?;
     let (denominator_tree, denominator_y) = lowered(denominator.tree, down)?;
@@ -228,6 +230,7 @@ pub(super) fn bevelled<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     })
 }
 
@@ -422,6 +425,7 @@ fn mathjax_fraction<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     })
 }
 

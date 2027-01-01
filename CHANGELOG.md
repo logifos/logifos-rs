@@ -2,6 +2,59 @@
 
 ## Unreleased
 
+Under the `mathjax` profile a source pass restores the MathML token
+identity, variants and spacing the conversion flattens (rs#359):
+
+- An `<mo>` the conversion turned into a plain `Math::Symbols::Symbol`
+  (`<mo>a</mo>`, `<mo>1</mo>`, `<mo>there exists</mo>`, the ascii arrows)
+  becomes an operator-marked Symbol: it renders upright and takes the
+  operator dictionary's class and spacing (a single-character `<mo>Δ</mo>`
+  is the upright Delta, 667 units, not the italic 633; `a there exists b`
+  takes thick space on both sides). An `<mo>` the conversion gave a symbol
+  class keeps its class.
+- An authored `lspace`/`rspace` on any `<mo>` is read from the source with
+  MathJax's `length2em` grammar (the named math spaces, the
+  em/ex/pt/pc/mu/px/in/mm/cm/% lengths, negative values clamped at zero)
+  and rides the token as the wire's spacing hint; the conversion had
+  dropped `lspace` and kept `rspace` only on a plain Symbol. `x <mo
+  lspace="1em" rspace="2em">XXX</mo> y` now places the operator at 1 em and
+  y after 2 em. An empty `<mo lspace="0em" rspace="0em"></mo>` keeps its
+  hints and breaks the class chain — also through a nested collapsed
+  function row — so `sin <mo lspace="0em" rspace="0em"></mo> x` takes no
+  autoOP thin space.
+- An `<mi>` the conversion gave a symbol class (`<mi>α</mi>`, `<mi>∂</mi>`,
+  `<mi>⇀</mi>`, `<mi>∫</mi>`) becomes a plain Symbol carrying the source
+  spelling: the single-character italic default applies, with MathJax's
+  Greek symbol slots (partial differential U+2202 to U+1D715, nabla to
+  U+1D6FB, the symbol variants of epsilon, theta, kappa, phi, rho and pi
+  and the capital theta symbol to their slots). `<mi>∫</mi>` stays the
+  natural identifier in display style too while `<mo>∫</mo>` is the
+  operator token (thin space on each side inline, axis-centred); the
+  layout's inline-integral identifier heuristic is replaced by this source
+  identity. The bare arrow and accent operators the conversion wraps in
+  accent functions (`→`, `^`, `_`, `~`, `..`, `¯`, `⏞`, `⏟`) are read as
+  operators over no base, so `x → y` is MathJax's relation rather than an
+  accent over an empty row.
+- An `<mo>` made only of quote marks draws MathJax's remapped primes
+  (`''` draws two U+2032 primes), a single hyphen-minus draws the minus
+  sign, and U+2212 declares MathJax's STIX Two Math box (0.558 em high,
+  0.04 em deep) while the glyph draws at its ink, so `x − y` has MathJax's
+  viewBox.
+- An `<mn>` takes MathJax's hyphen-to-minus remap (`<mn>-1</mn>` draws the
+  minus sign) and a single letter the identifier italic would change takes
+  the normal-variant hint (`<mn>b</mn>` upright).
+- `<ms>` defaults to MathJax's curly quotes (`“…”`) unless the variant is
+  monospace.
+- `Math::Function::Mod` decodes in source order — left operand, `mod`,
+  right operand — instead of putting the operator word first: `a mod b`
+  now lays out as MathJax's 3311-unit row. An empty
+  `Math::Symbols::Symbol` with options keeps its lspace/rspace hints
+  instead of dropping them with the empty token; both corrections apply
+  to the default profile too.
+- Under the mathjax profile a `|` in the middle of a row is the
+  dictionary's neutral Ord (not a stretchy fence); the row's first and
+  last stretchy fences still stretch and centre on the axis.
+
 The conversion boundary moves to plurimath 0.1.13: the MathML reader reads
 presentation attributes (`mathcolor`, `mathbackground`, the legacy
 `color`/`background`) and CSS `style` declarations (`color`, `background`,

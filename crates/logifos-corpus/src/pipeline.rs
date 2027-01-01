@@ -161,6 +161,7 @@ fn execute(
         logifos::api::apply_mathjax_display(text, &mut model);
         logifos::api::apply_mathjax_tables(text, &mut model);
         logifos::api::apply_mathjax_limits(text, &mut model);
+        logifos::api::apply_mathjax_tokens(text, &mut model);
     }
     passed("parse", observations);
     let formula = formula_of(&model).map_err(|failure| refused("transform", failure))?;

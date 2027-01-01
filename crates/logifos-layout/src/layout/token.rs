@@ -63,27 +63,34 @@ pub(super) fn token<'a>(
     if style.display && grow && operator.is_some_and(operator::large) {
         return display_operator(text, operator, fonts, style, path);
     }
+    let mathjax = fonts.design().mathjax();
     let display = logifos_model::collapse_token_text(text);
+    // MathJax's MmlMo output remaps the prime characters of an operator
+    // whose whole text is quotes (`''` → two primes, `""` → two double
+    // primes) and the ASCII hyphen-minus in a single-character operator to
+    // the minus sign (rs#359).
+    let display: std::borrow::Cow<'_, str> = if mathjax && operator.is_some() {
+        std::borrow::Cow::Owned(mathjax_operator_display(&display))
+    } else {
+        std::borrow::Cow::Borrowed(display.as_str())
+    };
     // Core 3.2.1: a single-character identifier takes the italic variant by
     // default. An explicit or inherited mathvariant (`style.variant`) wins;
     // the default applies only when none is in effect. The variant mapping
     // also reaches operator-encoded symbol classes (plurimath's Greek
-    // letters), whose italic forms are the same plane-1 characters.
+    // letters), whose italic forms are the same plane-1 characters. Under
+    // the mathjax profile only the `<mi>` identifier takes the default: an
+    // operator token keeps its normal variant (rs#359).
     let single = display
         .chars()
         .filter(|character| !is_invisible_format(*character))
         .count()
         == 1;
-    let default_variant = single.then_some(logifos_model::MathVariant::Italic);
+    let default_variant =
+        (single && !(mathjax && operator.is_some())).then_some(logifos_model::MathVariant::Italic);
     // Under the mathjax profile a symmetric operator — the large operators
-    // — is centred on the math axis (rs#296). An inline integral sign is
-    // MathJax's single-character `<mi>`, an ordinary identifier: it keeps
-    // its natural box (rs#357).
-    let mathjax = fonts.design().mathjax();
-    let symmetric = mathjax
-        && single
-        && operator.is_some_and(operator::large)
-        && !operator.is_some_and(|text| super::mathjax_tex::integral_identifier(text, style));
+    // — is centred on the math axis (rs#296).
+    let symmetric = mathjax && single && operator.is_some_and(operator::large);
     let mut children = Vec::new();
     let mut italic = 0.0;
     for character in display
@@ -124,6 +131,7 @@ pub(super) fn token<'a>(
                             max_size_percent: None,
                             symmetric: None,
                             operator_token: false,
+                            trailing_break: false,
                         },
                         0.0,
                         0.0,
@@ -149,6 +157,7 @@ pub(super) fn token<'a>(
                     max_size_percent: None,
                     symmetric: None,
                     operator_token: false,
+                    trailing_break: false,
                 },
                 0.0,
                 0.0,
@@ -156,13 +165,28 @@ pub(super) fn token<'a>(
             continue;
         }
         let character = match style.variant.or(default_variant) {
-            Some(variant) => super::variant::map(character, variant),
+            Some(variant) => super::variant::map(character, variant, mathjax),
             None => character,
         };
         budget.glyph()?;
         let measured = fonts.measure(character, style.font_size_px)?;
         italic = measured.glyph.italics_correction_px;
         let mut metrics = measured.metrics;
+        let mut ink_bounds = measured.ink_bounds;
+        if mathjax && character == '\u{2212}' {
+            // MathJax's STIX Two Math font data gives U+2212 the plus
+            // sign's box (height 0.558 em, depth 0.04 em) while the glyph
+            // draws at its own ink position; the viewBox top and bottom
+            // follow the declared box (rs#359).
+            let height = 0.558 * style.font_size_px;
+            let depth = 0.04 * style.font_size_px;
+            let delta = height - metrics.height();
+            metrics = Metrics::new(metrics.width(), height, depth)?;
+            ink_bounds = match ink_bounds {
+                Some(bounds) => Some(bounds.translated(Point::new(0.0, delta)?)?),
+                None => None,
+            };
+        }
         let origin_y = metrics.baseline();
         if symmetric {
             // The box centres on the math axis; the glyph keeps its own
@@ -174,7 +198,7 @@ pub(super) fn token<'a>(
         }
         children.push((
             Node {
-                tree: BoxTree::leaf(metrics, measured.ink_bounds),
+                tree: BoxTree::leaf(metrics, ink_bounds),
                 glyphs: vec![PlacedGlyph {
                     character,
                     glyph: measured.glyph,
@@ -196,6 +220,7 @@ pub(super) fn token<'a>(
                 max_size_percent: None,
                 symmetric: None,
                 operator_token: false,
+                trailing_break: false,
             },
             0.0,
             0.0,
@@ -213,6 +238,39 @@ pub(super) fn token<'a>(
         italic
     };
     Ok(node)
+}
+
+/// MathJax's operator display text (`MmlMo.checkPrimes` and the font
+/// data's `defaultMoMap`, rs#359): an operator made only of quote marks
+/// draws the remapped prime characters, and a single hyphen-minus draws
+/// the minus sign.
+fn mathjax_operator_display(text: &str) -> String {
+    if !text.is_empty()
+        && text
+            .chars()
+            .all(|character| matches!(character, '"' | '\'' | '\u{2018}'..='\u{201f}'))
+    {
+        return text.chars().map(prime_remap).collect();
+    }
+    if text == "-" {
+        return "\u{2212}".to_owned();
+    }
+    text.to_owned()
+}
+
+/// MathJax's `remapPrimes`: the quote characters map to their prime forms.
+fn prime_remap(character: char) -> char {
+    match character {
+        '"' => '\u{2033}',
+        '\'' => '\u{2032}',
+        '\u{2018}' => '\u{2035}',
+        '\u{2019}' | '\u{201a}' => '\u{2032}',
+        '\u{201b}' => '\u{2035}',
+        '\u{201c}' => '\u{2036}',
+        '\u{201d}' | '\u{201e}' => '\u{2033}',
+        '\u{201f}' => '\u{2036}',
+        other => other,
+    }
 }
 
 /// Core 3.2.4.2 largeop in display style: the first vertical variant at least
@@ -273,6 +331,7 @@ fn display_operator<'a>(
                 max_size_percent: None,
                 symmetric: None,
                 operator_token: true,
+                trailing_break: false,
             });
         }
     }
@@ -311,5 +370,6 @@ fn display_operator<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: true,
+        trailing_break: false,
     })
 }

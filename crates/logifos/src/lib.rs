@@ -5,6 +5,7 @@ mod mathjax_errors;
 mod mathjax_limits;
 mod mathjax_source;
 mod mathjax_tables;
+mod mathjax_tokens;
 mod wire;
 
 use serde_json::{json, Value};

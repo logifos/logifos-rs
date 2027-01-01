@@ -244,6 +244,7 @@ pub(super) fn stack<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     })
 }
 

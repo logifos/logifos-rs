@@ -211,6 +211,7 @@ pub(super) fn long_division<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     })
 }
 
@@ -231,5 +232,6 @@ fn empty() -> Node<'static> {
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     }
 }

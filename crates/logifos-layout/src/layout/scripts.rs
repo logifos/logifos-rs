@@ -127,6 +127,7 @@ fn scripted<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     })
 }
 
@@ -363,6 +364,7 @@ pub(super) fn multi<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
         left_space: None,
         stretchy_fixed: false,
         movable_limits: None,
@@ -614,6 +616,7 @@ fn compose<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     })
 }
 

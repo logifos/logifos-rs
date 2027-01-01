@@ -593,6 +593,17 @@ pub fn apply_mathjax_limits(source: &str, model: &mut Value) {
     crate::mathjax_limits::apply(source, model);
 }
 
+/// Writes the source's token identities and attributes into a wire model
+/// (rs#359): an `<mo>` the conversion flattened to a plain Symbol becomes an
+/// operator-marked Symbol, an `<mi>` the conversion gave a symbol class
+/// becomes a plain Symbol, an `<mn>` takes the upright hint and the
+/// hyphen-to-minus remap, and an authored `lspace`/`rspace` rides the
+/// token. The wire's `parse` runs it for a MathML request whose design
+/// profile is `mathjax`, as does the corpus pipeline.
+pub fn apply_mathjax_tokens(source: &str, model: &mut Value) {
+    crate::mathjax_tokens::apply(source, model);
+}
+
 /// MathJax's recovery from malformed MathML (rs#315): the source rewritten
 /// with every element MathJax's verification replaces by an error box turned
 /// into a `<merror>` carrying the element's kind name, or `None` when the

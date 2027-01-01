@@ -94,16 +94,6 @@ fn text_empty(text: &str) -> bool {
         .any(|character| !super::token::is_invisible_format(character))
 }
 
-/// MathJax's single-character `<mi>` is an ordinary identifier atom
-/// (`MmlMi`'s default TeX class). The conversion maps both `<mi>∫</mi>` and
-/// `<mo>∫</mo>` to the bare `Math::Function::Int`/`Oint` operator token, and
-/// the profile lays the inline token out as MathJax lays out the corpus's
-/// `<mi>` source: no operator class spacing and no axis centring (rs#357).
-/// Display style keeps the large-operator token.
-pub(super) fn integral_identifier(text: &str, style: ResolvedStyle) -> bool {
-    !style.display && matches!(text, "\u{222b}" | "\u{222e}")
-}
-
 /// Whether a token's text is MathJax's pseudo-script class (quotes, `*`,
 /// degree and script figures, primes): the wire cannot tell a generic
 /// `<mo>`'s Symbol from a `<mi>`'s, and MathJax's class of every
@@ -125,16 +115,14 @@ pub(super) fn fenced_row(children: &[Formula], style: ResolvedStyle) -> bool {
         && fenced_end(&children[children.len() - 1], Form::Postfix, style)
 }
 
-fn fenced_end(formula: &Formula, form: Form, style: ResolvedStyle) -> bool {
+fn fenced_end(formula: &Formula, form: Form, _style: ResolvedStyle) -> bool {
     match formula {
         Formula::Styled {
             style: hints,
             content,
-        } => hints.stretchy != Some(false) && fenced_end(content, form, style),
+        } => hints.stretchy != Some(false) && fenced_end(content, form, _style),
         Formula::Operator(text) => {
-            !operator::is_symbol_text(text)
-                && !integral_identifier(text, style)
-                && operator::mathjax_fence_stretchy(text, form)
+            !operator::is_symbol_text(text) && operator::mathjax_fence_stretchy(text, form)
         }
         _ => false,
     }
@@ -168,7 +156,7 @@ pub(super) fn atom_class(
             if operator::mathjax_pseudoscript(text) {
                 // Inherited zero lspace/rspace: setTeXclass returns null.
                 TexClass::None
-            } else if operator::is_symbol_text(text) || integral_identifier(text, style) {
+            } else if operator::is_symbol_text(text) {
                 TexClass::Ord
             } else {
                 operator::tex_class(text, operator::form(pos, total))
@@ -357,15 +345,5 @@ mod tests {
             style(false),
         );
         assert_eq!(heads, vec![Some(TexClass::Bin), Some(TexClass::Ord), None]);
-    }
-
-    #[test]
-    fn only_inline_integral_signs_are_identifiers() {
-        assert!(integral_identifier("\u{222b}", style(false)));
-        assert!(integral_identifier("\u{222e}", style(false)));
-        // Display style keeps the large-operator token.
-        assert!(!integral_identifier("\u{222b}", style(true)));
-        // Other large operators keep their operator class.
-        assert!(!integral_identifier("\u{2211}", style(false)));
     }
 }
