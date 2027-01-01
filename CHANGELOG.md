@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Receipt-21 (`2027-01-01-conformance-21`, logifos 0.1.25) regenerates the
+scoreboard with the `<mfenced>` attribute defaults, fence classes and
+spacing (rs#393): the profile STIX Two rows move from 4,451 to 4,650 at
+>= 99 % ink agreement (95-99 % band 25 to 21; below 95 % 1,241 to 1,046;
+mathjax 1,215 to 1,400, plurimath-testsuite 1,288 to 1,295, webkit-mathml
+1,820 to 1,824, lasem 127 to 130) — 81.3 % of the 5,717 compared documents;
+the median ink difference stays at 0; the default rows are unchanged
+(1,836 / 133 / 3,751; median ink 0.3962) and the own-font profile median
+moves 0.5062 to 0.5045.
+
 Receipt-20 (`2027-01-01-conformance-20`, logifos 0.1.24) regenerates the
 scoreboard with the token identity, authored spacing and variant residuals
 (rs#359) and the rgb()/rgba() colour decode (rs#402): the profile STIX Two
