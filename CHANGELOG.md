@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+Receipt-20 (`2027-01-01-conformance-20`, logifos 0.1.24) regenerates the
+scoreboard with the token identity, authored spacing and variant residuals
+(rs#359) and the rgb()/rgba() colour decode (rs#402): the profile STIX Two
+rows move from 4,236 to 4,451 at >= 99 % ink agreement (95-99 % band 46 to
+25; below 95 % 1,432 to 1,241; plurimath-testsuite 1,183 to 1,288,
+webkit-mathml 1,745 to 1,820, mathjax 1,183 to 1,215, lasem 124 to 127),
+the median ink difference stays at 0; the default rows move from 1,834 to
+1,836 at >= 99 % (below 95 % 3,747 to 3,751); the own-font profile median
+moves 0.5122 to 0.5062; seven rgb()/rgba() documents return and six
+webkit-mathml documents the token residuals newly refuse with RESOURCE_LIMIT
+(layout budget exceeded, rs#408), the STIX Two refusal count 441 to 440 net.
+
 Under the `mathjax` profile `<mfenced>` takes MathJax 4.1.3's attribute
 defaults and delimiter spacing (rs#393): an absent `open`/`close` defaults
 to `(`/`)` (the conversion read it as none whenever the other was
