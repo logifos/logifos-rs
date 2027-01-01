@@ -231,10 +231,8 @@ impl MathColor {
     fn function(text: &str) -> Option<(u32, Option<u8>)> {
         let (body, alpha_expected) = if let Some(rest) = text.strip_prefix("rgb(") {
             (rest.strip_suffix(')')?, false)
-        } else if let Some(rest) = text.strip_prefix("rgba(") {
-            (rest.strip_suffix(')')?, true)
         } else {
-            return None;
+            (text.strip_prefix("rgba(")?.strip_suffix(')')?, true)
         };
         let parts: Vec<&str> = body
             .split(|c: char| c == ',' || c.is_whitespace())
