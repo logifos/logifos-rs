@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.19
+- MathJax profile: inline integral identifier class and cross-row TeX class lookahead (rs#357)
+- MathJax profile: accent base background raise, stretchy delimiter accents and mtext metrics (rs#360)
+- MathJax profile: visibility, hidden subtrees and MathJax mathsize resolution (rs#314)
 - MathJax profile: inline integral identifier class and cross-row TeX class lookahead (rs#357)
 - MathJax profile: accent base background raise, stretchy delimiter accents and mtext metrics (rs#360)
 - MathJax profile: visibility, hidden subtrees and MathJax mathsize resolution (rs#314)
