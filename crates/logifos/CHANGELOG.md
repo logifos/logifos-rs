@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- MathJax profile: mfenced attribute defaults, fence classes and spacing (rs#393)
 - MathJax profile: token identity, authored spacing and variant residuals (rs#359)
 - Move the conversion boundary to plurimath 0.1.13 (presentation attributes and CSS style declarations)
 - Line breaking for inline math and the display-overflow policies (rs#286, rs#362)
