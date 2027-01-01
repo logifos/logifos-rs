@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+Receipt-18 (`2027-01-01-conformance-18`, logifos 0.1.22) regenerates the
+scoreboard with the integral/sum script and limit placement (rs#313) and
+the merror recovery box (rs#315): the profile STIX Two rows move from
+4,104 to 4,110 at >= 99 % ink agreement (below 95 % 1,575 to 1,569;
+mathjax 1,083 to 1,088, lasem 115 to 116), the median ink difference stays
+at 0; the merror recovery returns twenty-four previously refused documents
+to the STIX Two rows (logifos refusals 458 to 434, both rendered 7,190 to
+7,214) and seventy-five to the own-font rows (refusals 1,060 to 1,012;
+both rendered 13,911 to 13,959); the default rows are unchanged (1,774 /
+128 / 3,818; median ink 0.4247) and the own-font profile median ink stays
+at 0.5334.
+
 Under the `mathjax` profile malformed and empty MathML recovers into the
 `merror` box MathJax 4.1.3 renders (rs#315). A source pass reads the
 MathML source and rewrites every element MathJax's verification replaces
