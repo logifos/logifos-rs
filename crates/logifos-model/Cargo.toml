@@ -12,10 +12,10 @@ homepage = "https://www.logifos.org"
 keywords = ["math", "formula", "mathml", "wire", "model"]
 categories = ["mathematics", "text-processing"]
 
-# Reserved bounded-JSON boundary until model input is wired through the facade.
-[package.metadata.cargo-machete]
-ignored = ["logifos-json"]
-
 [dependencies]
-logifos-json = { path = "../logifos-json", version = "0.1.23" }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+# The wire_census example decodes the corpus bytes through the bounded JSON
+# crate; the library itself takes already decoded input.
+logifos-json = { path = "../logifos-json", version = "0.1.23" }
