@@ -29,6 +29,17 @@ fn non_empty(value: Option<&String>) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Whether a spelling is one the wire decode accepts for the attribute; an
+/// unreadable spelling is ignored, as MathML ignores an invalid attribute
+/// value, so an inherited value (or none) applies instead.
+fn valid_spelling(name: &str, spelling: &str) -> bool {
+    match name {
+        "numalign" | "denomalign" => logifos_model::ColumnAlign::parse(spelling).is_some(),
+        "linethickness" => logifos_model::FractionRule::parse(spelling).is_some(),
+        _ => false,
+    }
+}
+
 /// Applies the source's fraction attributes to the model. Returns early when
 /// the source and the model disagree on how many fractions they carry (the
 /// conversion reshaped the document) or when the source has no fractions.
@@ -169,12 +180,7 @@ fn ordered_keys(map: &Map<String, Value>) -> Vec<String> {
 fn hint_entries(hints: &BTreeMap<String, String>) -> Map<String, Value> {
     let mut entries = Map::new();
     for (key, spelling) in hints {
-        let valid = match key.as_str() {
-            "numalign" | "denomalign" => logifos_model::ColumnAlign::parse(spelling).is_some(),
-            "linethickness" => logifos_model::FractionRule::parse(spelling).is_some(),
-            _ => false,
-        };
-        if valid {
+        if valid_spelling(key, spelling) {
             entries.insert(key.clone(), Value::String(spelling.clone()));
         }
     }
@@ -249,7 +255,9 @@ fn scan_fractions(source: &str) -> Vec<BTreeMap<String, String>> {
                 match tag.name.as_str() {
                     "math" | "mstyle" => {
                         for name in INHERITED {
-                            if let Some(value) = non_empty(tag.attrs.get(name)) {
+                            if let Some(value) = non_empty(tag.attrs.get(name))
+                                .filter(|value| valid_spelling(name, value))
+                            {
                                 let old = inherited.insert(name.to_owned(), value);
                                 restore.push((name.to_owned(), old));
                             }
@@ -258,7 +266,9 @@ fn scan_fractions(source: &str) -> Vec<BTreeMap<String, String>> {
                     "mfrac" | "mfraction" => {
                         let mut effective = BTreeMap::new();
                         for name in INHERITED {
-                            if let Some(value) = non_empty(tag.attrs.get(name)) {
+                            if let Some(value) = non_empty(tag.attrs.get(name))
+                                .filter(|value| valid_spelling(name, value))
+                            {
                                 effective.insert(name.to_owned(), value);
                             } else if let Some(value) = inherited.get(name) {
                                 effective.insert(name.to_owned(), value.clone());
