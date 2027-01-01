@@ -1,26 +1,39 @@
 //! The MathML source tokenizer the `mathjax` profile's source passes share
-//! (rs#358, rs#313): tags and decoded text in document order, no tree.
+//! (rs#358, rs#313, rs#315): tags and decoded text in document order, no
+//! tree.
 //!
 //! A profile pass pairs what the conversion lost against what the source
 //! says, so it needs a linear view of the source with no XML dependency:
 //! `scan` yields start tags (local lower-cased name, decoded attributes,
-//! self-closing flag), end tags, and the decoded character data between
-//! them. Comments, processing instructions, doctypes and CDATA sections are
-//! skipped.
+//! self-closing flag and byte span), end tags (with the byte offset just
+//! past their `>`), and the decoded character data between them. Comments,
+//! processing instructions, doctypes and CDATA sections are skipped.
+//!
+//! The byte spans let the recovery pass (rs#315) splice a replacement at
+//! the element's own extent in the source.
 
 use std::collections::BTreeMap;
 
-/// A start tag as the passes read it.
+/// A start tag as the passes read it, with the byte span of the tag in the
+/// source.
 #[derive(Default)]
 pub(crate) struct StartTag {
     pub(crate) name: String,
     pub(crate) attrs: BTreeMap<String, String>,
     pub(crate) self_closing: bool,
+    /// Byte offset of the `<` that opens the tag.
+    pub(crate) start: usize,
+    /// Byte offset just past the `>` that closes the tag.
+    pub(crate) end: usize,
 }
 
 pub(crate) enum Token {
     Start(StartTag),
-    End(String),
+    /// An end tag (`</name>`); `end` is the byte offset just past its `>`.
+    End {
+        name: String,
+        end: usize,
+    },
     Text(String),
 }
 
@@ -124,14 +137,16 @@ pub(crate) fn scan(source: &str) -> Vec<Token> {
                 .find(|c: char| c == '>' || c.is_ascii_whitespace())
                 .unwrap_or(after.len());
             let name = local_name(&after[..name_end]);
-            i = after[name_end..]
+            let end = after[name_end..]
                 .find('>')
                 .map_or(bytes.len(), |at| i + 2 + name_end + at + 1);
+            i = end;
             if !name.is_empty() {
-                tokens.push(Token::End(name));
+                tokens.push(Token::End { name, end });
             }
             continue;
         }
+        let start = i;
         let after = &source[i + 1..];
         if !after
             .chars()
@@ -218,6 +233,8 @@ pub(crate) fn scan(source: &str) -> Vec<Token> {
             name,
             attrs,
             self_closing,
+            start,
+            end: i,
         }));
     }
     tokens

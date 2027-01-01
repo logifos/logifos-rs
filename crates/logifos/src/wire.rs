@@ -852,6 +852,15 @@ fn execute(
 /// design profile the model root takes the source's MathML display
 /// convention (rs#304), as MathJax reads it.
 fn parse_source(source: &str, format: &str, mathjax: bool) -> Result<Value> {
+    // MathJax's recovery from malformed MathML (rs#315) rewrites the source
+    // before the conversion, so the model, alt text and layout all read the
+    // recovered document.
+    let recovered = if mathjax && format == "mathml" {
+        crate::api::mathjax_recover(source)
+    } else {
+        None
+    };
+    let source = recovered.as_deref().unwrap_or(source);
     // The conversion is plurimath's: its facade parses the notation
     // into the Formula model this boundary re-exports (rs#211).
     let mut model = plurimath::parse(source, format).map_err(|error| {

@@ -27,6 +27,11 @@ nd = "nd"
 lamda = "lamda"
 Lamda = "Lamda"
 
+# MathJax 4.1.3's mathvariant vocabulary (`_s`) carries the "inital"
+# misspelling of "initial" for <mi mathvariant="inital">: the reference
+# spelling the verifier checks (rs#315), not a typo.
+inital = "inital"
+
 # LaTeX's \hom function name and KaTeX's \Braket macro (the command
 # tables in logifos-syntax-latex), and the Dirac ket among plurimath's
 # LaTeX expected-token names (the generated docs/REFUSALS.json carries the

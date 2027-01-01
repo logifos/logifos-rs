@@ -8,6 +8,7 @@ mod longdiv;
 mod mathjax_accent;
 mod mathjax_fence;
 mod mathjax_menclose;
+mod mathjax_merror;
 mod mathjax_mpadded;
 mod mathjax_tex;
 mod menclose;
@@ -578,6 +579,17 @@ fn build_with<'a>(
             lookahead,
         )?;
         return finish(node, background, style.hidden, mathjax);
+    }
+    if mathjax {
+        if let Formula::ErrorGroup(children) = formula {
+            // MathJax's merror: a red-painted content row over a yellow
+            // panel, an mtext direct child the explicit-font error label
+            // (rs#315).
+            let node = mathjax_merror::error_group(
+                children, fonts, style, budget, depth, path, lookahead,
+            )?;
+            return finish(node, background, style.hidden, mathjax);
+        }
     }
     let node: Result<Node<'a>, LayoutError> = match formula {
         Formula::MathChoice {

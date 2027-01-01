@@ -455,7 +455,7 @@ fn build_tree(tokens: &[Token]) -> Node {
                     stack.push(element);
                 }
             }
-            Token::End(name) => {
+            Token::End { name, .. } => {
                 let Some(position) = stack.iter().rposition(|element| element.name == *name) else {
                     continue;
                 };

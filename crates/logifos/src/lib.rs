@@ -1,6 +1,7 @@
 //! Shared versioned JSON boundary for native and WASM transports.
 
 pub mod api;
+mod mathjax_errors;
 mod mathjax_limits;
 mod mathjax_source;
 mod mathjax_tables;
