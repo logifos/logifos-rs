@@ -123,6 +123,8 @@ pub(super) fn root<'a>(
         symmetric: None,
         operator_token: false,
         trailing_break: false,
+        fence: false,
+        trailing_class: None,
     })
 }
 
@@ -213,6 +215,8 @@ fn surd_row<'a>(
             symmetric: None,
             operator_token: false,
             trailing_break: false,
+            fence: false,
+            trailing_class: None,
         },
         rule,
         extra,
@@ -531,6 +535,8 @@ fn mathjax_radical<'a>(
         symmetric: None,
         operator_token: false,
         trailing_break: false,
+        fence: false,
+        trailing_class: None,
     })
 }
 

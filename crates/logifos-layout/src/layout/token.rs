@@ -132,6 +132,8 @@ pub(super) fn token<'a>(
                             symmetric: None,
                             operator_token: false,
                             trailing_break: false,
+                            fence: false,
+                            trailing_class: None,
                         },
                         0.0,
                         0.0,
@@ -158,6 +160,8 @@ pub(super) fn token<'a>(
                     symmetric: None,
                     operator_token: false,
                     trailing_break: false,
+                    fence: false,
+                    trailing_class: None,
                 },
                 0.0,
                 0.0,
@@ -221,6 +225,8 @@ pub(super) fn token<'a>(
                 symmetric: None,
                 operator_token: false,
                 trailing_break: false,
+                fence: false,
+                trailing_class: None,
             },
             0.0,
             0.0,
@@ -332,6 +338,8 @@ fn display_operator<'a>(
                 symmetric: None,
                 operator_token: true,
                 trailing_break: false,
+                fence: false,
+                trailing_class: None,
             });
         }
     }
@@ -371,5 +379,7 @@ fn display_operator<'a>(
         symmetric: None,
         operator_token: true,
         trailing_break: false,
+        fence: false,
+        trailing_class: None,
     })
 }

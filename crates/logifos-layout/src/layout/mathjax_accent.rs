@@ -582,6 +582,8 @@ fn stretched<'a>(
             symmetric: node.symmetric,
             operator_token: node.operator_token,
             trailing_break: node.trailing_break,
+            fence: false,
+            trailing_class: None,
             left_space: node.left_space,
             stretchy_fixed: node.stretchy_fixed,
             movable_limits: node.movable_limits,

@@ -7,7 +7,7 @@ use logifos_layout::font::math::Direction;
 use logifos_layout::font::{FontProvider, FontResource};
 use logifos_layout::layout::{layout, LayoutOptions};
 use logifos_layout::Design;
-use logifos_model::{Formula, Length, LengthUnit, PresentationStyle};
+use logifos_model::{Formula, Length, LengthUnit, MathVariant, PresentationStyle};
 
 const FS: f64 = 18.0;
 
@@ -366,4 +366,238 @@ fn keeps_an_asymmetric_fence_uncentred() {
     close_enough(laid.tree.metrics().depth(), 0.323 * FS);
     close_enough(laid.tree.metrics().width(), 0.381 * FS);
     close_enough(laid.glyphs[0].origin.y(), 1.0 * FS);
+}
+
+/// An upright operator with the `fence` attribute, as the `<mfenced>` pass
+/// marks its delimiters (`rs#393`).
+fn fence(text: &str) -> Formula {
+    hinted(
+        text,
+        PresentationStyle {
+            math_variant: Some(MathVariant::Normal),
+            fence: Some(true),
+            ..Default::default()
+        },
+    )
+}
+
+/// An upright operator token without the fence flag, as a `<mfenced>`
+/// separator (`rs#393`).
+fn upright(text: &str) -> Formula {
+    hinted(
+        text,
+        PresentationStyle {
+            math_variant: Some(MathVariant::Normal),
+            ..Default::default()
+        },
+    )
+}
+
+/// MathJax's `MmlMo.setTeXclass` fence rule (`rs#393`): a dictionary Rel
+/// operator carrying `fence` is Open in the prefix form and Close in the
+/// postfix form, so the `<mfenced>` delimiters `a`/`C` (the RANGES default
+/// Rel) and `∥`/`∣` (dictionary Rel entries) add no space to their content.
+/// Without the fence flag the same three atoms take the two thick Rel
+/// spaces (10/18 em).
+#[test]
+fn a_fence_falls_back_to_the_open_close_classes() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let x_w = layout(&symbol("x"), &mut fonts, options())
+        .unwrap()
+        .tree
+        .metrics()
+        .width();
+    for (open, close, open_advance, close_advance) in [
+        ("a", "C", 0.480, 0.670),
+        ("\u{2225}", "\u{2223}", 0.535, 0.272),
+    ] {
+        let mut fonts = provider(&bytes, &digest, mathjax());
+        let fenced = layout(
+            &row(vec![fence(open), symbol("x"), fence(close)]),
+            &mut fonts,
+            options(),
+        )
+        .unwrap();
+        let expected = (open_advance + close_advance) * FS + x_w;
+        close_enough(fenced.tree.metrics().width(), expected);
+        assert_eq!(fenced.glyphs[0].character, open.chars().next().unwrap());
+        assert_eq!(fenced.glyphs[2].character, close.chars().next().unwrap());
+        close_enough(fenced.glyphs[0].origin.x(), 0.0);
+        close_enough(fenced.glyphs[2].origin.x(), open_advance * FS + x_w);
+
+        // The same tokens without the fence attribute are Rel operators:
+        // a thick space before the content and before the closing Rel.
+        let mut fonts = provider(&bytes, &digest, mathjax());
+        let plain = layout(
+            &row(vec![upright(open), symbol("x"), upright(close)]),
+            &mut fonts,
+            options(),
+        )
+        .unwrap();
+        close_enough(plain.tree.metrics().width(), expected + 10.0 / 18.0 * FS);
+    }
+}
+
+/// A `<mfenced>` row is MathJax's Inner atom whenever both delimiters
+/// exist, even when neither is a stretchy fence: the row before a `z`
+/// symbol takes the Ord -> Inner thin space (3/18 em). The open `a` carries
+/// the fence class rule.
+#[test]
+fn a_mfenced_row_with_letter_delimiters_is_inner() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let inner_width = layout(
+        &row(vec![fence("a"), symbol("x"), fence("C")]),
+        &mut fonts,
+        options(),
+    )
+    .unwrap()
+    .tree
+    .metrics()
+    .width();
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let x_w = layout(&symbol("x"), &mut fonts, options())
+        .unwrap()
+        .tree
+        .metrics()
+        .width();
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let parent = layout(
+        &row(vec![
+            symbol("x"),
+            row(vec![fence("a"), symbol("x"), fence("C")]),
+        ]),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    close_enough(
+        parent.tree.metrics().width(),
+        x_w + 3.0 / 18.0 * FS + inner_width,
+    );
+}
+
+/// MathJax's `mspace` has texClass NONE and its `setTeXclass` returns the
+/// previous node (`rs#393`): no space accrues before the space, and the
+/// class chain passes over it. `?` (the dictionary's infix Close entry)
+/// then the upright separator `S` (the RANGES default Rel) takes the Close
+/// -> Rel thick space (5/18 em) across a 1 em mspace.
+#[test]
+fn a_mspace_is_transparent_to_the_class_chain() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let laid = layout(
+        &row(vec![
+            fence("?"),
+            Formula::Space(em(1.0), None, None),
+            upright("S"),
+        ]),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    let expected = (0.411 + 1.0 + 5.0 / 18.0 + 0.504) * FS;
+    close_enough(laid.tree.metrics().width(), expected);
+    assert_eq!(laid.glyphs[1].character, 'S');
+    close_enough(laid.glyphs[1].origin.x(), (0.411 + 1.0 + 5.0 / 18.0) * FS);
+}
+
+/// MathJax's `MmlMfenced.setTeXclass` returns the close delimiter node to the
+/// next sibling (`rs#393`): after a `<mfenced>` whose close is `)` (dictionary
+/// Close), the following symbol takes the Close -> Ord zero spacing, not the
+/// Ord -> Inner thin space.
+#[test]
+fn a_mfenced_row_returns_its_close_class_to_the_next_sibling() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let inner = row(vec![fence("("), fence(")")]);
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let inner_width = layout(&inner, &mut fonts, options())
+        .unwrap()
+        .tree
+        .metrics()
+        .width();
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let x_w = layout(&symbol("x"), &mut fonts, options())
+        .unwrap()
+        .tree
+        .metrics()
+        .width();
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let parent = layout(
+        &row(vec![row(vec![fence("("), fence(")")]), symbol("x")]),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    close_enough(parent.tree.metrics().width(), inner_width + x_w);
+}
+
+/// The `<mfenced>` open delimiter takes the enclosing row's previous atom
+/// class (`rs#393`): after a Rel `=`, the second mfenced row pays the
+/// Rel -> Inner thick space before the row and a second Rel -> Ord thick
+/// space inside it, on the `‖` open delimiter (dictionary FENCE, class Ord).
+#[test]
+fn a_mfenced_open_delimiter_takes_the_outer_previous_class() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let inner = row(vec![fence("‖"), symbol("x"), fence("‖")]);
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let inner_width = layout(&inner, &mut fonts, options())
+        .unwrap()
+        .tree
+        .metrics()
+        .width();
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let parent = layout(
+        &row(vec![
+            operator("="),
+            row(vec![fence("‖"), symbol("x"), fence("‖")]),
+        ]),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    close_enough(
+        parent.tree.metrics().width(),
+        (0.720 + 10.0 / 18.0) * FS + inner_width,
+    );
+}
+
+/// Two consecutive `<mfenced>` rows: the first returns its close `)` (the
+/// dictionary Close class), so the second row takes the Close -> Inner thin
+/// space between them and its open `(` after Close takes none (`rs#393`):
+/// exactly one thin space separates the rows.
+#[test]
+fn consecutive_mfenced_rows_space_like_the_close_class() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    let inner = row(vec![fence("("), symbol("x"), fence(")")]);
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let width = layout(&inner, &mut fonts, options())
+        .unwrap()
+        .tree
+        .metrics()
+        .width();
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let two = layout(
+        &row(vec![
+            row(vec![fence("("), symbol("x"), fence(")")]),
+            row(vec![fence("("), symbol("x"), fence(")")]),
+        ]),
+        &mut fonts,
+        options(),
+    )
+    .unwrap();
+    close_enough(two.tree.metrics().width(), 2.0 * width + 3.0 / 18.0 * FS);
 }

@@ -157,6 +157,8 @@ fn nudged<'a>(
         symmetric: node.symmetric,
         operator_token: node.operator_token,
         trailing_break: node.trailing_break,
+        fence: node.fence,
+        trailing_class: node.trailing_class,
     })
 }
 
@@ -214,6 +216,15 @@ struct Node<'a> {
     /// null — an operator with explicit spacing or an empty operator with
     /// one — so the enclosing row applies no TeX spacing after it (rs#359).
     trailing_break: bool,
+    /// The operator's `fence` attribute hint (`rs#393`): the mathjax
+    /// profile's fence class rule (a dictionary Rel fence in prefix/postfix
+    /// form becomes Open/Close) and the `<mfenced>` Inner row class read it.
+    fence: bool,
+    /// The atom class a mathjax `<mfenced>` row presents to the next sibling
+    /// (`rs#393`): MathJax's `MmlMfenced.setTeXclass` returns its close
+    /// delimiter node, so the row's own class is Inner for the spacing before
+    /// it while the following atom sees the close delimiter's class.
+    trailing_class: Option<TexClass>,
 }
 
 struct Budget {
@@ -333,6 +344,7 @@ fn padded_box<'a>(
     depth_index: usize,
     path: &str,
     lookahead: Option<TexClass>,
+    before: Option<TexClass>,
 ) -> Result<Node<'a>, LayoutError> {
     if fonts.design().mathjax() {
         return mathjax_mpadded::padded_box(
@@ -344,6 +356,7 @@ fn padded_box<'a>(
             depth_index,
             path,
             lookahead,
+            before,
         );
     }
     let children = content
@@ -360,7 +373,7 @@ fn padded_box<'a>(
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut node = rows::row(children, fonts, style, None, false)?;
+    let mut node = rows::row(children, fonts, style, None, false, None)?;
     let size = style.font_size_px;
     let font = fonts.primary();
     let ex = font.x_height.map_or(size * 0.5, |units| {
@@ -461,13 +474,15 @@ fn build<'a>(
     depth: usize,
     path: &str,
 ) -> Result<Node<'a>, LayoutError> {
-    build_with(formula, fonts, style, budget, depth, path, None)
+    build_with(formula, fonts, style, budget, depth, path, None, None)
 }
 
 /// `lookahead` is the mathjax profile's TeX class of the atom that follows
 /// this formula in its enclosing row (rs#357): only a row uses it, to settle
 /// its trailing token the way MathJax's `setTeXclass` threads the last node
-/// up the mrow chain.
+/// up the mrow chain. `before` is the class of the atom before it, which a
+/// mathjax `<mfenced>` row threads into its open delimiter (`rs#393`).
+#[allow(clippy::too_many_arguments)]
 fn build_with<'a>(
     formula: &'a Formula,
     fonts: &mut FontProvider,
@@ -476,6 +491,7 @@ fn build_with<'a>(
     depth: usize,
     path: &str,
     lookahead: Option<TexClass>,
+    before: Option<TexClass>,
 ) -> Result<Node<'a>, LayoutError> {
     budget.nodes += 1;
     if depth > MAX_DEPTH || budget.nodes > MAX_NODES {
@@ -486,6 +502,7 @@ fn build_with<'a>(
     let mut accent_hint: Option<bool> = None;
     let mut max_size_percent = None;
     let mut symmetric = None;
+    let mut fence_hint = false;
     let mut background: Option<MathColor> = None;
     let mut movable_limits: Option<bool> = None;
     let mut numerator_align: Option<logifos_model::ColumnAlign> = None;
@@ -505,6 +522,7 @@ fn build_with<'a>(
         numerator_align = hints.numerator_align;
         denominator_align = hints.denominator_align;
         symmetric = hints.symmetric;
+        fence_hint = hints.fence == Some(true);
         if hints.right_space.is_some() || hints.left_space.is_some() {
             // Core 3.2.4: lspace/rspace in 1/18 em of the operator's own
             // size.
@@ -529,6 +547,7 @@ fn build_with<'a>(
             node.stretchy_fixed = hints.stretchy == Some(false);
             node.movable_limits = movable_limits;
             node.symmetric = symmetric;
+            node.fence = fence_hint;
             return finish(node, background, style.hidden, mathjax);
         }
         if hints.stretchy == Some(false) {
@@ -546,6 +565,7 @@ fn build_with<'a>(
             node.stretchy_fixed = true;
             node.movable_limits = movable_limits;
             node.symmetric = symmetric;
+            node.fence = fence_hint;
             return finish(node, background, style.hidden, mathjax);
         }
         accent = hints.accent == Some(true);
@@ -601,6 +621,7 @@ fn build_with<'a>(
             depth,
             path,
             lookahead,
+            before,
         )?;
         return finish(node, background, style.hidden, mathjax);
     }
@@ -610,7 +631,7 @@ fn build_with<'a>(
             // panel, an mtext direct child the explicit-font error label
             // (rs#315).
             let node = mathjax_merror::error_group(
-                children, fonts, style, budget, depth, path, lookahead,
+                children, fonts, style, budget, depth, path, lookahead, before,
             )?;
             return finish(node, background, style.hidden, mathjax);
         }
@@ -663,6 +684,11 @@ fn build_with<'a>(
             } else {
                 vec![None; children.len()]
             };
+            let child_before = if mathjax {
+                mathjax_tex::precedings(children, before, style)
+            } else {
+                vec![None; children.len()]
+            };
             // MathJax's `markMrows`: a row fenced by stretchy fences is an
             // Inner atom (rs#359).
             let fenced = mathjax && mathjax_tex::fenced_row(children, style);
@@ -678,13 +704,16 @@ fn build_with<'a>(
                         depth + 1,
                         &child_path(path, index),
                         child_lookaheads[index],
+                        child_before[index],
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             let mut node = match line_width {
                 // The width-aware line-breaking path (rs#286, rs#362).
-                Some(width) => rows::break_row(children, fonts, style, lookahead, fenced, width)?,
-                None => rows::row(children, fonts, style, lookahead, fenced)?,
+                Some(width) => {
+                    rows::break_row(children, fonts, style, lookahead, fenced, width, before)?
+                }
+                None => rows::row(children, fonts, style, lookahead, fenced, before)?,
             };
             if matches!(formula, Formula::Phantom(_)) {
                 // Retain layout advances while removing glyph and rule ink.
@@ -714,6 +743,7 @@ fn build_with<'a>(
             )?;
             node.max_size_percent = max_size_percent;
             node.symmetric = symmetric;
+            node.fence = fence_hint;
             Ok(node)
         }
     };
@@ -922,7 +952,14 @@ fn build_construct<'a>(
             };
             Ok(Node {
                 operator_font_size_px: None,
-                tex_class: crate::layout::TexClass::Ord,
+                // MathJax's `mspace` has texClass NONE and its `setTeXclass`
+                // returns the previous node: the class chain passes over it
+                // (rs#393). The default profile keeps the Core Ord class.
+                tex_class: if mathjax {
+                    crate::layout::TexClass::None
+                } else {
+                    crate::layout::TexClass::Ord
+                },
                 auto_op: false,
                 right_space: None,
                 left_space: None,
@@ -932,6 +969,8 @@ fn build_construct<'a>(
                 symmetric: None,
                 operator_token: false,
                 trailing_break: false,
+                fence: false,
+                trailing_class: None,
                 tree: BoxTree::space(crate::Metrics::new(px(width), px(height), px(depth))?),
                 glyphs: Vec::new(),
                 operator: None,

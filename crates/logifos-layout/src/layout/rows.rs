@@ -43,6 +43,8 @@ pub(super) fn stack(parts: Vec<(Node<'_>, f64, f64)>) -> Result<Node<'_>, Layout
         symmetric: None,
         operator_token: false,
         trailing_break: false,
+        fence: false,
+        trailing_class: None,
     })
 }
 
@@ -110,9 +112,9 @@ pub(super) fn lined<'a>(
         match line_width {
             Some(width) => match break_children(&line, fonts, style, width)? {
                 Some(parts) => rows.extend(parts),
-                None => rows.push(row(line, fonts, style, None, false)?),
+                None => rows.push(row(line, fonts, style, None, false, None)?),
             },
-            None => rows.push(row(line, fonts, style, None, false)?),
+            None => rows.push(row(line, fonts, style, None, false, None)?),
         }
     }
     let leading = if line_width.is_some() {
@@ -189,6 +191,8 @@ fn stacked<'a>(rows: Vec<Node<'a>>, size: f64, leading_em: f64) -> Result<Node<'
         symmetric: None,
         operator_token: false,
         trailing_break: false,
+        fence: false,
+        trailing_class: None,
     })
 }
 
@@ -203,8 +207,9 @@ pub(super) fn break_row<'a>(
     lookahead: Option<TexClass>,
     fenced: bool,
     width: f64,
+    before: Option<TexClass>,
 ) -> Result<Node<'a>, LayoutError> {
-    let full = row(children.clone(), fonts, style, lookahead, fenced)?;
+    let full = row(children.clone(), fonts, style, lookahead, fenced, before)?;
     if full.tree.metrics().width() <= width {
         return Ok(full);
     }
@@ -258,7 +263,7 @@ fn break_children<'a>(
     style: ResolvedStyle,
     width: f64,
 ) -> Result<Option<Vec<Node<'a>>>, LayoutError> {
-    let full = row(children.to_vec(), fonts, style, None, false)?;
+    let full = row(children.to_vec(), fonts, style, None, false, None)?;
     if full.tree.metrics().width() <= width {
         return Ok(None);
     }
@@ -287,7 +292,7 @@ fn break_children<'a>(
         let mut chosen = None;
         for end in (current + 1..boundaries.len()).rev() {
             let candidate = children[boundaries[current]..boundaries[end]].to_vec();
-            let laid = row(candidate, fonts, style, None, false)?;
+            let laid = row(candidate, fonts, style, None, false, None)?;
             if laid.tree.metrics().width() <= width || end == current + 1 {
                 chosen = Some((end, laid));
                 break;
@@ -316,6 +321,7 @@ pub(super) fn row<'a>(
     style: ResolvedStyle,
     lookahead: Option<TexClass>,
     fenced: bool,
+    before: Option<TexClass>,
 ) -> Result<Node<'a>, LayoutError> {
     let mathjax = fonts.design().mathjax();
     // MathJax's `markMrows`: a row of at least two children whose first
@@ -323,6 +329,17 @@ pub(super) fn row<'a>(
     // (`texClass` INNER, its children spaced from a cleared previous
     // class). The caller derives the test from the row's Formula (`rs#359`).
     let mathjax_inner = mathjax && fenced;
+    // A mathjax `<mfenced>` row (`rs#393`): its two delimiters carry the
+    // fence hint. MathJax's `MmlMfenced.setTeXclass` threads the enclosing
+    // row's previous atom into the open delimiter and returns the close
+    // delimiter node to the next sibling.
+    let mfenced_row = mathjax_inner && {
+        let mut live = children.iter().filter(|node| !node.empty);
+        match (live.next(), live.next_back()) {
+            (Some(first), Some(last)) => first.fence && last.fence,
+            _ => false,
+        }
+    };
     // The row's fence children: the default profile reads the Core fence
     // spellings; under the mathjax profile a fence is the operator
     // dictionary's `fence` and `stretchy` flags for the child's positional
@@ -458,6 +475,7 @@ pub(super) fn row<'a>(
     // returns null from `setTeXclass`: it breaks the class chain and takes
     // MathJax's MathML spacing in place of TeX spacing.
     let mut tex_classes: Vec<(TexClass, bool)> = vec![(TexClass::Ord, false); children.len()];
+    let mut returned_class: Option<TexClass> = None;
     let mut explicit_space: Vec<bool> = vec![false; children.len()];
     let mut pseudoscript: Vec<bool> = vec![false; children.len()];
     if mathjax {
@@ -482,8 +500,15 @@ pub(super) fn row<'a>(
         let total = live.len();
         for (pos, &i) in live.iter().enumerate() {
             let node = &children[i];
+            let form = operator::form(pos, total);
             tex_classes[i] = match node.operator {
-                Some(text) => (operator::tex_class(text, operator::form(pos, total)), false),
+                Some(text) => {
+                    let class = operator::tex_class(text, form);
+                    (
+                        super::mathjax_tex::fence_class(class, node.fence, pos, total),
+                        false,
+                    )
+                }
                 None => (node.tex_class, node.auto_op),
             };
         }
@@ -503,13 +528,19 @@ pub(super) fn row<'a>(
                 prev = None;
                 continue;
             }
+            if tex_classes[i].0 == TexClass::None {
+                // A MathJax `mspace` has texClass NONE and its `setTeXclass`
+                // returns the previous node unchanged: no adjustment, and
+                // the class chain passes over it (rs#393).
+                continue;
+            }
             let mut class = tex_classes[i].0;
             if let Some(p) = prev {
                 if tex_classes[p].1 && matches!(class, TexClass::Bin | TexClass::Rel) {
                     tex_classes[p].0 = TexClass::Ord;
                 }
             }
-            let prev_class = prev.map(|p| tex_classes[p].0);
+            let prev_class = prev.map(|p| children[p].trailing_class.unwrap_or(tex_classes[p].0));
             if class == TexClass::Bin
                 && matches!(
                     prev_class,
@@ -571,6 +602,11 @@ pub(super) fn row<'a>(
                 tex_classes[last].0 = TexClass::Ord;
             }
         }
+        if mfenced_row {
+            // MathJax's mfenced `setTeXclass` returns its close delimiter
+            // node, whose class the following atom sees as its previous.
+            returned_class = live.last().map(|&last| tex_classes[last].0);
+        }
     }
     let row_class = if mathjax_inner {
         TexClass::Inner
@@ -583,7 +619,7 @@ pub(super) fn row<'a>(
     };
     let mut previous_italic = 0.0;
     let mut index = 0;
-    let mut prev_live_class: Option<TexClass> = None;
+    let mut prev_live_class: Option<TexClass> = if mfenced_row { before } else { None };
     let mut prev_embellished_r = 0.0f64;
     let spacing = fonts.design().spacing();
     let children_len = children.len();
@@ -702,8 +738,11 @@ pub(super) fn row<'a>(
             if mathjax {
                 prev_live_class = if explicit_space[i] || node.trailing_break {
                     None
+                } else if tex_classes[i].0 == TexClass::None {
+                    // A `mspace` leaves the previous atom's class standing.
+                    prev_live_class
                 } else {
-                    Some(tex_classes[i].0)
+                    Some(node.trailing_class.unwrap_or(tex_classes[i].0))
                 };
             }
         } else if mathjax && explicit_space[i] {
@@ -736,6 +775,7 @@ pub(super) fn row<'a>(
     }
     node.italic = previous_italic;
     node.tex_class = row_class;
+    node.trailing_class = returned_class;
     if fonts.design().bracket_center_on_axis() == Some(true) {
         node = center_on_axis(node, fonts, style.font_size_px)?;
     }
@@ -795,6 +835,8 @@ fn center_on_axis<'a>(
         symmetric: node.symmetric,
         operator_token: node.operator_token,
         trailing_break: node.trailing_break,
+        fence: node.fence,
+        trailing_class: node.trailing_class,
     })
 }
 
@@ -910,6 +952,8 @@ fn mathjax_fence_node<'a>(
         symmetric: node.symmetric,
         operator_token: false,
         trailing_break: false,
+        fence: node.fence,
+        trailing_class: None,
     };
     // Invisible embellished operators still stretch and space, but re-layout
     // must not restore their painted output.
@@ -1002,6 +1046,8 @@ fn stretched_fence<'a>(
         symmetric: None,
         operator_token: false,
         trailing_break: false,
+        fence: false,
+        trailing_class: None,
     })
 }
 

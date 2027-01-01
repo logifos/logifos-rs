@@ -325,3 +325,53 @@ fn overset_and_underset_decode_with_the_script_first() {
         )
     );
 }
+
+#[test]
+fn mathjax_mfenced_fences_keep_their_hints_and_separators_render_upright() {
+    // The mathjax profile's mfenced pass (rs#393): the open and close
+    // delimiters arrive as Styled operators carrying the normal variant and
+    // the fence attribute, the separators as normal-variant operators.
+    let delimiter = |text: &str| {
+        json!({
+            "class": "Math::Formula::Styled",
+            "fields": {
+                "hints": {"mathvariant": "normal", "fence": true},
+                "value": [symbol(json!(text))],
+            },
+        })
+    };
+    let fenced = json!({
+        "class": "Math::Function::Fenced",
+        "fields": {
+            "parameter_one": delimiter("("),
+            "parameter_two": [symbol(json!("a")), symbol(json!("b"))],
+            "parameter_three": delimiter(")"),
+            "options": {"separators": ";", "mathjax": true},
+        },
+    });
+    let fence = |text: &str| Formula::Styled {
+        style: logifos_model::PresentationStyle {
+            math_variant: Some(logifos_model::MathVariant::Normal),
+            fence: Some(true),
+            ..logifos_model::PresentationStyle::default()
+        },
+        content: Box::new(Formula::Operator(text.into())),
+    };
+    let separator = Formula::Styled {
+        style: logifos_model::PresentationStyle {
+            math_variant: Some(logifos_model::MathVariant::Normal),
+            ..logifos_model::PresentationStyle::default()
+        },
+        content: Box::new(Formula::Operator(";".into())),
+    };
+    assert_eq!(
+        convert(fenced).unwrap(),
+        Formula::Sequence(vec![
+            fence("("),
+            Formula::Symbol("a".into()),
+            separator,
+            Formula::Symbol("b".into()),
+            fence(")"),
+        ])
+    );
+}

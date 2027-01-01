@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+Under the `mathjax` profile `<mfenced>` takes MathJax 4.1.3's attribute
+defaults and delimiter spacing (rs#393): an absent `open`/`close` defaults
+to `(`/`)` (the conversion read it as none whenever the other was
+authored), an authored empty value is removed, `[ \t\n\r]` is stripped from
+all three attributes, and a short `separators` list repeats its last
+character to one separator per gap. A source pass writes MathJax's
+effective delimiters and separators into each `Math::Function::Fenced`
+node as upright fence-marked operators (a `Math::Formula::Styled`
+`mathvariant: normal` and `fence: true` hint the wire decode and layout
+read, with a Fenced `mathjax` option marking the separators upright). The
+layout then applies MathJax's operator classes to them: a dictionary Rel
+operator carrying `fence` is Open in prefix role and Close in postfix role
+(`∥`, `∣`, `a`, `O`, `C`), so a `<mfenced>` row is the Inner atom
+MathJax's `MmlMfenced` is even with non-stretchy delimiters; its open
+delimiter takes the enclosing row's previous class (the row's own previous
+atom, or the close class another `<mfenced>` returns) and the row returns
+its close delimiter's class to the next sibling; a `<mspace>` has texClass
+NONE and the class chain passes over it; and a MathJax table cell's width
+includes its content's trailing italic correction. On the 254
+mfenced-leading STIX Two profile cases staged from the reference corpora,
+below-95 documents drop from 189 to 0, 252 agree at >= 99 % and 1 sits in
+the 95-99 % band (the unchanged `stretch1`); the default profile is
+unchanged.
+
 The wire decode accepts CSS `rgb()`/`rgba()` colour spellings — a new
 `MathColor::Rgba(rgb, alpha)` carried to the SVG fill as `rgba(r, g, b, a)` —
 and an unmapped colour spelling on a `Color` wrapper or a `mathcolor`/

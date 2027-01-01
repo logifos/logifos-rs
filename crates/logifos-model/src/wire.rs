@@ -659,6 +659,9 @@ fn hints_map(style: &crate::PresentationStyle, displaystyle: Option<bool>) -> Va
     if let Some(stretchy) = style.stretchy {
         insert("stretchy", json!(stretchy));
     }
+    if let Some(fence) = style.fence {
+        insert("fence", json!(fence));
+    }
     if let Some(accent) = style.accent {
         insert("accent", json!(accent));
     }
@@ -812,6 +815,13 @@ fn styled_from_hints(
             }
             "stretchy" => {
                 style.stretchy = Some(
+                    value
+                        .as_bool()
+                        .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
+                );
+            }
+            "fence" => {
+                style.fence = Some(
                     value
                         .as_bool()
                         .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &key_path))?,
@@ -1480,10 +1490,11 @@ fn decode_node(
             )?;
             let options_path = pointer(&fields_path, "options");
             let mut separators: Option<String> = None;
+            let mut mathjax = false;
             match fields.get("options") {
                 None | Some(Value::Null) => {}
                 Some(Value::Object(map)) => {
-                    closed(map, &["separators"], &options_path)?;
+                    closed(map, &["separators", "mathjax"], &options_path)?;
                     if let Some(value) = map.get("separators") {
                         separators = Some(
                             value
@@ -1497,6 +1508,14 @@ fn decode_node(
                                 .to_owned(),
                         );
                     }
+                    if let Some(value) = map.get("mathjax") {
+                        mathjax = value.as_bool().ok_or_else(|| {
+                            refusal(
+                                WireErrorCode::InvalidValue,
+                                &pointer(&options_path, "mathjax"),
+                            )
+                        })?;
+                    }
                 }
                 Some(_) => {
                     return Err(refusal(WireErrorCode::InvalidValue, &options_path));
@@ -1505,13 +1524,20 @@ fn decode_node(
             // Each delimiter is a node or null; the fence row carries the
             // operator token the delimiter names. Core 3.2.4 strips an
             // operator token's boundary whitespace before the operator gate,
-            // and a fence of nothing but whitespace omits the fence.
+            // and a fence of nothing but whitespace omits the fence. A
+            // styled delimiter keeps its hints on the token (`rs#393`: the
+            // mathjax profile's upright `<mfenced>` fake delimiters carry
+            // `mathvariant: normal` and `fence: true`).
             let mut delimiter = |name: &str| -> Result<Option<Formula>, WireError> {
                 let value = match fields.get(name) {
                     None | Some(Value::Null) => return Ok(None),
                     Some(value) => value,
                 };
                 let decoded = decode_value(value, &pointer(&fields_path, name), depth + 1, budget)?;
+                let (decoded, style) = match decoded {
+                    Formula::Styled { style, content } => (*content, Some(style)),
+                    content => (content, None),
+                };
                 let text = match decoded {
                     Formula::Operator(text) | Formula::Symbol(text) => text,
                     Formula::Sequence(mut nodes) => match nodes.len() {
@@ -1532,10 +1558,6 @@ fn decode_node(
                             ))
                         }
                     },
-                    Formula::Styled { ref content, .. } if matches!(content.as_ref(), Formula::Sequence(nodes) if nodes.is_empty()) =>
-                    {
-                        return Ok(None);
-                    }
                     _ => {
                         return Err(refusal(
                             WireErrorCode::InvalidValue,
@@ -1545,10 +1567,18 @@ fn decode_node(
                 };
                 let folded = crate::collapse_token_text(&text);
                 if folded.is_empty() {
-                    Ok(None)
-                } else {
-                    Ok(Some(Formula::Operator(folded)))
+                    return Ok(None);
                 }
+                let token = Formula::Operator(folded);
+                if style.is_none() && !mathjax {
+                    return Ok(Some(token));
+                }
+                let mut style = style.unwrap_or_default();
+                if mathjax {
+                    style.math_variant = style.math_variant.or(Some(crate::MathVariant::Normal));
+                    style.fence = style.fence.or(Some(true));
+                }
+                Ok(Some(wrap_styled(style, token)))
             };
             let open = delimiter("parameter_one")?;
             let close = delimiter("parameter_three")?;
@@ -1570,7 +1600,21 @@ fn decode_node(
                                 .nth((index - 1) % separators.chars().count())
                                 .expect("a nonempty separator list has a character");
                             if !matches!(separator, ' ' | '\t' | '\r' | '\n') {
-                                nodes.push(Formula::Operator(separator.to_string()));
+                                let token = Formula::Operator(separator.to_string());
+                                // MathJax's `<mfenced>` separators are upright
+                                // fake `<mo>` nodes without the fence flag.
+                                let node = if mathjax {
+                                    wrap_styled(
+                                        crate::PresentationStyle {
+                                            math_variant: Some(crate::MathVariant::Normal),
+                                            ..crate::PresentationStyle::default()
+                                        },
+                                        token,
+                                    )
+                                } else {
+                                    token
+                                };
+                                nodes.push(node);
                             }
                         }
                     }

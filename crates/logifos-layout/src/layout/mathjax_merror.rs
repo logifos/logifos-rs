@@ -58,12 +58,14 @@ pub(super) fn error_group<'a>(
     depth_index: usize,
     path: &str,
     lookahead: Option<TexClass>,
+    before: Option<TexClass>,
 ) -> Result<Node<'a>, LayoutError> {
     let ink = ResolvedStyle {
         color: Some(INK),
         ..style
     };
     let child_lookaheads = super::mathjax_tex::lookaheads(children, lookahead, style);
+    let child_before = super::mathjax_tex::precedings(children, before, style);
     let mut nodes = Vec::with_capacity(children.len());
     for (index, child) in children.iter().enumerate() {
         let slot_path = child_path(path, index);
@@ -77,12 +79,13 @@ pub(super) fn error_group<'a>(
                 depth_index + 1,
                 &slot_path,
                 child_lookaheads[index],
+                child_before[index],
             )?),
         }
     }
     // The merror wrapper is not an mrow (MathJax's `markMrows` never marks
     // it), so its children take no fenced-row Inner class.
-    let mut node = super::rows::row(nodes, fonts, style, lookahead, false)?;
+    let mut node = super::rows::row(nodes, fonts, style, lookahead, false, before)?;
     // The merror wrapper's bbox is its children's; the panel spans it.
     node.italic = 0.0;
     super::backgrounded(node, BACKGROUND, true)
@@ -181,5 +184,7 @@ fn placeholder_text<'a>(
         symmetric: None,
         operator_token: false,
         trailing_break: false,
+        fence: false,
+        trailing_class: None,
     })
 }
