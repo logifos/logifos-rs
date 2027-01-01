@@ -163,6 +163,25 @@ The receipt is deterministic with the document: equal inputs give equal
 receipts. `contracts/check.py` refuses a receipt whose `formula_contract`
 is not the pin, as it does for `parse`.
 
+With `design.profile: "mathjax"`, `design.line_breaking.width_px` arms the
+width-aware line-breaking path (rs#286, rs#362): a root row wider than the
+width breaks at MathJax's break opportunities — before its binary and
+relational operators, the operator opening the continuation line — and the
+lines stack in the single emitted SVG with MathJax's 0.2 em line leading
+(`max(0.25 em, depth) + 0.2 em + max(0.75 em, next height)` baseline to
+baseline; `line_breaking.inline: false` leaves inline math unbroken). A row
+that fits the width, or a design without the profile or the width, emits
+byte-identically to a render without these fields. `design.display_overflow`
+names what an overflowing formula does: `overflow` (the default) keeps the
+natural width; `scale` shrinks the whole document uniformly to the width and
+draws the content through a `scale()` transform; `truncate` clips at the
+width through an explicit `<clipPath id="logifos-clip">`; `linebreak` breaks
+the row regardless of `line_breaking.inline`. Under `scale` and `truncate`
+the root `width`/`height` still equal the viewBox extents. A design naming
+`line_breaking`, or an overflow policy other than `overflow`, without the
+`mathjax` profile — or an overflow policy without `line_breaking.width_px` —
+refuses `INVALID_REQUEST` at its design path.
+
 Deterministic output requires equal pins, bytes, resource order, options and
 engine artifact, not merely equal source strings.
 

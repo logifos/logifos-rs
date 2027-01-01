@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+Under the `mathjax` profile a root row can break at MathJax 4.1.3's inline
+break opportunities and an overflowing formula follows MathJax 4's
+`displayOverflow` policy (rs#286, rs#362). The design gains `line_breaking`
+(`width_px`, and `inline` — MathJax's `linebreaks.inline`, default `true`)
+and `display_overflow`:
+
+- a row wider than `line_breaking.width_px` breaks before its binary and
+  relational operators — MathJax's default `linebreakstyle` (`before`), so
+  the operator opens the continuation line as MathJax's own SVG output
+  segments the canon documents — beside the explicit `mspace linebreak`
+  breaks, which still split their row and further break under the width;
+  the children between consecutive break opportunities pack greedily into
+  lines of at most the width (a single wider segment takes its own line and
+  overflows), each laid out as its own row, and the lines stack in the
+  single emitted SVG with MathJax's 0.2 em line leading
+  (`max(0.25 em, depth) + 0.2 em + max(0.75 em, next height)` baseline to
+  baseline; the stack baseline rides the last line);
+- `display_overflow`: `overflow` (default) keeps the natural width; `scale`
+  shrinks the emitted document uniformly to the width through a `scale()`
+  transform; `truncate` clips at the width with an explicit
+  `<clipPath id="logifos-clip">`; `linebreak` breaks the row for inline and
+  display math alike and regardless of `line_breaking.inline`. `scale` and
+  `truncate` leave the layout untouched;
+- the fields need the `mathjax` profile (an overflow policy other than
+  `overflow` also needs `line_breaking.width_px`) and refuse
+  `INVALID_REQUEST` at their paths otherwise; a row that fits the width, a
+  design without the fields, and every non-`mathjax` render stay
+  byte-identical to today;
+- the CLI gains `--line-width-px` and `--display-overflow`.
+
+`docs/CONFIG.adoc` records the break rules and the policies;
+`docs/CONTRACT.md`, the request schema and the contract checker carry the
+new design fields (the checker also accepts `design.profile`, which the
+schema already allowed).
+
 Receipt-18 (`2027-01-01-conformance-18`, logifos 0.1.22) regenerates the
 scoreboard with the integral/sum script and limit placement (rs#313) and
 the merror recovery box (rs#315): the profile STIX Two rows move from

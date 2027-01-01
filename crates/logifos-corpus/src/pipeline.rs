@@ -409,6 +409,7 @@ fn render(
                 logifos_svg::SvgError::InvalidXmlCharacter => "invalid_xml_character",
                 logifos_svg::SvgError::InvalidPadding => "invalid_padding",
                 logifos_svg::SvgError::InvalidMinExtent => "invalid_min_extent",
+                logifos_svg::SvgError::InvalidWidth => "invalid_width",
                 logifos_svg::SvgError::Geometry(_) => "invalid_geometry",
                 logifos_svg::SvgError::Outline(_) => "invalid_outline",
             },

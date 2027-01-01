@@ -185,12 +185,45 @@ def validate_design(design):
         fail('INVALID_REQUEST', '/options/design', 'design must be an object')
     if set(design) - {'version', 'math_constants', 'typography', 'script_scale_percent',
                      'script_script_scale_percent', 'spacing', 'canvas', 'alt_text', 'structures',
-                     'explorer'}:
+                     'explorer', 'profile', 'line_breaking', 'display_overflow'}:
         fail('UNKNOWN_OPTION', '/options/design', 'unknown design field')
     if design.get('version') != 1:
         fail('INVALID_REQUEST', '/options/design/version', 'unsupported design version')
     if 'explorer' in design and not isinstance(design['explorer'], bool):
         fail('INVALID_REQUEST', '/options/design/explorer', 'explorer must be a boolean')
+    if 'profile' in design and design['profile'] != 'mathjax':
+        fail('INVALID_REQUEST', '/options/design/profile', 'unknown design profile')
+    line_breaking = design.get('line_breaking')
+    if 'line_breaking' in design:
+        if not isinstance(line_breaking, dict):
+            fail('INVALID_REQUEST', '/options/design/line_breaking',
+                 'line_breaking must be an object')
+        if set(line_breaking) - {'width_px', 'inline'}:
+            fail('UNKNOWN_OPTION', '/options/design/line_breaking',
+                 'unknown line_breaking field')
+        if design.get('profile') != 'mathjax':
+            fail('INVALID_REQUEST', '/options/design/line_breaking',
+                 'line breaking requires the mathjax profile')
+        if 'width_px' not in line_breaking:
+            fail('INVALID_REQUEST', '/options/design/line_breaking/width_px',
+                 'width_px is required')
+        design_number(line_breaking['width_px'], '/options/design/line_breaking/width_px',
+                      0, 100000, exclusive_low=True)
+        if 'inline' in line_breaking and not isinstance(line_breaking['inline'], bool):
+            fail('INVALID_REQUEST', '/options/design/line_breaking/inline',
+                 'inline must be a boolean')
+    if 'display_overflow' in design:
+        overflow = design['display_overflow']
+        if overflow not in ('overflow', 'scale', 'truncate', 'linebreak'):
+            fail('INVALID_REQUEST', '/options/design/display_overflow',
+                 'unknown display overflow policy')
+        if overflow != 'overflow':
+            if design.get('profile') != 'mathjax':
+                fail('INVALID_REQUEST', '/options/design/display_overflow',
+                     'the overflow policy requires the mathjax profile')
+            if 'line_breaking' not in design:
+                fail('INVALID_REQUEST', '/options/design/display_overflow',
+                     'the overflow policy needs line_breaking.width_px')
     for name, em in design.get('math_constants', {}).items():
         path = '/options/design/math_constants/' + name
         if name not in DESIGN_CONSTANTS:

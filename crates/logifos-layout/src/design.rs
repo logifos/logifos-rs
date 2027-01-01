@@ -95,6 +95,29 @@ const NAMES: [&str; 51] = [
 /// The largest magnitude a spacing class may take, in mu.
 pub const MAX_CLASS_MU: f64 = 18.0;
 
+/// The largest line-breaking width accepted, in CSS pixels: a wider line has
+/// no practical line width, so a larger value is a unit confusion.
+pub const MAX_LINE_WIDTH_PX: f64 = 100_000.0;
+
+/// MathJax's `output.displayOverflow` policy (rs#362): what a render does
+/// when the formula is wider than the available line width
+/// (`line_breaking.width_px`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DisplayOverflow {
+    /// The natural width: content stays on one line and overflows the width
+    /// (the default; byte-identical to a render without a width).
+    #[default]
+    Overflow,
+    /// Shrink the emitted SVG uniformly so its viewport fits the width.
+    Scale,
+    /// Clip content at the width: the viewport ends there and the content
+    /// beyond it is cut.
+    Truncate,
+    /// Break the formula into stacked lines at MathJax's break opportunities
+    /// (the line-breaking path; `line_breaking.inline` is bypassed).
+    LineBreak,
+}
+
 /// The operator dictionary's three space classes, by their unit widths.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpacingClass {
@@ -176,6 +199,9 @@ pub struct Design {
     nudge_x_em: Option<f64>,
     nudge_y_em: Option<f64>,
     explorer: bool,
+    line_breaking_width_px: Option<f64>,
+    line_breaking_inline: Option<bool>,
+    display_overflow: DisplayOverflow,
 }
 
 impl Default for Design {
@@ -210,6 +236,9 @@ impl Default for Design {
             nudge_x_em: None,
             nudge_y_em: None,
             explorer: false,
+            line_breaking_width_px: None,
+            line_breaking_inline: None,
+            display_overflow: DisplayOverflow::Overflow,
         }
     }
 }
@@ -618,6 +647,53 @@ impl Design {
     /// The explorer's node groups: on only when `design.explorer` asked.
     pub fn explorer(&self) -> bool {
         self.explorer
+    }
+
+    /// The available line width in CSS pixels (rs#286, rs#362). Its presence
+    /// arms the width-aware line-breaking path under the `mathjax` profile;
+    /// absent leaves the row on one line.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a non-finite value or one outside `(0, MAX_LINE_WIDTH_PX]`.
+    pub fn set_line_breaking(
+        &mut self,
+        width_px: f64,
+        inline: Option<bool>,
+    ) -> Result<(), DesignError> {
+        if !width_px.is_finite() {
+            return Err(DesignError::NotFinite);
+        }
+        if width_px <= 0.0 || width_px > MAX_LINE_WIDTH_PX {
+            return Err(DesignError::OutOfRange);
+        }
+        self.line_breaking_width_px = Some(width_px);
+        if inline.is_some() {
+            self.line_breaking_inline = inline;
+        }
+        Ok(())
+    }
+
+    /// The available line width in CSS pixels, if the design names one.
+    pub fn line_breaking_width_px(&self) -> Option<f64> {
+        self.line_breaking_width_px
+    }
+
+    /// Whether inline math breaks at its break opportunities (MathJax's
+    /// `linebreaks.inline`, default `true`): on when `line_breaking.width_px`
+    /// is set unless this design turns it off.
+    pub fn line_breaking_inline(&self) -> bool {
+        self.line_breaking_inline.unwrap_or(true)
+    }
+
+    /// Names the display-overflow policy (MathJax's `output.displayOverflow`).
+    pub fn set_display_overflow(&mut self, policy: DisplayOverflow) {
+        self.display_overflow = policy;
+    }
+
+    /// The display-overflow policy in effect; `Overflow` by default.
+    pub fn display_overflow(&self) -> DisplayOverflow {
+        self.display_overflow
     }
 
     /// The constant a wire name spells.

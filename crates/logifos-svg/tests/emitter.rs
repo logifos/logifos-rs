@@ -127,11 +127,12 @@ fn parse_xml(document: &str) -> Parsed {
                 let key = local.as_str();
                 let allowed = match name.as_str() {
                     "svg" => &["xmlns", "width", "height", "viewBox", "role", "aria-label"][..],
-                    "g" => &["id", "transform", "fill", "data-logifos-node"][..],
+                    "g" => &["id", "transform", "fill", "data-logifos-node", "clip-path"][..],
                     "rect" => &["x", "y", "width", "height", "fill"][..],
                     "ellipse" => &["cx", "cy", "rx", "ry", "fill", "stroke", "stroke-width"][..],
                     "path" => &["id", "d", "fill", "stroke", "stroke-width"][..],
                     "defs" => &[][..],
+                    "clipPath" => &["id"][..],
                     "use" => &["href", "x", "y", "fill"][..],
                     "title" | "desc" => &[][..],
                     other => panic!("unexpected SVG element: {other}"),
@@ -154,7 +155,16 @@ fn parse_xml(document: &str) -> Parsed {
                 let name = elements[index].name.as_str();
                 assert!(matches!(
                     name,
-                    "svg" | "g" | "rect" | "ellipse" | "path" | "title" | "desc" | "defs" | "use"
+                    "svg"
+                        | "g"
+                        | "rect"
+                        | "ellipse"
+                        | "path"
+                        | "title"
+                        | "desc"
+                        | "defs"
+                        | "clipPath"
+                        | "use"
                 ));
                 if name == "title" {
                     assert!(title.replace(String::new()).is_none(), "duplicate title");
@@ -1418,6 +1428,178 @@ fn min_viewport_extent_clamps_a_degenerate_box() {
         assert_eq!(
             emit(&rule(1.0, 1.0, 0.0), &[], &bad),
             Err(SvgError::InvalidMinExtent)
+        );
+    }
+}
+
+#[test]
+fn fit_width_scales_the_whole_document_down_to_the_width() {
+    let tree = rule(10.0, 4.0, 0.0);
+    let plain = emit_default(&tree);
+    let document = emit(
+        &tree,
+        &[],
+        &SvgOptions {
+            fit_width_px: Some(4.0),
+            ..SvgOptions::default()
+        },
+    )
+    .unwrap();
+    parse(&document);
+    assert!(
+        document.as_str().starts_with(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4px\" height=\"1.6px\" viewBox=\"0 0 4 1.6\""
+        ),
+        "{}",
+        document.as_str()
+    );
+    assert!(
+        document
+            .as_str()
+            .contains("<g fill=\"#000000\"><g transform=\"scale(0.4)\">"),
+        "{}",
+        document.as_str()
+    );
+    assert_eq!(
+        document.viewport(),
+        Bounds::new(0.0, 0.0, 4.0, 1.6).unwrap()
+    );
+    // The layout metrics stay the layout's own; only the viewport scales.
+    assert_eq!(document.metrics(), tree.metrics());
+    // A width the document already fits leaves the bytes unchanged.
+    let fits = emit(
+        &tree,
+        &[],
+        &SvgOptions {
+            fit_width_px: Some(10.0),
+            ..SvgOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(fits.as_str(), plain.as_str());
+    // The canvas padding scales with the document.
+    let padded = emit(
+        &tree,
+        &[],
+        &SvgOptions {
+            padding_px: 1.0,
+            fit_width_px: Some(6.0),
+            ..SvgOptions::default()
+        },
+    )
+    .unwrap();
+    parse(&padded);
+    assert!(
+        padded
+            .as_str()
+            .starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"6px\" height=\"3px\" viewBox=\"-0.5 -0.5 6 3\""),
+        "{}",
+        padded.as_str()
+    );
+    for limit in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            emit(
+                &tree,
+                &[],
+                &SvgOptions {
+                    fit_width_px: Some(limit),
+                    ..SvgOptions::default()
+                }
+            ),
+            Err(SvgError::InvalidWidth)
+        );
+    }
+}
+
+#[test]
+fn clip_width_truncates_with_an_explicit_clip_path() {
+    let tree = rule(10.0, 4.0, 0.0);
+    let plain = emit_default(&tree);
+    let document = emit(
+        &tree,
+        &[],
+        &SvgOptions {
+            clip_width_px: Some(4.0),
+            ..SvgOptions::default()
+        },
+    )
+    .unwrap();
+    parse(&document);
+    assert!(
+        document.as_str().starts_with(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4px\" height=\"4px\" viewBox=\"0 0 4 4\""
+        ),
+        "{}",
+        document.as_str()
+    );
+    assert!(
+        document.as_str().contains(
+            "<defs><clipPath id=\"logifos-clip\"><rect x=\"0\" y=\"0\" width=\"4\" height=\"4\"/></clipPath></defs>"
+        ),
+        "{}",
+        document.as_str()
+    );
+    assert!(
+        document
+            .as_str()
+            .contains("<g fill=\"#000000\"><g clip-path=\"url(#logifos-clip)\">"),
+        "{}",
+        document.as_str()
+    );
+    assert!(document.as_str().ends_with("</g></g></svg>"));
+    assert_eq!(
+        document.viewport(),
+        Bounds::new(0.0, 0.0, 4.0, 4.0).unwrap()
+    );
+    // A width the document already fits leaves the bytes unchanged.
+    let fits = emit(
+        &tree,
+        &[],
+        &SvgOptions {
+            clip_width_px: Some(10.0),
+            ..SvgOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(fits.as_str(), plain.as_str());
+    // Padding: the left margin stays, the right margin is empty past the
+    // cut, and the clip rectangle spans the left padding up to the boundary.
+    let padded = emit(
+        &tree,
+        &[],
+        &SvgOptions {
+            padding_px: 1.0,
+            clip_width_px: Some(4.0),
+            ..SvgOptions::default()
+        },
+    )
+    .unwrap();
+    parse(&padded);
+    assert!(
+        padded
+            .as_str()
+            .starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"6px\" height=\"6px\" viewBox=\"-1 -1 6 6\""),
+        "{}",
+        padded.as_str()
+    );
+    assert!(
+        padded
+            .as_str()
+            .contains("<clipPath id=\"logifos-clip\"><rect x=\"-1\" y=\"-1\" width=\"5\" height=\"6\"/></clipPath>"),
+        "{}",
+        padded.as_str()
+    );
+    for limit in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            emit(
+                &tree,
+                &[],
+                &SvgOptions {
+                    clip_width_px: Some(limit),
+                    ..SvgOptions::default()
+                }
+            ),
+            Err(SvgError::InvalidWidth)
         );
     }
 }
