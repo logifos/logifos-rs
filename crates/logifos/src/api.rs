@@ -593,6 +593,17 @@ pub fn apply_mathjax_limits(source: &str, model: &mut Value) {
     crate::mathjax_limits::apply(source, model);
 }
 
+/// MathJax's recovery from malformed MathML (rs#315): the source rewritten
+/// with every element MathJax's verification replaces by an error box turned
+/// into a `<merror>` carrying the element's kind name, or `None` when the
+/// source needs no recovery. The wire's `parse` and the corpus pipeline run
+/// it for a MathML source under the `mathjax` design profile before the
+/// conversion, so the model, the alternative text and the layout all read
+/// the recovered document.
+pub fn mathjax_recover(source: &str) -> Option<String> {
+    crate::mathjax_errors::recover(source)
+}
+
 fn apply_displaystyle(node: &mut Value, display: bool) {
     match node {
         Value::Array(items) => {

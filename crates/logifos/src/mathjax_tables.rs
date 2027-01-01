@@ -764,7 +764,7 @@ fn scan_tables(source: &str) -> Vec<TableHint> {
                     });
                 }
             }
-            Token::End(name) => {
+            Token::End { name, .. } => {
                 while let Some(frame) = stack.pop() {
                     for (key, old) in frame.restore.into_iter().rev() {
                         match old {

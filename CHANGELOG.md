@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+Under the `mathjax` profile malformed and empty MathML recovers into the
+`merror` box MathJax 4.1.3 renders (rs#315). A source pass reads the
+MathML source and rewrites every element MathJax's verification replaces
+by an error box — the element's kind name as the `mtext` label — and the
+layout paints every `merror` as MathJax's error box: a yellow panel
+behind the content, the content painted red, and an `mtext` child drawn
+as MathJax's explicit-font text (the 0.6 em-per-character, 0.75 em high,
+0.2 em deep placeholder box, the label at 0.958 em on the box baseline).
+The pass recovers:
+
+- the arity violations: `mfrac`, `mroot`, `msub`, `msup`, `msubsup`
+  (three children), `munder`, `mover`, `munderover` (three children)
+  with a wrong child count, and an empty `maction`, `mmultiscripts`,
+  `mlabeledtr` or `semantics` (an empty `msqrt` stays MathJax's radical
+  with an empty radicand);
+- an explicit `mathvariant` outside MathJax's vocabulary (its 4.1.3 set,
+  the `inital` spelling included; the value is not trimmed);
+- an `mtr`/`mlabeledtr` outside an `mtable` and an `mtd` outside a row
+  (`fixMtables` re-parents an `mtd` directly under an `mtable` into a
+  synthetic row);
+- an `mprescripts` or `none` outside an `mmultiscripts`, and an
+  `mprescripts` repeated inside one;
+- a `math` nested in another `math`.
+
+An outer replacement hides the elements inside it, as MathJax's outer
+`mError` detaches the subtree before its children verify, and the content
+of `annotation`/`annotation-xml` is not verified. A replacement inside an
+`mtable` or an `mtr`/`mlabeledtr` is wrapped in the synthetic row and cell
+MathJax's `fixMtables` builds around a loose child, so the conversion
+keeps the box as a cell. The rewrite runs before the conversion on the
+wire's `parse` and in the corpus pipeline, so the model, the alternative
+text and the layout all read the recovered document. The default profile
+is unchanged.
+
 Receipt-17 (`2027-01-01-conformance-17`, logifos 0.1.21) regenerates the
 scoreboard with the operator dictionary, the fenced-row Inner class and the
 token spacing (rs#359): the profile STIX Two rows move from 3,760 to 4,104

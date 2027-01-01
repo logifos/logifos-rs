@@ -147,6 +147,14 @@ fn execute(
     // writer and round-trip law stay on plurimath's side, not this pipeline.
     let text =
         std::str::from_utf8(source).map_err(|_| refusal("parse", "invalid_utf8".to_owned()))?;
+    // MathJax's recovery from malformed MathML (rs#315) rewrites the source
+    // before the conversion under the mathjax profile.
+    let recovered = if settings.mathjax && kind == "mathml" {
+        logifos::api::mathjax_recover(text)
+    } else {
+        None
+    };
+    let text = recovered.as_deref().unwrap_or(text);
     let mut model = convert_plurimath(text, kind).map_err(|failure| refused("parse", failure))?;
     let display = settings.mathjax && kind == "mathml" && logifos::api::mathjax_display(text);
     if settings.mathjax && kind == "mathml" {
