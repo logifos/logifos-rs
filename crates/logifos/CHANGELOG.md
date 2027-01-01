@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- MathJax profile: ignore unreadable mfrac attribute spellings on the element (rs#360)
+- MathJax profile: fenced-row token walk and mi function-name scripted class (rs#360)
+- MathJax profile: script and fraction residuals (rs#360)
 - MathJax profile: mfenced attribute defaults, fence classes and spacing (rs#393)
 - MathJax profile: token identity, authored spacing and variant residuals (rs#359)
 - Move the conversion boundary to plurimath 0.1.13 (presentation attributes and CSS style declarations)
