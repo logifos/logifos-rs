@@ -42,6 +42,7 @@ pub(super) fn fraction<'a>(
 
 /// The fraction builder behind both rules: a barless fraction lays its
 /// children out exactly like a fraction's, without the rule item.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn fraction_with_bar<'a>(
     numerator: Node<'a>,
     denominator: Node<'a>,
