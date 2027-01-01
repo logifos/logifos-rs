@@ -204,7 +204,10 @@ pub(super) fn table<'a>(
         let mut extents = vec![(0.0f64, 0.0f64); columns];
         for (c, cell) in row.iter().enumerate() {
             let metrics = cell.node.tree.metrics();
-            let width = metrics.width();
+            // MathJax's cell wrapper takes its child's outer bbox width,
+            // which carries the trailing token's italic correction
+            // (rs#393): a column of italic `U` is 0.731 em + 0.071 em wide.
+            let width = metrics.width() + cell.node.italic;
             let height = metrics.height().max(strut_h);
             let depth = metrics.depth().max(strut_d);
             extents[c] = (height, depth);
@@ -219,7 +222,7 @@ pub(super) fn table<'a>(
         }
         if let Some(label) = labels.get(r).and_then(Option::as_ref) {
             let metrics = label.tree.metrics();
-            label_width = label_width.max(metrics.width());
+            label_width = label_width.max(metrics.width() + label.italic);
             let height = metrics.height().max(strut_h);
             let depth = metrics.depth().max(strut_d);
             adjust_hd(row_align(r), height, depth, &mut row_h[r], &mut row_d[r]);
@@ -490,10 +493,11 @@ pub(super) fn table<'a>(
             };
             let metrics = node.tree.metrics();
             let vertical = cell_vertical.unwrap_or_else(|| row_align(r));
+            let cell_width = metrics.width() + node.italic;
             let align_x = match cell_column.unwrap_or_else(|| column_align(column)) {
                 ColumnAlign::Left => 0.0,
-                ColumnAlign::Right => subtract(computed[column], metrics.width())?,
-                ColumnAlign::Center => subtract(computed[column], metrics.width())? / 2.0,
+                ColumnAlign::Right => subtract(computed[column], cell_width)?,
+                ColumnAlign::Center => subtract(computed[column], cell_width)? / 2.0,
             };
             let (cell_h, cell_d) = cell_extents[r][column];
             // MathJax's getAlignY: the cell's baseline offset above the row
@@ -529,7 +533,7 @@ pub(super) fn table<'a>(
             let label_top = subtract(label_baseline, metrics.height())?;
             let x = match label_side {
                 LabelSide::Left => 0.0,
-                LabelSide::Right => canvas_width - metrics.width(),
+                LabelSide::Right => canvas_width - (metrics.width() + node.italic),
             };
             let offset = Point::new(x, label_top)?;
             for glyph in &mut node.glyphs {
@@ -643,6 +647,8 @@ pub(super) fn table<'a>(
         symmetric: None,
         operator_token: false,
         trailing_break: false,
+        fence: false,
+        trailing_class: None,
     })
 }
 

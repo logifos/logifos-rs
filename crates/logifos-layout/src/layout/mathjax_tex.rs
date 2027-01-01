@@ -117,14 +117,37 @@ pub(super) fn fenced_row(children: &[Formula], style: ResolvedStyle) -> bool {
 
 fn fenced_end(formula: &Formula, form: Form, _style: ResolvedStyle) -> bool {
     match formula {
+        // A `<mfenced>` delimiter (`rs#393`): MathJax's `MmlMfenced` is an
+        // Inner atom whenever both delimiters exist, whatever their
+        // dictionary stretchiness.
         Formula::Styled {
             style: hints,
             content,
-        } => hints.stretchy != Some(false) && fenced_end(content, form, _style),
+        } => {
+            hints.fence == Some(true)
+                || (hints.stretchy != Some(false) && fenced_end(content, form, _style))
+        }
         Formula::Operator(text) => {
             !operator::is_symbol_text(text) && operator::mathjax_fence_stretchy(text, form)
         }
         _ => false,
+    }
+}
+
+/// MathJax's `MmlMo.setTeXclass` fence rule (`rs#393`): a dictionary Rel
+/// operator carrying the `fence` attribute becomes Open in the prefix form
+/// or Close in the postfix form. The `<mfenced>` fake delimiters fall back
+/// to the RANGES default Rel for letters such as `a`, `O` and `C`; the
+/// rule makes them the open and close fences MathJax spaces them as.
+pub(super) fn fence_class(class: TexClass, fence: bool, pos: usize, total: usize) -> TexClass {
+    if fence && class == TexClass::Rel {
+        match operator::form(pos, total) {
+            Form::Prefix => TexClass::Open,
+            Form::Postfix => TexClass::Close,
+            Form::Infix => class,
+        }
+    } else {
+        class
     }
 }
 
@@ -150,7 +173,8 @@ pub(super) fn atom_class(
             if hints.left_space.is_some() || hints.right_space.is_some() {
                 return TexClass::None;
             }
-            atom_class(content, pos, total, style)
+            let class = atom_class(content, pos, total, style);
+            fence_class(class, hints.fence == Some(true), pos, total)
         }
         Formula::Operator(text) => {
             if operator::mathjax_pseudoscript(text) {
@@ -209,6 +233,10 @@ pub(super) fn atom_class(
         | Formula::SubSup(base, _, _)
         | Formula::UnderOver(base, _, _)
         | Formula::MultiScripts { base, .. } => scripted_atom_class(base, pos, total),
+        // A MathJax `mspace` has texClass NONE and its `setTeXclass` returns
+        // the previous node: it carries no class of its own and the class
+        // chain passes over it (rs#393).
+        Formula::Space(..) => TexClass::None,
         _ => TexClass::Ord,
     }
 }
@@ -280,6 +308,67 @@ pub(super) fn lookaheads(
                 } else {
                     own
                 }
+            }
+        };
+    }
+    out
+}
+
+/// The TeX class MathJax's `setTeXclass` returns for a row atom: a
+/// `<mfenced>` row (both delimiters fence-marked) returns its close
+/// delimiter node, whose class the following atom uses as its previous
+/// class (`rs#393`); every other row presents its atom class.
+fn returned_class(formula: &Formula, pos: usize, total: usize, style: ResolvedStyle) -> TexClass {
+    let Formula::Sequence(children) = formula else {
+        return atom_class(formula, pos, total, style);
+    };
+    if !fenced_row(children, style) {
+        return atom_class(formula, pos, total, style);
+    }
+    let live: Vec<usize> = children
+        .iter()
+        .enumerate()
+        .filter(|(_, child)| !is_empty(child, style))
+        .map(|(index, _)| index)
+        .collect();
+    let fence_marked = |index: usize| matches!(&children[index], Formula::Styled { style: hints, .. } if hints.fence == Some(true));
+    if live.len() >= 2 && fence_marked(live[0]) && fence_marked(live[live.len() - 1]) {
+        let last = live[live.len() - 1];
+        return atom_class(&children[last], live.len() - 1, live.len(), style);
+    }
+    atom_class(formula, pos, total, style)
+}
+
+/// For each child of a row, the TeX class MathJax's `setTeXclass` threads
+/// into it from the row's previous atom: the row's own incoming class for
+/// the first live child and the previous live sibling's returned class after
+/// that (`rs#393`, the `<mfenced>` open delimiter's spacing). Empty children
+/// get none; an explicit-spacing token between two atoms breaks the chain.
+pub(super) fn precedings(
+    children: &[Formula],
+    own: Option<TexClass>,
+    style: ResolvedStyle,
+) -> Vec<Option<TexClass>> {
+    let mut out = vec![None; children.len()];
+    let live: Vec<usize> = children
+        .iter()
+        .enumerate()
+        .filter(|(_, child)| !is_empty(child, style))
+        .map(|(index, _)| index)
+        .collect();
+    let total = live.len();
+    for (pos, &index) in live.iter().enumerate() {
+        out[index] = if pos == 0 {
+            own
+        } else {
+            let previous = live[pos - 1];
+            if children[previous + 1..index]
+                .iter()
+                .any(|child| spacing_break(child, style))
+            {
+                None
+            } else {
+                Some(returned_class(&children[previous], pos - 1, total, style))
             }
         };
     }

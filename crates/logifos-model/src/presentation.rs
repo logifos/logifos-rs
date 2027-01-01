@@ -59,6 +59,9 @@ pub struct PresentationStyle {
     /// The mo's explicit stretch posture: `Some(false)` forces the
     /// operator's fixed form even where the dictionary would stretch.
     pub stretchy: Option<bool>,
+    /// The mo's `fence` attribute (MathML 3.2.4): the mathjax profile's
+    /// fence class rule and the `<mfenced>` delimiter markers read it (rs#393).
+    pub fence: Option<bool>,
     /// The painted panel behind the content (Core 3.3.6.2 mathbackground).
     pub math_background: Option<MathColor>,
     /// The mo's authored limits posture (Core 3.2.4 movablelimits): Some
@@ -624,6 +627,7 @@ impl PresentationStyle {
             max_size: inner.max_size.or(self.max_size),
             left_space: inner.left_space.or(self.left_space),
             stretchy: inner.stretchy.or(self.stretchy),
+            fence: inner.fence.or(self.fence),
             math_background: inner.math_background.or(self.math_background),
             movable_limits: inner.movable_limits.or(self.movable_limits),
             symmetric: inner.symmetric.or(self.symmetric),
@@ -723,6 +727,7 @@ impl PresentationStyle {
                 || matches!(content, Formula::Operator(_) | Formula::Symbol(_)))
             && (self.movable_limits.is_none() || matches!(content, Formula::Operator(_)))
             && (self.symmetric.is_none() || matches!(content, Formula::Operator(_)))
+            && (self.fence.is_none() || matches!(content, Formula::Operator(_)))
             && (self.script_size_multiplier.is_none() || grouping)
             && (self.numerator_align.is_none()
                 || matches!(content, Formula::Fraction(..) | Formula::Bevelled(..)))

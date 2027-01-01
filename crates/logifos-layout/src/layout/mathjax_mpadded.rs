@@ -75,11 +75,13 @@ pub(super) fn padded_box<'a>(
     depth_index: usize,
     path: &str,
     lookahead: Option<TexClass>,
+    before: Option<TexClass>,
 ) -> Result<Node<'a>, LayoutError> {
     // mpadded is transparent for MathJax's TeX classes (MmlMpadded extends
     // the single-child base that threads the class through): its content
     // row inherits the lookahead and passes each child its own (rs#357).
     let child_lookaheads = super::mathjax_tex::lookaheads(content, lookahead, style);
+    let child_before = super::mathjax_tex::precedings(content, before, style);
     let children = content
         .iter()
         .enumerate()
@@ -92,11 +94,12 @@ pub(super) fn padded_box<'a>(
                 depth_index + 1,
                 &child_path(path, index),
                 child_lookaheads[index],
+                child_before[index],
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
     let fenced = super::mathjax_tex::fenced_row(content, style);
-    let mut node = super::rows::row(children, fonts, style, lookahead, fenced)?;
+    let mut node = super::rows::row(children, fonts, style, lookahead, fenced, before)?;
     let fs = style.font_size_px;
     let metrics = node.tree.metrics();
     // MathJax's child bbox width carries the trailing token's italic

@@ -604,6 +604,18 @@ pub fn apply_mathjax_tokens(source: &str, model: &mut Value) {
     crate::mathjax_tokens::apply(source, model);
 }
 
+/// Writes MathJax's `<mfenced>` attribute defaults into a wire model
+/// (rs#393): the absent `open`/`close` delimiters become `(`/`)`, an empty
+/// one is removed, `[ \t\n\r]` is stripped from the delimiters and
+/// separators, and a short separator list repeats its last character to one
+/// separator per gap, with the delimiters marked as upright fence operators
+/// (the `Math::Formula::Styled` hints and the Fenced `mathjax` option the
+/// wire decode reads). The wire's `parse` runs it for a MathML request whose
+/// design profile is `mathjax`, as does the corpus pipeline.
+pub fn apply_mathjax_fences(source: &str, model: &mut Value) {
+    crate::mathjax_fences::apply(source, model);
+}
+
 /// MathJax's recovery from malformed MathML (rs#315): the source rewritten
 /// with every element MathJax's verification replaces by an error box turned
 /// into a `<merror>` carrying the element's kind name, or `None` when the

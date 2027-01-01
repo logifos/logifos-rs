@@ -128,6 +128,8 @@ fn scripted<'a>(
         symmetric: None,
         operator_token: false,
         trailing_break: false,
+        fence: false,
+        trailing_class: None,
     })
 }
 
@@ -365,6 +367,8 @@ pub(super) fn multi<'a>(
         symmetric: None,
         operator_token: false,
         trailing_break: false,
+        fence: false,
+        trailing_class: None,
         left_space: None,
         stretchy_fixed: false,
         movable_limits: None,
@@ -617,6 +621,8 @@ fn compose<'a>(
         symmetric: None,
         operator_token: false,
         trailing_break: false,
+        fence: false,
+        trailing_class: None,
     })
 }
 
