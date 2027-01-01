@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.27
 - Allow too_many_arguments on fraction_with_bar for the linethickness hint (rs#360)
 - MathJax profile: fenced-row token walk and mi function-name scripted class (rs#360)
 - MathJax profile: script and fraction residuals (rs#360)
