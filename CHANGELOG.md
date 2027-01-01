@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+The conversion boundary moves to plurimath 0.1.14: the Typst math reader
+(plurimath-rs#112) converts `format: "typst"` sources into the Formula model,
+and the UnitsML stack moves to asciiunits 0.1.6, unitsml-rs 0.1.6 and
+unitsdb-rs 0.1.4 (the UnitsDB v2.2.14 artifact, restoring the angle-prime
+compatibility spellings). The pinned revision is plurimath-rs
+`b1f9db1524f7adcf563345efdd278201ddabb471` (crates.io 0.1.14); the
+`FORMULA_CONTRACT` digest of `plurimath/src/model.rs` is unchanged.
+
 `parse` accepts `format: "typst"` for Typst math notation at the conversion
 boundary (rs#363): the format enum, request schema and contract document carry
 `typst` beside `mathml` and `latex`. Typst is syntax, so the conversion is

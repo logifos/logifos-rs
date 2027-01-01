@@ -26,7 +26,7 @@ pub struct ContractPin {
 /// Source authority for this boundary. See the crate's migration notes for the subset.
 pub const FORMULA_CONTRACT: ContractPin = ContractPin {
     origin: "https://github.com/plurimath/plurimath-rs",
-    revision: "28645469bfc851b041fb9cdd2b9b7e3a1a265833",
+    revision: "b1f9db1524f7adcf563345efdd278201ddabb471",
     definition_path: "plurimath/src/model.rs",
     sha256: "6fc084ad002863b5910b556b8a18b3ebf666b147b8a4d700202460fa3402e7e1",
 };

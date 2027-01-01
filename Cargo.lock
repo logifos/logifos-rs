@@ -81,8 +81,8 @@ checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
 
 [[package]]
 name = "asciiunits"
-version = "0.1.1"
-source = "git+https://github.com/unitsml/asciiunits-rs?rev=1aecae8564728e7ad0d229be383443f31292ddc7#1aecae8564728e7ad0d229be383443f31292ddc7"
+version = "0.1.6"
+source = "git+https://github.com/unitsml/asciiunits-rs?rev=5aa3325b5738596e5f8073fbe4dab8165dd3e738#5aa3325b5738596e5f8073fbe4dab8165dd3e738"
 dependencies = [
  "parsanol",
  "serde",
@@ -997,8 +997,8 @@ dependencies = [
 
 [[package]]
 name = "plurimath"
-version = "0.1.13"
-source = "git+https://github.com/plurimath/plurimath-rs?rev=28645469bfc851b041fb9cdd2b9b7e3a1a265833#28645469bfc851b041fb9cdd2b9b7e3a1a265833"
+version = "0.1.14"
+source = "git+https://github.com/plurimath/plurimath-rs?rev=b1f9db1524f7adcf563345efdd278201ddabb471#b1f9db1524f7adcf563345efdd278201ddabb471"
 dependencies = [
  "asciiunits",
  "latexmath",
@@ -1464,8 +1464,8 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "unitsdb-rs"
-version = "0.1.0"
-source = "git+https://github.com/unitsml/unitsdb-rs?rev=d13ca19b1b95f90825f6b3fa8141de97fc55f7fd#d13ca19b1b95f90825f6b3fa8141de97fc55f7fd"
+version = "0.1.4"
+source = "git+https://github.com/unitsml/unitsdb-rs?rev=53fc9c5311d51583eb597273d498d9e55cc01ab7#53fc9c5311d51583eb597273d498d9e55cc01ab7"
 dependencies = [
  "serde_json",
 ]
