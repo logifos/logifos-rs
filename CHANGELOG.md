@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+Under the `mathjax` profile integrals and sums/products take their
+script-versus-limits placement from the source's MathML element
+(rs#313): plurimath's conversion collapses `<munder>`, `<mover>` and
+`<munderover>` over `∫`, `∮`, `∑` and `∏` and the `<msub>`, `<msup>` and
+`<msubsup>` script forms into one node (`Int`, `Oint`, `Sum`, `Prod`), so
+the wire laid every integral's limits out as scripts beside the sign and
+every sum's scripts as limits. A source pass — the profile's model pass
+beside the display-convention and `mtable` passes (rs#304, rs#358) —
+rewrites each matched operator node into `Underover`, `Underset` or
+`Overset` for an under/over source element or `PowerBase`, `Base` or
+`Power` for a script form, over the bare
+`Math::Symbols::{Int,Oint,Sum,Prod}` operator token; a collapsed node's
+absorbed row body (`organize_row`'s `parameter_three`) stays the
+construct's following sibling. A display `<munderover>` integral now
+carries its limits above and below the large integral sign — at 18 px/em
+with STIX Two Math it lays out 31.638 × 68.878 px, matching MathJax
+4.1.3's box to the thousandth (the issue's 163 × 185 px scripted box at
+72 px/em becomes 127 × 276, MathJax's 127 × 276; ink agreement 12.6 % to
+97.8 %) —
+and the corpus's `LaTeXToMathML/limits-1-ref`, `mover/mover3` and
+`moAmovable15` documents reach 100 % ink agreement from 21 %, 23 % and
+40 %. An authored `movablelimits` on the base rides a style hint, so an
+inline `movablelimits="false"` sum keeps its limits and an inline
+`movablelimits="true"` integral moves them beside the sign, MathJax's
+`hasMovableLimits` rule in the element's own display style. The default
+profile is unchanged.
+
 The speech narrator follows MathJax 4.1.3's ClearSpeak rules (SRE 5)
 for the constructs the typed model carries (rs#364):
 
