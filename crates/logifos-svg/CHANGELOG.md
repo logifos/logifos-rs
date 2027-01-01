@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.22
 - MathJax profile: menclose notation table, filled arrows and mpadded/mphantom residuals (rs#361)
 - MathJax profile: root viewBox is the metrics box (rs#324)
 - SVG emission: round coordinates and lengths to thousandths (rs#316)

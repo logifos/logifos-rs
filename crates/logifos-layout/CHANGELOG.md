@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.22
+- MathJax profile: malformed and empty MathML recovery into the merror box (rs#315)
 - MathJax profile: malformed and empty MathML recovery into the merror box (rs#315)
 - MathJax profile: operator dictionary, fenced-row Inner class and token spacing (rs#359)
 - MathJax profile: mtable attributes, row-relative cell boxes and mlabeledtr labels (rs#358)
