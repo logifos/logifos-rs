@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+Under the `mathjax` profile the token spacing follows MathJax 4.1.3's own
+operator dictionary and TeX-class rules (rs#359). Operators class from
+MathJax's `OPTABLE` (prefix, infix, postfix, with its form fallback order)
+rather than the MathML Core categories: the relations the Core table
+lacked (`∈`, `≤`, `⊂`, `⊆`, `≠`, `≡`, `≈`, …) are Rel (thick space both
+sides), `|` infix is the neutral Ord (no space), `:` is Rel, and a
+multi-letter `<mo>` (`mod`, `sin`, …) is an Op through MathJax's
+`^[a-zA-Z]{2,}$` operator-name rule. A row whose first and last children
+are stretchy fence operators is an Inner atom (`markMrows`), so `sin(x)`
+and `max {…}` take the Op → Inner thin space. An operator with explicit
+`lspace`/`rspace` breaks the class chain and takes MathJax's MathML
+spacing (the authored side, and MathJax's `Zr` default for the other).
+A pseudo-script operator (quotes, `*`, degree and script figures, primes)
+takes MathJax's inherited zero spacing and breaks the class chain.
+Unicode spaces inside token text (U+2009 thin, U+200A hair, U+00A0) are
+measured from the face's own glyph under the profile (the STIX Two Math
+thin space is 0.125 em, not 3/18); the default profile is unchanged.
+
 Under the `mathjax` profile menclose, mpadded, mphantom and the radical
 follow MathJax 4.1.3's residuals (rs#361):
 

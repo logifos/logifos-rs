@@ -104,76 +104,33 @@ fn dictionary_space(
     )
 }
 
+/// The MathJax operator definition of an `mo` for the mathjax profile
+/// (rs#359): MathJax 4.1.3's operator dictionary entry for the operator's
+/// positional role, its `^[a-zA-Z]{2,}$` operator-name rule and its
+/// Unicode range defaults.
+pub(super) fn resolved(text: &str, form: Form) -> crate::mathjax_operator::Resolved {
+    crate::mathjax_operator::resolve(text, form)
+}
+
 /// The TeX atom class of an `mo` for the mathjax profile's spacing table
-/// (MathJax's operator dictionary classes): the MathML Core dictionary
-/// category mapped to the TeXBook classes, then MathJax's per-block default
-/// for operators the Core dictionary does not know. A position form with no
-/// dictionary entry falls back to the other forms the way MathJax's
-/// `getOperatorDef` does, so a trailing `+` is the infix Bin of the
-/// dictionary rather than the range default.
+/// (MathJax's operator dictionary classes, not the MathML Core categories
+/// the default profile spaces with).
 pub(super) fn tex_class(text: &str, form: Form) -> TexClass {
-    use logifos_model::operator::OperatorCategory as Category;
-    match operator::resolve(text, form) {
-        Category::A => TexClass::Rel,
-        Category::B | Category::C => TexClass::Bin,
-        Category::H | Category::J => TexClass::Op,
-        Category::M => TexClass::Punct,
-        Category::F => {
-            if is_opening(text) {
-                TexClass::Open
-            } else {
-                // A neutral fence (`|`, `‖`): MathJax's FENCE class, Ord.
-                TexClass::Ord
-            }
-        }
-        Category::G => {
-            if is_closing(text) {
-                TexClass::Close
-            } else {
-                TexClass::Ord
-            }
-        }
-        Category::D | Category::E | Category::I | Category::K | Category::L => TexClass::Ord,
-        Category::Default | Category::ForceDefault => range_class(text),
-    }
+    resolved(text, form).class.tex_class()
 }
 
-fn is_opening(text: &str) -> bool {
-    let mut chars = text.chars();
-    matches!(
-        (chars.next(), chars.next()),
-        (
-            Some('(' | '[' | '{' | '\u{2308}' | '\u{230a}' | '\u{27e8}'),
-            None
-        )
-    )
+/// Whether MathJax's `checkPseudoScripts` gives the operator inherited
+/// zero lspace/rspace (quote marks, `*`, degree and script figures,
+/// primes): its class chain breaks and its spacing is MathML zero.
+pub(super) fn mathjax_pseudoscript(text: &str) -> bool {
+    crate::mathjax_operator::pseudoscript(text)
 }
 
-fn is_closing(text: &str) -> bool {
-    let mut chars = text.chars();
-    matches!(
-        (chars.next(), chars.next()),
-        (
-            Some(')' | ']' | '}' | '\u{2309}' | '\u{230b}' | '\u{27e9}'),
-            None
-        )
-    )
-}
-
-/// MathJax's default TeX class by Unicode block for an operator with no
-/// dictionary entry (OperatorDictionary RANGES).
-fn range_class(text: &str) -> TexClass {
-    let Some(character) = text.chars().next() else {
-        return TexClass::Ord;
-    };
-    match character as u32 {
-        0x0020..=0x007f
-        | 0x2190..=0x21ff
-        | 0x27f0..=0x27ff
-        | 0x2900..=0x297f
-        | 0x2b30..=0x2b4f
-        | 0x1f800..=0x1f8ff => TexClass::Rel,
-        0x2200..=0x22ff | 0x2a00..=0x2aff => TexClass::Bin,
-        _ => TexClass::Ord,
-    }
+/// Whether MathJax's dictionary marks the operator a stretchy fence
+/// (`fence` and `stretchy` properties): the test its MathML parser's
+/// `markMrows` applies to a row's first and last operator.
+pub(super) fn mathjax_fence_stretchy(text: &str, form: Form) -> bool {
+    use crate::mathjax_operator::{F_FENCE, F_STRETCHY};
+    let flags = resolved(text, form).flags;
+    flags & F_FENCE != 0 && flags & F_STRETCHY != 0
 }

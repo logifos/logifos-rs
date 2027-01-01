@@ -619,7 +619,9 @@ fn the_source_arrow_stretches_as_a_delimiter_not_the_accent_map() {
         1.082,
         0.010,
         &[
-            ('\u{1d465}', 0.0, 0.0, 1.0),
+            // MathJax centres the base in the wider accent box: x at 194.5
+            // units (canon viewBox 0 -1082 1014 1092).
+            ('\u{1d465}', 0.1945, 0.0, 1.0),
             ('\u{2192}', 0.066, 0.523, 1.0),
         ],
     );

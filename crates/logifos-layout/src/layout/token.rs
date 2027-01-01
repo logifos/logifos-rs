@@ -79,7 +79,8 @@ pub(super) fn token<'a>(
     // — is centred on the math axis (rs#296). An inline integral sign is
     // MathJax's single-character `<mi>`, an ordinary identifier: it keeps
     // its natural box (rs#357).
-    let symmetric = fonts.design().mathjax()
+    let mathjax = fonts.design().mathjax();
+    let symmetric = mathjax
         && single
         && operator.is_some_and(operator::large)
         && !operator.is_some_and(|text| super::mathjax_tex::integral_identifier(text, style));
@@ -90,6 +91,46 @@ pub(super) fn token<'a>(
         .filter(|character| !is_invisible_format(*character))
     {
         if let Some(units) = space_advance_mu(character) {
+            // MathJax's STIX Two Math font data gives the Unicode spaces the
+            // face's own advances (thin space 0.125 em, hair space 0.063 em,
+            // no-break space 0.235 em), so the mathjax profile measures the
+            // face's glyph; a face that lacks it keeps the blank fallback.
+            if mathjax {
+                if let Ok(measured) = fonts.measure(character, style.font_size_px) {
+                    budget.glyph()?;
+                    italic = measured.glyph.italics_correction_px;
+                    let origin_y = measured.metrics.baseline();
+                    children.push((
+                        Node {
+                            tree: BoxTree::leaf(measured.metrics, measured.ink_bounds),
+                            glyphs: vec![PlacedGlyph {
+                                character,
+                                glyph: measured.glyph,
+                                origin: Point::new(0.0, origin_y)?,
+                                font_size_px: style.font_size_px,
+                                color: style.color,
+                                node: node_path(path),
+                            }],
+                            operator: None,
+                            operator_font_size_px: None,
+                            tex_class: crate::layout::TexClass::Ord,
+                            auto_op: false,
+                            italic: 0.0,
+                            empty: false,
+                            right_space: None,
+                            left_space: None,
+                            stretchy_fixed: false,
+                            movable_limits: None,
+                            max_size_percent: None,
+                            symmetric: None,
+                            operator_token: false,
+                        },
+                        0.0,
+                        0.0,
+                    ));
+                    continue;
+                }
+            }
             let advance = style.font_size_px * units / 18.0;
             children.push((
                 Node {

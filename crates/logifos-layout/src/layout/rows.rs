@@ -103,7 +103,7 @@ pub(super) fn lined<'a>(
     let mut trees = Vec::with_capacity(lines.len());
     let mut glyph_runs = Vec::with_capacity(lines.len());
     for line in lines {
-        let row = row(line, fonts, style, None)?;
+        let row = row(line, fonts, style, None, false)?;
         trees.push(row.tree);
         glyph_runs.push(row.glyphs);
     }
@@ -159,8 +159,14 @@ pub(super) fn row<'a>(
     fonts: &mut FontProvider,
     style: ResolvedStyle,
     lookahead: Option<TexClass>,
+    fenced: bool,
 ) -> Result<Node<'a>, LayoutError> {
     let mathjax = fonts.design().mathjax();
+    // MathJax's `markMrows`: a row of at least two children whose first
+    // and last children are stretchy fence operators is an Inner atom
+    // (`texClass` INNER, its children spaced from a cleared previous
+    // class). The caller derives the test from the row's Formula (`rs#359`).
+    let mathjax_inner = mathjax && fenced;
     // Core 3.3.1.1: the fences (stretchy operators with block stretch axis)
     // re-lay at the other children's ink extents; with only fences present
     // the constraint is (0, 0).
@@ -280,13 +286,30 @@ pub(super) fn row<'a>(
     } else {
         None
     };
-    // The TeX-class sequence the mathjax profile spaces with: each live
-    // child's class from its atom (an operator from the dictionary for its
-    // position, else the class the child carries), then MathJax's TeXBook
-    // class adjustments: a Bin with no left operand is Ord, a Bin after an
-    // operator name (autoOP) or before a Rel/Close/Punct turns Ord.
+    // The TeX-class sequence the mathjax profile spaces with (rs#359):
+    // each live child's class from its atom (an operator from MathJax's
+    // operator dictionary for its positional role, else the class the child
+    // carries), then MathJax's `setTeXclass` adjustments: a Bin with no
+    // left operand is Ord, a Bin after an operator name (autoOP) or before
+    // a Rel/Close/Punct turns Ord. An `mo` with explicit lspace/rspace
+    // returns null from `setTeXclass`: it breaks the class chain and takes
+    // MathJax's MathML spacing in place of TeX spacing.
     let mut tex_classes: Vec<(TexClass, bool)> = vec![(TexClass::Ord, false); children.len()];
+    let mut explicit_space: Vec<bool> = vec![false; children.len()];
+    let mut pseudoscript: Vec<bool> = vec![false; children.len()];
     if mathjax {
+        for (i, node) in children.iter().enumerate() {
+            // A pseudo-script operator (`*`, quotes, primes, script
+            // figures) carries inherited zero lspace/rspace in MathJax: it
+            // behaves as an operator with explicit spacing of zero.
+            // A scripted base is exempt from MathJax's pseudo-script
+            // inherited spacing (`checkPseudoScripts`' msubsup test): only
+            // a bare token takes the zero spacing.
+            pseudoscript[i] =
+                node.operator_token && node.operator.is_some_and(operator::mathjax_pseudoscript);
+            explicit_space[i] =
+                node.left_space.is_some() || node.right_space.is_some() || pseudoscript[i];
+        }
         let live: Vec<usize> = children
             .iter()
             .enumerate()
@@ -313,7 +336,21 @@ pub(super) fn row<'a>(
             };
         }
         let mut prev: Option<usize> = None;
-        for &i in &live {
+        for (i, node) in children.iter().enumerate() {
+            if node.empty {
+                if explicit_space[i] {
+                    // An empty `mo` with explicit spacing breaks the chain too.
+                    prev = None;
+                }
+                continue;
+            }
+            if explicit_space[i] {
+                // MmlMo.setTeXclass returns null for an operator with
+                // explicit lspace/rspace: no adjustment applies and the next
+                // atom sees no previous class.
+                prev = None;
+                continue;
+            }
             let mut class = tex_classes[i].0;
             if let Some(p) = prev {
                 if tex_classes[p].1 && matches!(class, TexClass::Bin | TexClass::Rel) {
@@ -347,50 +384,93 @@ pub(super) fn row<'a>(
         // node up the mrow chain (rs#357): an operator name (autoOP) before
         // a Bin or Rel becomes Ord, and a Bin before a Rel, Close or Punct
         // becomes Ord.
+        let trailing_break = live.last().is_some_and(|&last| {
+            children[last + 1..]
+                .iter()
+                .enumerate()
+                .any(|(offset, node)| node.empty && explicit_space[last + 1 + offset])
+        });
         if let (Some(next), Some(&last)) = (lookahead, live.last()) {
-            let (class, auto_op) = tex_classes[last];
-            let adjusted = (auto_op && matches!(next, TexClass::Bin | TexClass::Rel))
-                || (class == TexClass::Bin
-                    && matches!(next, TexClass::Rel | TexClass::Close | TexClass::Punct));
-            if adjusted {
-                tex_classes[last].0 = TexClass::Ord;
+            if !explicit_space[last] && !trailing_break {
+                let (class, auto_op) = tex_classes[last];
+                let adjusted = (auto_op && matches!(next, TexClass::Bin | TexClass::Rel))
+                    || (class == TexClass::Bin
+                        && matches!(next, TexClass::Rel | TexClass::Close | TexClass::Punct));
+                if adjusted {
+                    tex_classes[last].0 = TexClass::Ord;
+                }
             }
         }
-        // A trailing Bin has no right operand to bind: Ord.
+        // A trailing Bin has no right operand to bind: Ord. MathJax's
+        // adjustTeXclass converts the bare operator token that is its row's
+        // last child; a scripted base keeps its class (the embellished walk
+        // stops at the script wrapper).
         if let Some(&last) = live.last() {
-            if tex_classes[last].0 == TexClass::Bin {
+            let node = &children[last];
+            if tex_classes[last].0 == TexClass::Bin && node.operator_token && !explicit_space[last]
+            {
                 tex_classes[last].0 = TexClass::Ord;
             }
         }
     }
-    let row_class = children
-        .iter()
-        .enumerate()
-        .find(|(_, node)| !node.empty)
-        .map_or(TexClass::Ord, |(i, _)| tex_classes[i].0);
+    let row_class = if mathjax_inner {
+        TexClass::Inner
+    } else {
+        children
+            .iter()
+            .enumerate()
+            .find(|(_, node)| !node.empty)
+            .map_or(TexClass::Ord, |(i, _)| tex_classes[i].0)
+    };
     let mut previous_italic = 0.0;
     let mut index = 0;
     let mut prev_live_class: Option<TexClass> = None;
+    let mut prev_embellished_r = 0.0f64;
     let spacing = fonts.design().spacing();
+    let children_len = children.len();
     let mut parts = Vec::new();
     for (i, node) in children.into_iter().enumerate() {
-        let explicit_spacing =
-            node.operator.is_some() && (node.left_space.is_some() || node.right_space.is_some());
         let (lead, trail) = if mathjax {
-            if explicit_spacing && core.is_none() {
-                node.operator.map_or((0.0, 0.0), |text| {
-                    let (mut lead, trail) = operator::space(
-                        text,
-                        operator::form(index, count),
-                        node.operator_font_size_px.unwrap_or(style.font_size_px),
-                        spacing,
-                        node.right_space,
-                    );
-                    if let Some(left) = node.left_space {
-                        lead = left;
-                    }
+            if explicit_space[i] {
+                // MathJax's `getMathMLSpacing`: an operator with explicit
+                // lspace/rspace takes the authored spacing and no TeX
+                // spacing; the side the author did not set takes MathJax's
+                // MathML default, and a row of a single child takes neither.
+                if children_len > 1 {
+                    let size = node.operator_font_size_px.unwrap_or(style.font_size_px);
+                    let script = style.script_level > 0;
+                    let (fallback_l, fallback_r) = if pseudoscript[i] {
+                        // The inherited lspace/rspace of zero replace the
+                        // dictionary's fallback.
+                        (0.0, 0.0)
+                    } else {
+                        match node.operator {
+                            Some(text) => {
+                                let def = operator::resolved(text, operator::form(index, count));
+                                (
+                                    mathjax_ml_space(script, def.no_dict_def, def.lspace),
+                                    mathjax_ml_space(script, def.no_dict_def, def.rspace),
+                                )
+                            }
+                            None => (
+                                mathjax_ml_space(script, true, 0),
+                                mathjax_ml_space(script, true, 0),
+                            ),
+                        }
+                    };
+                    let lead = node.left_space.map_or(fallback_l * size, |px| px.max(0.0));
+                    let trail = node.right_space.map_or(fallback_r * size, |px| px.max(0.0));
+                    // MathJax subtracts an embellished previous sibling's
+                    // right space from the left space (no double space).
+                    let lead = if i > 0 {
+                        (lead - prev_embellished_r).max(0.0)
+                    } else {
+                        lead
+                    };
                     (lead, trail)
-                })
+                } else {
+                    (0.0, 0.0)
+                }
             } else {
                 let lead = if node.empty {
                     0.0
@@ -443,8 +523,24 @@ pub(super) fn row<'a>(
             previous_italic = node.italic;
             index += 1;
             if mathjax {
-                prev_live_class = Some(tex_classes[i].0);
+                prev_live_class = if explicit_space[i] {
+                    None
+                } else {
+                    Some(tex_classes[i].0)
+                };
             }
+        } else if mathjax && explicit_space[i] {
+            prev_live_class = None;
+        }
+        if mathjax {
+            // Only an `mo` carries explicit spacing attributes (and an `mo`
+            // is MathJax's embellished node): its right space is the one a
+            // following operator's left space subtracts.
+            prev_embellished_r = if explicit_space[i] && !node.empty {
+                trail
+            } else {
+                0.0
+            };
         }
         parts.push((node, correction + lead, trail));
     }
@@ -453,6 +549,13 @@ pub(super) fn row<'a>(
     node.operator_token = core_token;
     node.operator_font_size_px = core_style;
     node.right_space = core_space;
+    if mathjax && core.is_some() {
+        // A single-child row wraps an embellished operator: MathJax's
+        // `getMathMLSpacing` leaves the spacing to the wrapper, whose
+        // parent row is the one with siblings to space against, so the
+        // authored left space rides the wrapper beside the right space.
+        node.left_space = core_lead;
+    }
     node.italic = previous_italic;
     node.tex_class = row_class;
     if fonts.design().bracket_center_on_axis() == Some(true) {
@@ -590,8 +693,10 @@ fn mathjax_fence_node<'a>(
         auto_op: false,
         italic: 0.0,
         empty: false,
-        right_space: None,
-        left_space: None,
+        // The authored spacing attributes survive the stretch: MathJax's
+        // getMathMLSpacing reads them off the stretched operator.
+        right_space: node.right_space,
+        left_space: node.left_space,
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: node.max_size_percent,
@@ -713,6 +818,30 @@ pub(super) fn finish(
     };
     let trailing = node.italic;
     stack(vec![(node, lead, trail + trailing)])
+}
+
+/// MathJax's `Zr` (MmlMo's MathML-spacing default): the spacing on the side
+/// of an operator with explicit lspace/rspace that the author did not set.
+/// An operator the dictionary lacks takes thick space (thin in a script
+/// style); otherwise its dictionary space, which a script style caps at
+/// thin (and zero below).
+fn mathjax_ml_space(script: bool, no_dict_def: bool, units: u8) -> f64 {
+    const THIN: f64 = 2.0 / 18.0;
+    if no_dict_def {
+        if script {
+            THIN
+        } else {
+            5.0 / 18.0
+        }
+    } else if script {
+        if units < 2 {
+            0.0
+        } else {
+            THIN
+        }
+    } else {
+        f64::from(units) / 18.0
+    }
 }
 
 /// The TeX spacing table (TeXBook chapter 18): rows by the previous atom's

@@ -335,7 +335,7 @@ fn padded_box<'a>(
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut node = rows::row(children, fonts, style, None)?;
+    let mut node = rows::row(children, fonts, style, None, false)?;
     let size = style.font_size_px;
     let font = fonts.primary();
     let ex = font.x_height.map_or(size * 0.5, |units| {
@@ -614,11 +614,15 @@ fn build_with<'a>(
             // sibling, or the row's own lookahead for the last live child),
             // so a nested row's trailing token is adjusted by the next atom
             // of the enclosing row as MathJax's setTeXclass does (rs#357).
-            let child_lookaheads = if fonts.design().mathjax() {
+            let mathjax = fonts.design().mathjax();
+            let child_lookaheads = if mathjax {
                 mathjax_tex::lookaheads(children, lookahead, style)
             } else {
                 vec![None; children.len()]
             };
+            // MathJax's `markMrows`: a row fenced by stretchy fences is an
+            // Inner atom (rs#359).
+            let fenced = mathjax && mathjax_tex::fenced_row(children, style);
             let children = children
                 .iter()
                 .enumerate()
@@ -634,7 +638,7 @@ fn build_with<'a>(
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let mut node = rows::row(children, fonts, style, lookahead)?;
+            let mut node = rows::row(children, fonts, style, lookahead, fenced)?;
             if matches!(formula, Formula::Phantom(_)) {
                 // Retain layout advances while removing glyph and rule ink.
                 node.tree = BoxTree::space(node.tree.metrics());
@@ -933,6 +937,14 @@ fn build_construct<'a>(
             if auto_op(text, style) {
                 node.tex_class = TexClass::Op;
                 node.auto_op = true;
+            }
+            // The wire carries a generic `<mo>` whose text is not in the
+            // operator table as a Symbol too: MathJax's pseudo-script rule
+            // (quotes, `*`, degree and script figures) reads its text, so
+            // the token keeps it as an operator atom for the spacing pass.
+            if fonts.design().mathjax() && mathjax_tex::pseudoscript_token(text) {
+                node.operator = Some(text.as_str());
+                node.operator_token = true;
             }
             Ok(node)
         }
