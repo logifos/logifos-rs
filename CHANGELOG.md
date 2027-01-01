@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+Receipt-19 (`2027-01-01-conformance-19`, logifos 0.1.23) regenerates the
+scoreboard with the conversion boundary on plurimath 0.1.13 (presentation
+attributes and CSS style declarations; plurimath-rs#108, #109) and the
+line-breaking and display-overflow options (rs#286, rs#362): the profile
+STIX Two rows move from 4,110 to 4,236 at >= 99 % ink agreement (95-99 %
+band 41 to 46; below 95 % 1,569 to 1,432; mathjax 1,088 to 1,183,
+webkit-mathml 1,722 to 1,745, lasem 116 to 124), the median ink difference
+stays at 0; the default rows move from 1,774 to 1,834 at >= 99 % (below
+95 % 3,818 to 3,747; median ink 0.4247 to 0.3962); the own-font default
+median moves 0.6476 to 0.6323 and the own-font profile median 0.5334 to
+0.5122; seven mathjax-corpus documents whose style colour spellings the
+wire decode refuses move the refusals 434 to 441 and the compared set
+5,720 to 5,714 (the rgb/rgba decode follows).
+
 Under the `mathjax` profile a source pass restores the MathML token
 identity, variants and spacing the conversion flattens (rs#359):
 
