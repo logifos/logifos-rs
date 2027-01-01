@@ -183,6 +183,34 @@
           ],
           "description": "A named design preset (rs#284): mathjax applies MathJax 4's layout rules — the TeXBook row-spacing table with MathJax's atom classes, TeX fraction parameters (num1/num2/num3, denom1/denom2, 0.25 em axis, 0.12 em + 0.1 em fraction padding) and the 0.05 em script space where the design names no value of its own."
         },
+        "line_breaking": {
+          "type": "object",
+          "description": "Width-aware line breaking (rs#286, rs#362) under the mathjax profile: the available line width and MathJax's linebreaks.inline flag. A width the row fits changes nothing.",
+          "properties": {
+            "width_px": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100000
+            },
+            "inline": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "width_px"
+          ],
+          "additionalProperties": false
+        },
+        "display_overflow": {
+          "type": "string",
+          "enum": [
+            "overflow",
+            "scale",
+            "truncate",
+            "linebreak"
+          ],
+          "description": "MathJax's output.displayOverflow policy (rs#362): overflow keeps the natural width (default); scale shrinks the emitted SVG to line_breaking.width_px; truncate clips it there; linebreak breaks the row at MathJax's break opportunities (requires the mathjax profile and line_breaking.width_px)."
+        },
         "math_constants": {
           "type": "object",
           "description": "Replaces the face's MATH MathValueRecords; values in em at the call's size.",

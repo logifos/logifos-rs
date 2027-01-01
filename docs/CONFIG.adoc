@@ -179,6 +179,61 @@ of its own:
 Anything the design names explicitly keeps its own value. The preset leaves
 the default rendering (no profile) untouched.
 
+=== `line_breaking`
+
+Width-aware line breaking (rs#286, rs#362), MathJax 4.1.3's inline line
+breaking, under the `mathjax` profile (without it the block refuses
+`INVALID_REQUEST` at `/options/design/line_breaking`). A root row wider than
+`width_px` breaks at MathJax's break opportunities and the lines stack in
+the single emitted SVG:
+
+[cols="2,2,4"]
+|===
+| `width_px` | (0, 100000] | Required. The available line width in CSS pixels.
+| `inline` | boolean | `true` (default, MathJax's `linebreaks.inline`) breaks inline math — a request whose `display` is `inline` (the default) — when the row is wider than the width. `false` leaves inline math unbroken; the width then only feeds `display_overflow`.
+|===
+
+*The break opportunities* are MathJax 4.1.3's (`markInlineBreaks`): among a
+root row's own children, after the first live child, a binary or relational
+operator — by MathJax's operator dictionary — or an ORD operator carrying
+explicit `lspace`/`rspace` opens a continuation line; an authored `nobreak`
+and the contents of a nested row, fraction or script do not break. The
+default `linebreakstyle` is `before` (the operator starts the next line, as
+MathJax's own SVG output splits `A + B` into `A` and `+B`); the inline
+integral's identifier form (rs#357) is exempt. A `mspace linebreak` break
+(`Formula::LineBreak`) still splits its row; with a width, each explicit
+line wider than the width breaks further at its operators.
+
+*Line packing* is greedy: a line takes the longest run of breakable
+segments that fits `width_px`; a single segment wider than the width takes
+a line of its own and overflows. Each line is laid out as its own row (its
+first atom carries no leading space and a leading binary operator is
+unary). *Line placement* is MathJax's `computeLinebreakBBox` with
+`linebreaks.lineleading` 0.2 em: the baseline-to-baseline distance is
+`max(0.25 em, depth) + 0.2 em + max(0.75 em, next height)`, and the stack's
+baseline rides the last line. A width the row fits changes nothing: the
+emission is byte-identical to a render without `line_breaking`.
+
+=== `display_overflow`
+
+MathJax 4's `output.displayOverflow` policy (rs#362): what a formula wider
+than `line_breaking.width_px` does. The policy needs the `mathjax` profile
+and a `line_breaking.width_px` (otherwise `INVALID_REQUEST` at
+`/options/design/display_overflow`); a formula that fits the width renders
+byte-identically under every policy.
+
+[cols="2,4"]
+|===
+| `overflow` | The default: the natural width, on one line, overflowing the width (the current behaviour).
+| `scale` | Shrinks the emitted document uniformly (canvas padding included) so its viewport width does not exceed `width_px`. The root `width`/`height` still equal the viewBox extents; the content is drawn inside a `scale()` transform. No line breaking.
+| `truncate` | Clips the document at `width_px`: the viewport ends at the cut and an explicit `<clipPath id="logifos-clip">` cuts everything beyond it (the right canvas padding stays an empty margin). No line breaking.
+| `linebreak` | Breaks the formula through the line-breaking path above, for inline and display math alike and regardless of `line_breaking.inline`.
+|===
+
+`scale` and `truncate` act at emission and leave the layout untouched;
+`linebreak` acts at layout. An authored `<math overflow>` attribute and the
+`linebreakstyle="after"` operator hint are not carried by the model yet.
+
 === `math_constants`
 
 Named replacements for the face's OpenType MATH `MathValueRecord`s, in em at

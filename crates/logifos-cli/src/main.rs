@@ -21,11 +21,15 @@ Usage:
   logifos render <input> [-o <output.svg>] --font <face.ttf>... [--latex]
                  [--display inline|block] [--alt-text none|mathml|latex|speech|speech-ssml]
                  [--font-size-px <px>] [--color <#rrggbb>] [--explorer]
-                 [--profile mathjax] [--receipt [<file.json>]]
+                 [--profile mathjax] [--line-width-px <px>]
+                 [--display-overflow overflow|scale|truncate|linebreak]
+                 [--receipt [<file.json>]]
   logifos batch <dir> -o <outdir> --font <face.ttf>... [--latex]
                  [--display inline|block] [--alt-text none|mathml|latex|speech|speech-ssml]
                  [--font-size-px <px>] [--color <#rrggbb>] [--explorer]
-                 [--profile mathjax] [--receipt]
+                 [--profile mathjax] [--line-width-px <px>]
+                 [--display-overflow overflow|scale|truncate|linebreak]
+                 [--receipt]
   logifos verify <document.svg> <receipt.json>
   logifos --help | --version
 
@@ -38,7 +42,9 @@ formula_contract) beside the SVG: to <file.json> when given, else to
 <output>.receipt.json (batch: <stem>.receipt.json beside each SVG).
 --explorer groups the glyphs per Formula node (data-logifos-node) for a
 keyboard explorer. --profile mathjax applies the MathJax 4 design preset
-(the design block's profile field).
+(the design block's profile field); --line-width-px arms the width-aware
+line breaking (design.line_breaking.width_px) and --display-overflow names
+the display-overflow policy (design.display_overflow).
 verify recomputes the SHA-256 of the SVG's bytes and compares it with the
 receipt's svg_sha256, names the engine, faces and contract the receipt
 records, and prints the identity. Exit status: 0 rendered or verified, 3
@@ -83,6 +89,8 @@ struct Flags {
     color: Option<String>,
     explorer: bool,
     profile: Option<String>,
+    line_width_px: Option<f64>,
+    display_overflow: Option<String>,
     receipt: Option<ReceiptMode>,
 }
 
@@ -234,6 +242,34 @@ fn parse(arguments: &[String]) -> Result<Command, CliError> {
                         }
                         flags.font_size_px = Some(size);
                     }
+                    "--line-width-px" => {
+                        let value = rest.next().ok_or_else(|| {
+                            CliError::Usage("--line-width-px needs a number".into())
+                        })?;
+                        let width: f64 = value.parse().map_err(|_| {
+                            CliError::Usage(format!("--line-width-px is not a number: {value}"))
+                        })?;
+                        if !width.is_finite() || width <= 0.0 {
+                            return Err(CliError::Usage(format!(
+                                "--line-width-px must be a positive number, not {value}"
+                            )));
+                        }
+                        flags.line_width_px = Some(width);
+                    }
+                    "--display-overflow" => {
+                        let value = rest.next().ok_or_else(|| {
+                            CliError::Usage("--display-overflow needs a value".into())
+                        })?;
+                        if !matches!(
+                            value.as_str(),
+                            "overflow" | "scale" | "truncate" | "linebreak"
+                        ) {
+                            return Err(CliError::Usage(format!(
+                                "--display-overflow must be overflow, scale, truncate or linebreak, not {value}"
+                            )));
+                        }
+                        flags.display_overflow = Some(value.clone());
+                    }
                     "--color" => {
                         let value = rest
                             .next()
@@ -338,7 +374,12 @@ fn wire_options(flags: &Flags) -> Result<Value, CliError> {
     if let Some(color) = &flags.color {
         options.insert("color".into(), json!(color));
     }
-    if flags.alt_text.is_some() || flags.explorer || flags.profile.is_some() {
+    if flags.alt_text.is_some()
+        || flags.explorer
+        || flags.profile.is_some()
+        || flags.line_width_px.is_some()
+        || flags.display_overflow.is_some()
+    {
         let mut design = Map::new();
         design.insert("version".into(), json!(1));
         if let Some(alt_text) = &flags.alt_text {
@@ -349,6 +390,12 @@ fn wire_options(flags: &Flags) -> Result<Value, CliError> {
         }
         if let Some(profile) = &flags.profile {
             design.insert("profile".into(), json!(profile));
+        }
+        if let Some(width) = flags.line_width_px {
+            design.insert("line_breaking".into(), json!({"width_px": width}));
+        }
+        if let Some(policy) = &flags.display_overflow {
+            design.insert("display_overflow".into(), json!(policy));
         }
         options.insert("design".into(), Value::Object(design));
     }

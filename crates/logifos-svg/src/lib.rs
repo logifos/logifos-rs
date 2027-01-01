@@ -73,6 +73,18 @@ pub struct SvgOptions {
     /// (rs#361). Zero leaves the laid-out extent; the `mathjax` profile
     /// sets 0.016 em. Off by default so the default emission is unchanged.
     pub min_extent_px: f64,
+    /// Shrink the whole emitted document uniformly so its viewport width does
+    /// not exceed this many CSS pixels (the `scale` display-overflow policy,
+    /// rs#362). The root width/height still equal the viewBox extents; the
+    /// content (canvas included) is scaled by a `transform`. `None` leaves
+    /// the natural width and the emission unchanged.
+    pub fit_width_px: Option<f64>,
+    /// Clip the emitted document at this many CSS pixels of layout content
+    /// (the `truncate` display-overflow policy, rs#362): the viewport ends at
+    /// x = this width and an explicit `<clipPath>` cuts everything beyond it.
+    /// When the content already fits, nothing changes. `None` leaves the
+    /// natural viewport.
+    pub clip_width_px: Option<f64>,
 }
 
 impl Default for SvgOptions {
@@ -87,6 +99,8 @@ impl Default for SvgOptions {
             reuse_glyphs: false,
             metrics_viewport: false,
             min_extent_px: 0.0,
+            fit_width_px: None,
+            clip_width_px: None,
         }
     }
 }
@@ -102,6 +116,9 @@ pub enum SvgError {
     InvalidPadding,
     /// The minimum viewport extent must be a finite nonnegative number.
     InvalidMinExtent,
+    /// A width limit (`fit_width_px`, `clip_width_px`) must be finite and
+    /// positive.
+    InvalidWidth,
     /// Combining logical and ink extents exceeded representable geometry.
     Geometry(GeometryError),
     /// Invalid outline commands, non-finite points, or glyph placement overflow.
@@ -117,6 +134,7 @@ impl fmt::Display for SvgError {
             Self::InvalidMinExtent => {
                 f.write_str("SVG minimum viewport extent must be finite and nonnegative")
             }
+            Self::InvalidWidth => f.write_str("SVG width limit must be a finite positive number"),
             Self::Geometry(error) => write!(f, "SVG viewport: {error}"),
             Self::Outline(error) => write!(f, "SVG {error}"),
         }
@@ -164,8 +182,12 @@ impl SvgDocument {
         self.ink_bounds
     }
 
-    /// The viewBox in layout coordinates; its extents are the pixel dimensions.
-    /// Empty/zero-area trees retain zero extents and paint no ink.
+    /// The viewBox the root `<svg>` declares; its extents are the root's
+    /// width and height in CSS pixels. Without a width limit (`fit_width_px`,
+    /// `clip_width_px`) it is in layout coordinates; a `fit_width_px` scale
+    /// and a `clip_width_px` cut transform the viewport, not the layout
+    /// geometry [`Self::metrics`] reports. Empty/zero-area trees retain zero
+    /// extents and paint no ink.
     pub fn viewport(&self) -> Bounds {
         self.viewport
     }
@@ -222,6 +244,14 @@ pub fn emit(
     if !options.min_extent_px.is_finite() || options.min_extent_px < 0.0 {
         return Err(SvgError::InvalidMinExtent);
     }
+    for limit in [options.fit_width_px, options.clip_width_px]
+        .into_iter()
+        .flatten()
+    {
+        if !limit.is_finite() || limit <= 0.0 {
+            return Err(SvgError::InvalidWidth);
+        }
+    }
     for text in [&options.title, &options.desc].into_iter().flatten() {
         if !text.chars().all(is_xml_character) {
             return Err(SvgError::InvalidXmlCharacter);
@@ -239,12 +269,46 @@ pub fn emit(
         }
     };
     let padding = options.padding_px;
-    let viewport = Bounds::new(
+    let mut viewport = Bounds::new(
         base.origin().x() - padding,
         base.origin().y() - padding,
         (base.width() + padding * 2.0).max(options.min_extent_px),
         (base.height() + padding * 2.0).max(options.min_extent_px),
     )?;
+    // The truncate policy (rs#362): content wider than the clip boundary is
+    // cut at x = boundary in layout coordinates. The right canvas padding
+    // stays an empty margin beyond the cut, and the clip rectangle spans the
+    // viewport up to the boundary.
+    let mut clip_rect = None;
+    if let Some(limit) = options.clip_width_px {
+        if base.origin().x() + base.width() > limit {
+            let left = base.origin().x() - padding;
+            let top = base.origin().y() - padding;
+            viewport = Bounds::new(
+                left,
+                top,
+                ((limit + padding) - left).max(options.min_extent_px),
+                viewport.height(),
+            )?;
+            clip_rect = Some((left, top, (limit - left).max(0.0), viewport.height()));
+        }
+    }
+    // The scale policy (rs#362): the whole document (canvas included) shrinks
+    // uniformly until its viewport fits the width. The content is drawn at
+    // layout coordinates inside a `scale` transform, so the root width and
+    // height still equal the scaled viewBox extents.
+    let mut scale = 1.0;
+    if let Some(limit) = options.fit_width_px {
+        if viewport.width() > limit {
+            scale = limit / viewport.width();
+            viewport = Bounds::new(
+                viewport.origin().x() * scale,
+                viewport.origin().y() * scale,
+                viewport.width() * scale,
+                viewport.height() * scale,
+            )?;
+        }
+    }
     let mut svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}px\" height=\"{}px\" viewBox=\"{} {} {} {}\"",
         number(viewport.width()),
@@ -282,10 +346,25 @@ pub fn emit(
             background.to_ascii_lowercase()
         ));
     }
+    if let Some((x, y, width, height)) = clip_rect {
+        svg.push_str(&format!(
+            "<defs><clipPath id=\"logifos-clip\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath></defs>",
+            number(x),
+            number(y),
+            number(width),
+            number(height),
+        ));
+    }
     svg.push_str(&format!(
         "<g fill=\"{}\">",
         options.color.to_ascii_lowercase()
     ));
+    if scale != 1.0 {
+        svg.push_str(&format!("<g transform=\"scale({})\">", number(scale)));
+    }
+    if clip_rect.is_some() {
+        svg.push_str("<g clip-path=\"url(#logifos-clip)\">");
+    }
 
     enum Visit<'a> {
         Open(&'a BoxTree, Point),
@@ -492,6 +571,12 @@ pub fn emit(
     if !layer.is_empty() {
         svg.push_str("<g id=\"glyphs\">");
         svg.push_str(&layer);
+        svg.push_str("</g>");
+    }
+    if clip_rect.is_some() {
+        svg.push_str("</g>");
+    }
+    if scale != 1.0 {
         svg.push_str("</g>");
     }
     svg.push_str("</g></svg>");

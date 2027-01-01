@@ -49,14 +49,18 @@ pub(super) fn stack(parts: Vec<(Node<'_>, f64, f64)>) -> Result<Node<'_>, Layout
 /// top-to-bottom stack of ordinary rows (MathML 3 linebreaking; Core has
 /// no automatic breaking, so only the explicit `newline` splits). The
 /// break's operator content ends the current line or starts the next one
-/// per its `linebreakstyle`; the stack baseline rides the last line.
+/// per its `linebreakstyle`; the stack baseline rides the last line. With a
+/// line-breaking design (`line_width`), each explicit line that is wider
+/// than the width breaks further at MathJax's break opportunities and the
+/// lines take MathJax's line leading.
 pub(super) fn lined<'a>(
-    formulas: &[Formula],
+    formulas: &'a [Formula],
     fonts: &mut FontProvider,
     style: ResolvedStyle,
     budget: &mut Budget,
     depth: usize,
     path: &str,
+    line_width: Option<f64>,
 ) -> Result<Option<Node<'a>>, LayoutError> {
     if !formulas
         .iter()
@@ -100,25 +104,65 @@ pub(super) fn lined<'a>(
     if lines.last().is_some_and(Vec::is_empty) {
         lines.pop();
     }
-    let mut trees = Vec::with_capacity(lines.len());
-    let mut glyph_runs = Vec::with_capacity(lines.len());
+    let mut rows = Vec::with_capacity(lines.len());
     for line in lines {
-        let row = row(line, fonts, style, None, false)?;
-        trees.push(row.tree);
-        glyph_runs.push(row.glyphs);
+        match line_width {
+            Some(width) => match break_children(&line, fonts, style, width)? {
+                Some(parts) => rows.extend(parts),
+                None => rows.push(row(line, fonts, style, None, false)?),
+            },
+            None => rows.push(row(line, fonts, style, None, false)?),
+        }
     }
-    let mut items = Vec::with_capacity(trees.len());
-    let mut before = 0.0;
-    let mut offsets = Vec::with_capacity(trees.len());
-    for tree in &trees {
-        offsets.push(before);
-        before = add(before, tree.metrics().total_height())?;
-        items.push(StackItem::Box(tree.clone()));
+    let leading = if line_width.is_some() {
+        crate::mathjax::LINE_LEADING
+    } else {
+        0.0
+    };
+    Ok(Some(stacked(rows, style.font_size_px, leading)?))
+}
+
+/// Stacks finished line rows top-to-bottom into one VBox, the glyphs
+/// following their line; the stack baseline rides the last line. With
+/// `leading_em` zero the lines abut (the explicit line-break stack); with
+/// MathJax's line-breaking leading the baseline distance between two lines
+/// is `max(0.25 em, depth) + leading + max(0.75 em, next height)`, the
+/// `computeLinebreakBBox` placement of MathJax 4.1.3's line boxes.
+fn stacked<'a>(rows: Vec<Node<'a>>, size: f64, leading_em: f64) -> Result<Node<'a>, LayoutError> {
+    let mut items = Vec::with_capacity(rows.len() * 2);
+    let mut glyph_runs: Vec<Vec<super::PlacedGlyph>> = Vec::with_capacity(rows.len());
+    let mut offsets = Vec::with_capacity(rows.len());
+    let mut cursor = 0.0;
+    // The previous line's baseline and depth, in stack coordinates.
+    let mut previous: Option<(f64, f64)> = None;
+    let mut last_depth = 0.0;
+    for node in rows {
+        let metrics = node.tree.metrics();
+        let top = match previous {
+            Some((baseline, depth)) if leading_em > 0.0 => {
+                let advance = add(
+                    add(
+                        (crate::mathjax::LINE_MIN_DEPTH * size).max(depth),
+                        leading_em * size,
+                    )?,
+                    (crate::mathjax::LINE_MIN_HEIGHT * size).max(metrics.height()),
+                )?;
+                subtract(add(baseline, advance)?, metrics.height())?
+            }
+            _ => cursor,
+        };
+        let gap = subtract(top, cursor)?;
+        if gap > 0.0 {
+            items.push(StackItem::Kern(Kern::new(gap)?));
+        }
+        offsets.push(top);
+        cursor = add(top, metrics.total_height())?;
+        previous = Some((add(top, metrics.height())?, metrics.depth()));
+        last_depth = metrics.depth();
+        items.push(StackItem::Box(node.tree));
+        glyph_runs.push(node.glyphs);
     }
-    let baseline = subtract(
-        before,
-        trees.last().map_or(0.0, |tree| tree.metrics().depth()),
-    )?;
+    let baseline = subtract(cursor, last_depth)?;
     let tree = BoxTree::vbox(items, baseline)?;
     let mut glyphs = Vec::new();
     for (run, offset) in glyph_runs.into_iter().zip(offsets) {
@@ -127,7 +171,7 @@ pub(super) fn lined<'a>(
             glyphs.push(glyph);
         }
     }
-    Ok(Some(Node {
+    Ok(Node {
         tree,
         glyphs,
         operator: None,
@@ -143,7 +187,122 @@ pub(super) fn lined<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
-    }))
+    })
+}
+
+/// The width-aware line-breaking path (rs#286, rs#362): lays a root row out
+/// on one line and, when it is wider than `width`, breaks it at MathJax's
+/// break opportunities into stacked line rows. When the row fits, the
+/// result is the ordinary row — byte-identical to a render without a width.
+pub(super) fn break_row<'a>(
+    children: Vec<Node<'a>>,
+    fonts: &mut FontProvider,
+    style: ResolvedStyle,
+    lookahead: Option<TexClass>,
+    fenced: bool,
+    width: f64,
+) -> Result<Node<'a>, LayoutError> {
+    let full = row(children.clone(), fonts, style, lookahead, fenced)?;
+    if full.tree.metrics().width() <= width {
+        return Ok(full);
+    }
+    match break_children(&children, fonts, style, width)? {
+        Some(lines) => stacked(lines, style.font_size_px, crate::mathjax::LINE_LEADING),
+        None => Ok(full),
+    }
+}
+
+/// MathJax 4.1.3's inline break opportunities in a built row: the indices
+/// of the children that open a continuation line. Under its default
+/// `linebreakstyle` (`before`) the break sits before a binary or
+/// relational operator — or an ORD operator with explicit `lspace`/
+/// `rspace` — never on a row's first live child. Only a row's own children
+/// break: nested rows, fractions and scripts are not walked (MathJax's
+/// `markInlineBreaks`).
+fn break_points(children: &[Node<'_>], style: ResolvedStyle) -> Vec<usize> {
+    let live: Vec<usize> = children
+        .iter()
+        .enumerate()
+        .filter(|(_, node)| !node.empty)
+        .map(|(index, _)| index)
+        .collect();
+    let total = live.len();
+    let mut points = Vec::new();
+    for (position, &index) in live.iter().enumerate().skip(1) {
+        let node = &children[index];
+        let Some(text) = node.operator else {
+            continue;
+        };
+        // An inline integral token is MathJax's ordinary identifier (rs#357)
+        // and takes no break.
+        if node.operator_token && super::mathjax_tex::integral_identifier(text, style) {
+            continue;
+        }
+        let class = operator::tex_class(text, operator::form(position, total));
+        let breakable = matches!(class, TexClass::Bin | TexClass::Rel)
+            || (class == TexClass::Ord
+                && (node.left_space.is_some() || node.right_space.is_some()));
+        if breakable && points.last() != Some(&index) {
+            points.push(index);
+        }
+    }
+    points
+}
+
+/// Breaks a built row's children into laid-out lines when the row is wider
+/// than `width`. The children between consecutive break opportunities are
+/// packed greedily: each line takes the longest run of segments that fits
+/// the width, and a single segment wider than the width is a line of its
+/// own (its content overflows). Returns `None` when the row fits or has no
+/// break opportunity.
+fn break_children<'a>(
+    children: &[Node<'a>],
+    fonts: &mut FontProvider,
+    style: ResolvedStyle,
+    width: f64,
+) -> Result<Option<Vec<Node<'a>>>, LayoutError> {
+    let full = row(children.to_vec(), fonts, style, None, false)?;
+    if full.tree.metrics().width() <= width {
+        return Ok(None);
+    }
+    let points = break_points(children, style);
+    if points.is_empty() {
+        return Ok(None);
+    }
+    let mut boundaries = Vec::with_capacity(points.len() + 2);
+    boundaries.push(0);
+    for point in points {
+        if point > 0 && point < children.len() && boundaries.last() != Some(&point) {
+            boundaries.push(point);
+        }
+    }
+    if boundaries.last() != Some(&children.len()) {
+        boundaries.push(children.len());
+    }
+    if boundaries.len() <= 2 {
+        return Ok(None);
+    }
+    let mut lines = Vec::new();
+    let mut current = 0;
+    while current + 1 < boundaries.len() {
+        // The largest end boundary whose row fits the width; the first
+        // segment always closes a line, overflowing when it must.
+        let mut chosen = None;
+        for end in (current + 1..boundaries.len()).rev() {
+            let candidate = children[boundaries[current]..boundaries[end]].to_vec();
+            let laid = row(candidate, fonts, style, None, false)?;
+            if laid.tree.metrics().width() <= width || end == current + 1 {
+                chosen = Some((end, laid));
+                break;
+            }
+        }
+        let Some((end, laid)) = chosen else {
+            break;
+        };
+        lines.push(laid);
+        current = end;
+    }
+    Ok(Some(lines))
 }
 
 /// Clones one built node so it can ride its line.

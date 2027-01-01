@@ -89,6 +89,25 @@ pub fn layout(
     })
 }
 
+/// The available line width when a root row may break (rs#286, rs#362):
+/// under the `mathjax` profile a design naming `line_breaking.width_px`
+/// arms the width-aware path — for inline math when `line_breaking.inline`
+/// is on (its default), and for any display style under the `linebreak`
+/// overflow policy. `scale` and `truncate` act at emission, not here.
+fn line_break_width(fonts: &FontProvider, display: bool) -> Option<f64> {
+    let design = fonts.design();
+    if !design.mathjax() {
+        return None;
+    }
+    let width = design.line_breaking_width_px()?;
+    let enabled = match design.display_overflow() {
+        crate::design::DisplayOverflow::LineBreak => true,
+        crate::design::DisplayOverflow::Overflow => !display && design.line_breaking_inline(),
+        crate::design::DisplayOverflow::Scale | crate::design::DisplayOverflow::Truncate => false,
+    };
+    enabled.then_some(width)
+}
+
 /// The design's whole-render offset: the finished tree translates inside a
 /// box that keeps the baseline distance, the glyphs following.
 fn nudged<'a>(
@@ -618,7 +637,14 @@ fn build_with<'a>(
         | Formula::Padded(children)
         | Formula::Phantom(children) => {
             // An explicit line break splits the row into stacked lines.
-            if let Some(node) = rows::lined(children, fonts, style, budget, depth, path)? {
+            let line_width = if depth == 1 {
+                line_break_width(fonts, style.display)
+            } else {
+                None
+            };
+            if let Some(node) =
+                rows::lined(children, fonts, style, budget, depth, path, line_width)?
+            {
                 return finish(node, background, style.hidden, mathjax);
             }
             // Under the mathjax profile a row's children learn the TeX class
@@ -650,7 +676,11 @@ fn build_with<'a>(
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let mut node = rows::row(children, fonts, style, lookahead, fenced)?;
+            let mut node = match line_width {
+                // The width-aware line-breaking path (rs#286, rs#362).
+                Some(width) => rows::break_row(children, fonts, style, lookahead, fenced, width)?,
+                None => rows::row(children, fonts, style, lookahead, fenced)?,
+            };
             if matches!(formula, Formula::Phantom(_)) {
                 // Retain layout advances while removing glyph and rule ink.
                 node.tree = BoxTree::space(node.tree.metrics());

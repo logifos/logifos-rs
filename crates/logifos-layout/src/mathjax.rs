@@ -94,6 +94,16 @@ pub(crate) const DELIMITER_FACTOR: f64 = 0.901;
 /// the content extent.
 pub(crate) const DELIMITER_SHORTFALL: f64 = 0.3;
 
+/// MathJax's `linebreaks.lineleading` default, in em: the vertical gap
+/// between stacked line boxes in its line-breaking layout.
+pub(crate) const LINE_LEADING: f64 = 0.2;
+
+/// MathJax's minimum line-box ascender and descender, in em: a stacked line
+/// box is at least 0.75 em above and 0.25 em below its baseline
+/// (`computeLinebreakBBox`: `max(.25, d)` and `max(.75, h)`).
+pub(crate) const LINE_MIN_HEIGHT: f64 = 0.75;
+pub(crate) const LINE_MIN_DEPTH: f64 = 0.25;
+
 /// The extender's stretch factor in MathJax's `addExtV`: the scaled
 /// extender glyph's ink is `EXTENDER_STRETCH` times the gap it fills,
 /// centred (the excess is clipped by the inner SVG viewport).

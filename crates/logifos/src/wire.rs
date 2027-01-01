@@ -179,6 +179,8 @@ fn design(options: &Value) -> Result<DesignOptions> {
             "structures",
             "explorer",
             "profile",
+            "line_breaking",
+            "display_overflow",
         ],
         "/options/design",
         "UNKNOWN_OPTION",
@@ -204,6 +206,54 @@ fn design(options: &Value) -> Result<DesignOptions> {
             "mathjax" => logifos_layout::design::Profile::Mathjax,
             _ => return Err(invalid(path)),
         });
+    }
+    // The width-aware line-breaking design (rs#286, rs#362): the available
+    // line width and MathJax's `linebreaks.inline` flag. The break rules are
+    // MathJax's, so the block requires the `mathjax` profile.
+    if let Some(line_breaking) = map.get("line_breaking") {
+        let path = "/options/design/line_breaking";
+        let inner = object(line_breaking, path)?;
+        closed(inner, &["width_px", "inline"], path, "UNKNOWN_OPTION")?;
+        if !result.design.mathjax() {
+            return Err(invalid(path));
+        }
+        let width_path = "/options/design/line_breaking/width_px";
+        let width = inner
+            .get("width_px")
+            .and_then(Value::as_f64)
+            .ok_or_else(|| invalid(width_path))?;
+        let inline = match inner.get("inline") {
+            Some(value) => Some(
+                value
+                    .as_bool()
+                    .ok_or_else(|| invalid("/options/design/line_breaking/inline"))?,
+            ),
+            None => None,
+        };
+        result
+            .design
+            .set_line_breaking(width, inline)
+            .map_err(|_| invalid(width_path))?;
+    }
+    // MathJax's `output.displayOverflow`: what a formula wider than the
+    // available width does. `overflow` is the default natural width; the
+    // other policies need the `mathjax` profile and a width to resolve
+    // against.
+    if let Some(overflow) = map.get("display_overflow") {
+        let path = "/options/design/display_overflow";
+        let policy = match overflow.as_str().ok_or_else(|| invalid(path))? {
+            "overflow" => logifos_layout::design::DisplayOverflow::Overflow,
+            "scale" => logifos_layout::design::DisplayOverflow::Scale,
+            "truncate" => logifos_layout::design::DisplayOverflow::Truncate,
+            "linebreak" => logifos_layout::design::DisplayOverflow::LineBreak,
+            _ => return Err(invalid(path)),
+        };
+        if policy != logifos_layout::design::DisplayOverflow::Overflow
+            && (!result.design.mathjax() || result.design.line_breaking_width_px().is_none())
+        {
+            return Err(invalid(path));
+        }
+        result.design.set_display_overflow(policy);
     }
     let mut axis_named = false;
     if let Some(constants) = map.get("math_constants") {
@@ -1073,6 +1123,22 @@ fn render_formula(
                 font_size_px * logifos_svg::MATHJAX_MIN_VIEWBOX_EM
             } else {
                 0.0
+            },
+            // The display-overflow policy acts at emission (rs#362): scale
+            // shrinks the document to the width, truncate clips it there;
+            // linebreak broke the layout already and overflow is the
+            // natural width.
+            fit_width_px: match design.design.display_overflow() {
+                logifos_layout::design::DisplayOverflow::Scale => {
+                    design.design.line_breaking_width_px()
+                }
+                _ => None,
+            },
+            clip_width_px: match design.design.display_overflow() {
+                logifos_layout::design::DisplayOverflow::Truncate => {
+                    design.design.line_breaking_width_px()
+                }
+                _ => None,
             },
         },
     )
