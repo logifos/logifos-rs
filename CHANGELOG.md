@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+The `mathjax` profile's token pass no longer marks a long `<mo>` spelling
+(over 16 bytes without whitespace) as an operator token (rs#408): the
+layout's operator gate refuses such a spelling with `RESOURCE_LIMIT`, so
+the source pass leaves it as the conversion's plain Symbol and it renders
+as symbol text as it did before the pass. `<mo
+stretchy="true">&DoubleVerticalBar;</mo>` and the `RenderMathMLOperator`
+row render again, returning the six webkit-mathml documents receipt-20
+newly refused.
+
 Under the `mathjax` profile the script and fraction residuals take
 MathJax 4.1.3's rules (rs#360):
 
