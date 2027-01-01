@@ -905,6 +905,13 @@ fn operator_text(class: &str) -> Option<&'static str> {
     hand_operator_text(class).or_else(|| lookup_sorted(crate::operator_wire::OPERATOR_TEXTS, class))
 }
 
+/// The plurimath symbol class the wire's operator table gives `text`, when
+/// the table knows it: the class name the conversion's model carries for
+/// the spelling (a source pass's token alignment).
+pub fn operator_class_name(text: &str) -> Option<&'static str> {
+    operator_class(text)
+}
+
 /// Whether `text` names a Core dictionary large operator in some form: a
 /// large operator is an operator token even when plurimath's symbol table
 /// carries it as a generic Symbol (the finite-part integral U+2A0D has no
@@ -1798,11 +1805,18 @@ fn decode_node(
                 return Ok(Formula::Operator("mod".to_owned()));
             }
             closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
-            let mut nodes = vec![Formula::Operator("mod".to_owned())];
-            for parameter in ["parameter_one", "parameter_two"] {
-                if let Some(node) = optional_node(fields, parameter, &fields_path, depth, budget)? {
-                    nodes.push(node);
-                }
+            // The source's word order: plurimath's own MathML writer emits
+            // `parameter_one`, `<mi>mod</mi>`, `parameter_two`
+            // (`mod_xml`), so the left operand precedes the operator word.
+            let mut nodes = Vec::new();
+            if let Some(node) = optional_node(fields, "parameter_one", &fields_path, depth, budget)?
+            {
+                nodes.push(node);
+            }
+            nodes.push(Formula::Operator("mod".to_owned()));
+            if let Some(node) = optional_node(fields, "parameter_two", &fields_path, depth, budget)?
+            {
+                nodes.push(node);
             }
             Ok(Formula::Sequence(nodes))
         }
@@ -1954,9 +1968,10 @@ fn decode_node(
         }
         "Math::Symbols::Symbol" => {
             closed(fields, &["value", "options"], &fields_path)?;
-            let text = match required(fields, "value", &fields_path)? {
-                // An empty token paints nothing: an empty row.
-                Value::Null => return Ok(Formula::Sequence(Vec::new())),
+            let value = required(fields, "value", &fields_path)?;
+            let empty = value.is_null();
+            let text = match value {
+                Value::Null => String::new(),
                 Value::String(text) => crate::text_wire::resolve(text),
                 _ => {
                     return Err(refusal(
@@ -1968,8 +1983,12 @@ fn decode_node(
             // Additional information refuses even when null; a Symbol with
             // no options at all stays plurimath's plain symbol. The options
             // map carries the operator marker (rs#155c) and the authored
-            // lspace/rspace hints, which cross as presentation style.
+            // lspace/rspace hints, which cross as presentation style. An
+            // empty token with no options paints nothing: an empty row; an
+            // empty one with options keeps its hints (rs#359), so MathJax's
+            // explicit zero spacing still breaks the row's class chain.
             let options = match fields.get("options") {
+                None if empty => return Ok(Formula::Sequence(Vec::new())),
                 None => return Ok(symbol_token(text)),
                 Some(Value::Null) => {
                     return Err(refusal(

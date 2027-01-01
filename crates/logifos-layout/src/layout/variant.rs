@@ -74,12 +74,31 @@ fn blocks(variant: MathVariant) -> Option<Blocks> {
     }
 }
 
-pub(super) fn map(character: char, variant: MathVariant) -> char {
+pub(super) fn map(character: char, variant: MathVariant, mathjax: bool) -> char {
     let Some(blocks) = blocks(variant) else {
         return character;
     };
     if let Some(&(_, mapped)) = blocks.holes.iter().find(|(from, _)| *from == character) {
         return mapped;
+    }
+    // MathJax's variant tables give the Greek symbol characters the slots
+    // Unicode reserves after the Greek blocks (rs#359): the partial
+    // differential and the symbol variants of epsilon, theta, kappa, phi,
+    // rho and pi in the small-Greek block, capital theta symbol and nabla
+    // in the capital block. A variant without Greek letters leaves them as
+    // written (the font data has no sans-serif or script Greek).
+    if mathjax {
+        if let Some((capital, offset)) = greek_symbol_slot(character) {
+            if blocks.greek != 0 {
+                let base = if capital {
+                    blocks.greek
+                } else {
+                    blocks.greek + 26
+                };
+                return char::from_u32(base + offset).unwrap_or(character);
+            }
+            return character;
+        }
     }
     let code = character as u32;
     let mapped = match character {
@@ -95,21 +114,70 @@ pub(super) fn map(character: char, variant: MathVariant) -> char {
     char::from_u32(mapped).unwrap_or(character)
 }
 
+/// The Greek symbol characters MathJax's variant tables carry: the block
+/// slot (capital or small) and the offset in that block.
+fn greek_symbol_slot(character: char) -> Option<(bool, u32)> {
+    Some(match character {
+        '\u{03f4}' => (true, 17),
+        '\u{2207}' => (true, 25),
+        '\u{2202}' => (false, 25),
+        '\u{03f5}' => (false, 26),
+        '\u{03d1}' => (false, 27),
+        '\u{03f0}' => (false, 28),
+        '\u{03d5}' => (false, 29),
+        '\u{03f1}' => (false, 30),
+        '\u{03d6}' => (false, 31),
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn maps_with_the_block_exceptions() {
-        assert_eq!(map('A', MathVariant::Bold), '\u{1d400}');
-        assert_eq!(map('z', MathVariant::Monospace), '\u{1d6a3}');
-        assert_eq!(map('h', MathVariant::Italic), '\u{210e}');
-        assert_eq!(map('R', MathVariant::DoubleStruck), '\u{211d}');
-        assert_eq!(map('7', MathVariant::DoubleStruck), '\u{1d7df}');
-        assert_eq!(map('7', MathVariant::Italic), '7');
-        assert_eq!(map('\u{3b1}', MathVariant::Bold), '\u{1d6c2}');
-        assert_eq!(map('\u{3a9}', MathVariant::Italic), '\u{1d6fa}');
-        assert_eq!(map('x', MathVariant::Normal), 'x');
-        assert_eq!(map('+', MathVariant::Bold), '+');
+        assert_eq!(map('A', MathVariant::Bold, false), '\u{1d400}');
+        assert_eq!(map('z', MathVariant::Monospace, false), '\u{1d6a3}');
+        assert_eq!(map('h', MathVariant::Italic, false), '\u{210e}');
+        assert_eq!(map('R', MathVariant::DoubleStruck, false), '\u{211d}');
+        assert_eq!(map('7', MathVariant::DoubleStruck, false), '\u{1d7df}');
+        assert_eq!(map('7', MathVariant::Italic, false), '7');
+        assert_eq!(map('\u{3b1}', MathVariant::Bold, false), '\u{1d6c2}');
+        assert_eq!(map('\u{3a9}', MathVariant::Italic, false), '\u{1d6fa}');
+        assert_eq!(map('x', MathVariant::Normal, false), 'x');
+        assert_eq!(map('+', MathVariant::Bold, false), '+');
+    }
+
+    #[test]
+    fn the_mathjax_profile_maps_the_greek_symbol_slots() {
+        // The Greek symbol characters occupy the slots Unicode reserves
+        // after the Greek blocks, per variant (MathJax's variant tables).
+        assert_eq!(map('\u{2202}', MathVariant::Italic, true), '\u{1d715}');
+        assert_eq!(map('\u{2207}', MathVariant::Italic, true), '\u{1d6fb}');
+        assert_eq!(map('\u{03f5}', MathVariant::Italic, true), '\u{1d716}');
+        assert_eq!(map('\u{03d1}', MathVariant::Italic, true), '\u{1d717}');
+        assert_eq!(map('\u{03f0}', MathVariant::Italic, true), '\u{1d718}');
+        assert_eq!(map('\u{03d5}', MathVariant::Italic, true), '\u{1d719}');
+        assert_eq!(map('\u{03f1}', MathVariant::Italic, true), '\u{1d71a}');
+        assert_eq!(map('\u{03d6}', MathVariant::Italic, true), '\u{1d71b}');
+        assert_eq!(map('\u{03f4}', MathVariant::Italic, true), '\u{1d6f3}');
+        assert_eq!(map('\u{2202}', MathVariant::Bold, true), '\u{1d6db}');
+        assert_eq!(map('\u{03f4}', MathVariant::Bold, true), '\u{1d6b9}');
+        assert_eq!(map('\u{2207}', MathVariant::Bold, true), '\u{1d6c1}');
+        assert_eq!(map('\u{2202}', MathVariant::BoldItalic, true), '\u{1d74f}');
+        assert_eq!(map('\u{03f4}', MathVariant::BoldItalic, true), '\u{1d72d}');
+        assert_eq!(
+            map('\u{03d6}', MathVariant::SansSerifBoldItalic, true),
+            '\u{1d7c9}'
+        );
+        assert_eq!(
+            map('\u{03d6}', MathVariant::BoldSansSerif, true),
+            '\u{1d78f}'
+        );
+        // A variant with no Greek block leaves the symbol as written, and
+        // the default profile keeps its historical mapping.
+        assert_eq!(map('\u{2202}', MathVariant::Monospace, true), '\u{2202}');
+        assert_eq!(map('\u{2202}', MathVariant::Italic, false), '\u{2202}');
     }
 }

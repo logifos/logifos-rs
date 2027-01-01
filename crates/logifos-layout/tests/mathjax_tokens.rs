@@ -63,15 +63,15 @@ fn symbol(text: &str) -> Formula {
 }
 
 #[test]
-fn an_inline_integral_sign_is_an_identifier_atom() {
+fn an_integral_mi_is_an_identifier_and_an_integral_mo_an_operator() {
     let Some((bytes, digest)) = stix() else {
         return;
     };
-    // The face's uni222B advance is 0.684 em; the inline integral is
-    // MathJax's single-character `<mi>∫</mi>`: no operator spacing and no
-    // axis-centred large-operator box.
+    // `<mi>∫</mi>` is MathJax's single-character identifier: the face's
+    // uni222B advance (0.684 em), the natural ink box (0.727 / 0.226 em),
+    // no operator spacing and no display large-operator growth.
     let mut fonts = provider(&bytes, &digest);
-    let laid = layout(&operator("∫"), &mut fonts, options(false)).unwrap();
+    let laid = layout(&symbol("∫"), &mut fonts, options(false)).unwrap();
     close_enough(laid.tree.metrics().width(), 0.684 * FS);
     close_enough(laid.tree.metrics().height(), 0.727 * FS);
     close_enough(laid.tree.metrics().depth(), 0.226 * FS);
@@ -79,7 +79,7 @@ fn an_inline_integral_sign_is_an_identifier_atom() {
     // `∫ x`: Ord → Ord, no thin space (MathJax's canon: x at 684 units).
     let mut fonts = provider(&bytes, &digest);
     let laid = layout(
-        &Formula::Sequence(vec![operator("∫"), symbol("x")]),
+        &Formula::Sequence(vec![symbol("∫"), symbol("x")]),
         &mut fonts,
         options(false),
     )
@@ -87,8 +87,46 @@ fn an_inline_integral_sign_is_an_identifier_atom() {
     close_enough(laid.tree.metrics().width(), (0.684 + 0.559) * FS);
     close_enough(laid.glyphs[1].origin.x(), 0.684 * FS);
 
-    // Display style keeps the large-operator token: the `.dsp` variant
-    // (advance 1.032 em).
+    // Display style keeps the `<mi>` identifier's natural box.
+    let mut fonts = provider(&bytes, &digest);
+    let laid = layout(&symbol("∫"), &mut fonts, options(true)).unwrap();
+    close_enough(laid.tree.metrics().width(), 0.684 * FS);
+
+    // `<mo>∫</mo>` is the operator token: inline it centres on the 0.25 em
+    // axis ((0.727 + 0.226) / 2 ± 0.25) and takes the Op spacing, and
+    // display style grows it to the `.dsp` variant (advance 1.032 em).
+    let mut fonts = provider(&bytes, &digest);
+    let laid = layout(&operator("∫"), &mut fonts, options(false)).unwrap();
+    close_enough(laid.tree.metrics().width(), 0.684 * FS);
+    close_enough(
+        laid.tree.metrics().height(),
+        (0.727 + 0.226) / 2.0 * FS + 0.25 * FS,
+    );
+    close_enough(
+        laid.tree.metrics().depth(),
+        (0.727 + 0.226) / 2.0 * FS - 0.25 * FS,
+    );
+    close_enough(laid.glyphs[0].origin.y(), 0.727 * FS);
+
+    // `x ∫ y`: Op → the thin space on each side (MathJax canon: ∫ at
+    // 725.7 units, y at 1576.3, width 2086.3).
+    let mut fonts = provider(&bytes, &digest);
+    let laid = layout(
+        &Formula::Sequence(vec![symbol("x"), operator("∫"), symbol("y")]),
+        &mut fonts,
+        options(false),
+    )
+    .unwrap();
+    close_enough(laid.glyphs[1].origin.x(), (0.559 + 3.0 / 18.0) * FS);
+    close_enough(
+        laid.glyphs[2].origin.x(),
+        (0.559 + 3.0 / 18.0 + 0.684 + 3.0 / 18.0) * FS,
+    );
+    close_enough(
+        laid.tree.metrics().width(),
+        (0.559 + 3.0 / 18.0 + 0.684 + 3.0 / 18.0 + 0.51) * FS,
+    );
+
     let mut fonts = provider(&bytes, &digest);
     let laid = layout(&operator("∫"), &mut fonts, options(true)).unwrap();
     close_enough(laid.tree.metrics().width(), 1.032 * FS);
@@ -103,7 +141,7 @@ fn an_operator_name_before_a_relation_turns_ord_across_the_row() {
     // <mi>sin</mi></mrow><mo>=</mo><mi>cos</mi></mrow>`. MathJax's inner
     // row's `sin` (autoOP) is turned Ord by the outer `=`, and the integral
     // mi is Ord, so ∫ and sin sit adjacent (sin at 684 units = 0.684 em).
-    let int = Formula::Sequence(vec![operator("∫")]);
+    let int = symbol("∫");
     let sin = Formula::Sequence(vec![symbol("sin")]);
     let cos = Formula::Sequence(vec![symbol("cos")]);
     let inner = Formula::Sequence(vec![int, sin]);

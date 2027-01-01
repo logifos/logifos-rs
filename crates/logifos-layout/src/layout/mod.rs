@@ -156,6 +156,7 @@ fn nudged<'a>(
         max_size_percent: node.max_size_percent,
         symmetric: node.symmetric,
         operator_token: node.operator_token,
+        trailing_break: node.trailing_break,
     })
 }
 
@@ -209,6 +210,10 @@ struct Node<'a> {
     /// embellished node inherits its base's `operator` text but not this
     /// flag — its class is the core's, not the token's.
     operator_token: bool,
+    /// Whether the node (a row) ends with a node whose `setTeXclass` returns
+    /// null — an operator with explicit spacing or an empty operator with
+    /// one — so the enclosing row applies no TeX spacing after it (rs#359).
+    trailing_break: bool,
 }
 
 struct Budget {
@@ -926,6 +931,7 @@ fn build_construct<'a>(
                 max_size_percent: None,
                 symmetric: None,
                 operator_token: false,
+                trailing_break: false,
                 tree: BoxTree::space(crate::Metrics::new(px(width), px(height), px(depth))?),
                 glyphs: Vec::new(),
                 operator: None,
@@ -940,8 +946,22 @@ fn build_construct<'a>(
         } => {
             // Core 3.2.3: the literal renders as its quote characters around
             // the exact text; the default quote is the quotation mark.
-            let left = left_quote.as_deref().unwrap_or("\"");
-            let right = right_quote.as_deref().unwrap_or("\"");
+            // MathJax's ms output rewrites the default `"` quotes to the
+            // curly quotes unless the variant is monospace (rs#359).
+            let mathjax = fonts.design().mathjax();
+            let monospace = style.variant == Some(logifos_model::MathVariant::Monospace);
+            let default_left = if mathjax && !monospace {
+                "\u{201c}"
+            } else {
+                "\""
+            };
+            let default_right = if mathjax && !monospace {
+                "\u{201d}"
+            } else {
+                "\""
+            };
+            let left = left_quote.as_deref().unwrap_or(default_left);
+            let right = right_quote.as_deref().unwrap_or(default_right);
             let mut rendered = String::with_capacity(left.len() + text.len() + right.len());
             rendered.push_str(left);
             rendered.push_str(text);
@@ -997,7 +1017,7 @@ fn build_construct<'a>(
             // inside is symbol text on the wire, and the boundary renders
             // it as such; the native stages lay it out the same way, so the
             // two paths give one render.
-            if operator::is_symbol_text(text) {
+            if operator::is_symbol_text(text) && !fonts.design().mathjax() {
                 token::token(text, None, fonts, style, budget, path)
             } else {
                 token::token(text, Some(text), fonts, style, budget, path)

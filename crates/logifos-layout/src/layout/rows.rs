@@ -42,6 +42,7 @@ pub(super) fn stack(parts: Vec<(Node<'_>, f64, f64)>) -> Result<Node<'_>, Layout
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     })
 }
 
@@ -187,6 +188,7 @@ fn stacked<'a>(rows: Vec<Node<'a>>, size: f64, leading_em: f64) -> Result<Node<'
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     })
 }
 
@@ -219,7 +221,7 @@ pub(super) fn break_row<'a>(
 /// `rspace` — never on a row's first live child. Only a row's own children
 /// break: nested rows, fractions and scripts are not walked (MathJax's
 /// `markInlineBreaks`).
-fn break_points(children: &[Node<'_>], style: ResolvedStyle) -> Vec<usize> {
+fn break_points(children: &[Node<'_>]) -> Vec<usize> {
     let live: Vec<usize> = children
         .iter()
         .enumerate()
@@ -233,11 +235,6 @@ fn break_points(children: &[Node<'_>], style: ResolvedStyle) -> Vec<usize> {
         let Some(text) = node.operator else {
             continue;
         };
-        // An inline integral token is MathJax's ordinary identifier (rs#357)
-        // and takes no break.
-        if node.operator_token && super::mathjax_tex::integral_identifier(text, style) {
-            continue;
-        }
         let class = operator::tex_class(text, operator::form(position, total));
         let breakable = matches!(class, TexClass::Bin | TexClass::Rel)
             || (class == TexClass::Ord
@@ -265,7 +262,7 @@ fn break_children<'a>(
     if full.tree.metrics().width() <= width {
         return Ok(None);
     }
-    let points = break_points(children, style);
+    let points = break_points(children);
     if points.is_empty() {
         return Ok(None);
     }
@@ -326,13 +323,19 @@ pub(super) fn row<'a>(
     // (`texClass` INNER, its children spaced from a cleared previous
     // class). The caller derives the test from the row's Formula (`rs#359`).
     let mathjax_inner = mathjax && fenced;
+    // The row's fence children: the default profile reads the Core fence
+    // spellings; under the mathjax profile a fence is the operator
+    // dictionary's `fence` and `stretchy` flags for the child's positional
+    // form, so an infix `|` (the dictionary's neutral Ord) is not a fence
+    // and keeps its natural glyph and spacing (rs#359).
+    let fences = row_fences(&children, mathjax);
     // Core 3.3.1.1: the fences (stretchy operators with block stretch axis)
     // re-lay at the other children's ink extents; with only fences present
     // the constraint is (0, 0).
     let mut ink_ascent = 0.0f64;
     let mut ink_descent = 0.0f64;
-    for node in &children {
-        if node.operator.is_some_and(operator::is_fence) && !node.stretchy_fixed {
+    for (index, node) in children.iter().enumerate() {
+        if fences[index] && !node.stretchy_fixed {
             continue;
         }
         ink_ascent = ink_ascent.max(super::baseline::ink_ascent(&node.tree));
@@ -346,21 +349,22 @@ pub(super) fn row<'a>(
     // live child takes the box extents of its non-fence children (all
     // children when every live child is a fence).
     let mathjax_target = if mathjax {
-        Some(mathjax_fence_target(&children))
+        Some(mathjax_fence_target(&children, &fences))
     } else {
         None
     };
     let children = children
         .into_iter()
-        .map(|node| {
+        .enumerate()
+        .map(|(index, node)| {
             if let Some(target) = mathjax_target {
-                if node.operator.is_some_and(operator::is_fence) {
+                if fences[index] {
                     return mathjax_fence_node(node, target, fonts, style);
                 }
             }
             match node
                 .operator
-                .filter(|t| operator::is_fence(t) && !node.stretchy_fixed)
+                .filter(|_| fences[index] && !mathjax && !node.stretchy_fixed)
             {
                 Some(text) => {
                     let color = node.glyphs.first().and_then(|glyph| glyph.color);
@@ -479,17 +483,6 @@ pub(super) fn row<'a>(
         for (pos, &i) in live.iter().enumerate() {
             let node = &children[i];
             tex_classes[i] = match node.operator {
-                // An inline integral token is MathJax's single-character
-                // `<mi>`, an ordinary identifier atom (rs#357). A scripted
-                // operator node inherits the base's operator text but is not
-                // a bare token: it keeps the operator class (MathJax's
-                // MmlMo integral is OP).
-                Some(text)
-                    if node.operator_token
-                        && super::mathjax_tex::integral_identifier(text, style) =>
-                {
-                    (TexClass::Ord, false)
-                }
                 Some(text) => (operator::tex_class(text, operator::form(pos, total)), false),
                 None => (node.tex_class, node.auto_op),
             };
@@ -537,6 +530,12 @@ pub(super) fn row<'a>(
             }
             tex_classes[i].0 = class;
             prev = Some(i);
+            if node.trailing_break {
+                // A nested row whose last atom has explicit spacing returns
+                // null to the parent (MmlMo.setTeXclass): the next atom
+                // sees no previous class.
+                prev = None;
+            }
         }
         // The atom after this row in the enclosing row adjusts the row's
         // trailing token the way MathJax's setTeXclass threads the last
@@ -548,6 +547,7 @@ pub(super) fn row<'a>(
                 .iter()
                 .enumerate()
                 .any(|(offset, node)| node.empty && explicit_space[last + 1 + offset])
+                || children[last].trailing_break
         });
         if let (Some(next), Some(&last)) = (lookahead, live.last()) {
             if !explicit_space[last] && !trailing_break {
@@ -587,6 +587,24 @@ pub(super) fn row<'a>(
     let mut prev_embellished_r = 0.0f64;
     let spacing = fonts.design().spacing();
     let children_len = children.len();
+    // Whether the row's last atom returns null to its parent: an operator
+    // with explicit spacing (or an empty one) returns null from
+    // MmlMo.setTeXclass, breaking the enclosing row's class chain (rs#359).
+    let returns_null = if mathjax {
+        let mut null = false;
+        for (i, child) in children.iter().enumerate() {
+            if child.empty {
+                if explicit_space[i] {
+                    null = true;
+                }
+                continue;
+            }
+            null = explicit_space[i] || child.trailing_break;
+        }
+        null
+    } else {
+        false
+    };
     let mut parts = Vec::new();
     for (i, node) in children.into_iter().enumerate() {
         let (lead, trail) = if mathjax {
@@ -682,7 +700,7 @@ pub(super) fn row<'a>(
             previous_italic = node.italic;
             index += 1;
             if mathjax {
-                prev_live_class = if explicit_space[i] {
+                prev_live_class = if explicit_space[i] || node.trailing_break {
                     None
                 } else {
                     Some(tex_classes[i].0)
@@ -706,6 +724,7 @@ pub(super) fn row<'a>(
     let mut node = stack(parts)?;
     node.operator = core;
     node.operator_token = core_token;
+    node.trailing_break = returns_null;
     node.operator_font_size_px = core_style;
     node.right_space = core_space;
     if mathjax && core.is_some() {
@@ -775,6 +794,7 @@ fn center_on_axis<'a>(
         max_size_percent: node.max_size_percent,
         symmetric: node.symmetric,
         operator_token: node.operator_token,
+        trailing_break: node.trailing_break,
     })
 }
 
@@ -783,13 +803,13 @@ fn center_on_axis<'a>(
 /// fences and there are more than one), in CSS pixels; a row with one live
 /// child stretches its fence to nothing, so the fence takes its natural
 /// variant centred on the axis.
-fn mathjax_fence_target(children: &[Node<'_>]) -> (f64, f64) {
-    let stretchy =
-        |node: &Node<'_>| node.operator.is_some_and(operator::is_fence) && !node.stretchy_fixed;
+fn mathjax_fence_target(children: &[Node<'_>], fences: &[bool]) -> (f64, f64) {
+    let stretchy = |index: usize| fences[index] && !children[index].stretchy_fixed;
     let live = children.iter().filter(|node| !node.empty).count();
     let stretchy_live = children
         .iter()
-        .filter(|node| !node.empty && stretchy(node))
+        .enumerate()
+        .filter(|(index, node)| !node.empty && stretchy(*index))
         .count();
     if live <= 1 || stretchy_live == 0 {
         return (0.0, 0.0);
@@ -797,14 +817,42 @@ fn mathjax_fence_target(children: &[Node<'_>]) -> (f64, f64) {
     let all = stretchy_live == live;
     let mut height = 0.0f64;
     let mut depth = 0.0f64;
-    for node in children {
-        if node.empty || (!all && stretchy(node)) {
+    for (index, node) in children.iter().enumerate() {
+        if node.empty || (!all && stretchy(index)) {
             continue;
         }
         height = height.max(node.tree.metrics().height());
         depth = depth.max(node.tree.metrics().depth());
     }
     (height, depth)
+}
+
+/// Which children of a row are fences for the row's stretch and axis
+/// centring: the Core fence spellings in the default profile, and in the
+/// mathjax profile the operator dictionary's `fence` + `stretchy` flags for
+/// each live child's positional form (rs#359).
+fn row_fences(children: &[Node<'_>], mathjax: bool) -> Vec<bool> {
+    if !mathjax {
+        return children
+            .iter()
+            .map(|node| node.operator.is_some_and(operator::is_fence))
+            .collect();
+    }
+    let total = children.iter().filter(|node| !node.empty).count();
+    let mut position = 0usize;
+    children
+        .iter()
+        .map(|node| {
+            if node.empty {
+                return false;
+            }
+            let form = operator::form(position, total);
+            position += 1;
+            node.operator.is_some_and(|text| {
+                !operator::is_symbol_text(text) && operator::mathjax_fence_stretchy(text, form)
+            })
+        })
+        .collect()
 }
 
 /// One fence child under the mathjax profile: a stretchy fence takes
@@ -816,7 +864,7 @@ fn mathjax_fence_node<'a>(
     fonts: &mut FontProvider,
     style: ResolvedStyle,
 ) -> Result<Node<'a>, LayoutError> {
-    let Some(text) = node.operator.filter(|t| operator::is_fence(t)) else {
+    let Some(text) = node.operator else {
         return Ok(node);
     };
     let size = node.operator_font_size_px.unwrap_or(style.font_size_px);
@@ -861,6 +909,7 @@ fn mathjax_fence_node<'a>(
         max_size_percent: node.max_size_percent,
         symmetric: node.symmetric,
         operator_token: false,
+        trailing_break: false,
     };
     // Invisible embellished operators still stretch and space, but re-layout
     // must not restore their painted output.
@@ -952,6 +1001,7 @@ fn stretched_fence<'a>(
         max_size_percent: None,
         symmetric: None,
         operator_token: false,
+        trailing_break: false,
     })
 }
 

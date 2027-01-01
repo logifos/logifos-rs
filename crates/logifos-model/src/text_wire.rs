@@ -120,6 +120,28 @@ pub(crate) fn resolve(value: &str) -> String {
     decode_entities(&tokens(value))
 }
 
+/// A wire token string resolved to the characters it displays, with the
+/// MathML token whitespace processing applied: the spelling a source pass
+/// compares and the layout draws.
+pub fn token_display_text(value: &str) -> String {
+    collapse_token_text(&resolve(value))
+}
+
+/// Encodes displayed token text the way the wire carries non-ASCII
+/// characters (a numeric character reference for anything outside printable
+/// ASCII, plus the XML-significant characters).
+pub fn encode_token_text(text: &str) -> String {
+    let mut encoded = String::with_capacity(text.len());
+    for character in text.chars() {
+        if !(' '..='~').contains(&character) || "<>'\"&".contains(character) {
+            encoded.push_str(&format!("&#x{:x};", character as u32));
+        } else {
+            encoded.push(character);
+        }
+    }
+    encoded
+}
+
 /// MathML Core's token whitespace processing: variation selectors drop,
 /// whitespace runs collapse to one space, and boundary whitespace drops.
 /// A token keeps its source bytes in the model; display folds them with

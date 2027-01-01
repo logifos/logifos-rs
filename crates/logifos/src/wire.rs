@@ -926,6 +926,7 @@ fn parse_source(source: &str, format: &str, mathjax: bool) -> Result<Value> {
         crate::api::apply_mathjax_display(source, &mut model);
         crate::api::apply_mathjax_tables(source, &mut model);
         crate::api::apply_mathjax_limits(source, &mut model);
+        crate::api::apply_mathjax_tokens(source, &mut model);
     }
     Ok(json!({"model": model, "formula_contract": formula_contract_value()}))
 }
