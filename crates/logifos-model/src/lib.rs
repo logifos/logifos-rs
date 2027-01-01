@@ -406,32 +406,31 @@ impl PaddedExtent {
         let relative = trimmed.starts_with('+') || trimmed.starts_with('-');
         let word = PaddedDimension::find(trimmed);
         // The authored number: `[-+]?(?:\.\d+|\d+(?:\.\d*)?)`, at the start.
+        // A sign may precede a bare fraction (`-.25`), as MathJax's regex
+        // reads it (rs#361).
         let bytes = trimmed.as_bytes();
+        let sign = usize::from(matches!(bytes.first(), Some(&b'+') | Some(&b'-')));
         let mut index = 0;
-        if index < bytes.len() && (bytes[index] == b'+' || bytes[index] == b'-') {
-            index += 1;
+        let mut integer_end = sign;
+        while integer_end < bytes.len() && bytes[integer_end].is_ascii_digit() {
+            integer_end += 1;
         }
-        let integer_start = index;
-        while index < bytes.len() && bytes[index].is_ascii_digit() {
-            index += 1;
-        }
-        if index == integer_start {
-            // No integer part: a leading `.` needs at least one digit.
-            index = 0;
+        if integer_end > sign {
+            index = integer_end;
             if index < bytes.len() && bytes[index] == b'.' {
                 index += 1;
-                let fraction_start = index;
                 while index < bytes.len() && bytes[index].is_ascii_digit() {
                     index += 1;
                 }
-                if index == fraction_start {
-                    index = 0;
-                }
             }
-        } else if index < bytes.len() && bytes[index] == b'.' {
-            index += 1;
-            while index < bytes.len() && bytes[index].is_ascii_digit() {
-                index += 1;
+        } else if bytes.get(sign) == Some(&b'.') {
+            // No integer part: a leading `.` needs at least one digit.
+            let mut fraction_end = sign + 1;
+            while fraction_end < bytes.len() && bytes[fraction_end].is_ascii_digit() {
+                fraction_end += 1;
+            }
+            if fraction_end > sign + 1 {
+                index = fraction_end;
             }
         }
         let (number, after) = if index > 0 {

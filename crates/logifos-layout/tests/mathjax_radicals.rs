@@ -184,3 +184,49 @@ fn assembles_the_surd_like_mathjax() {
         .fold(f64::NEG_INFINITY, f64::max);
     close_enough(top, 0.650 * FS * scale);
 }
+
+/// MathJax's radicand bbox width carries the trailing token's italic
+/// correction: upright f (advance 0.307 em, ic 0.072 em) makes the msqrt
+/// 1.208 em wide (surd 0.829 plus 0.379) with a 0.379 em overbar, where the
+/// bare advance would give 1.136 (rs#361).
+#[test]
+fn the_radicand_italic_correction_widens_the_radical() {
+    let Some((bytes, digest)) = stix() else {
+        return;
+    };
+    fn has_rule(tree: &logifos_layout::BoxTree, width: f64) -> bool {
+        (tree.kind() == logifos_layout::BoxKind::Rule
+            && (tree.metrics().width() - width).abs() < 1e-6)
+            || tree
+                .children()
+                .iter()
+                .any(|child| has_rule(child.node(), width))
+    }
+    let radicand = Formula::Styled {
+        style: logifos_model::PresentationStyle {
+            math_variant: Some(logifos_model::MathVariant::Normal),
+            ..Default::default()
+        },
+        content: Box::new(Formula::Symbol("f".into())),
+    };
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let laid = layout(
+        &Formula::Sqrt(Box::new(radicand)),
+        &mut fonts,
+        options(false),
+    )
+    .unwrap();
+    // MathJax vector: viewBox 0 -1094.5 1208 1255, overbar width 379.
+    let metrics = laid.tree.metrics();
+    assert!(
+        (metrics.width() / FS - 1.208).abs() < 1.5e-3,
+        "width {}",
+        metrics.width() / FS
+    );
+    assert!(
+        (metrics.total_height() / FS - 1.255).abs() < 1.5e-3,
+        "total height {}",
+        metrics.total_height() / FS
+    );
+    assert!(has_rule(&laid.tree, 0.379 * FS), "overbar width 0.379 em");
+}

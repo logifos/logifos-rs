@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+Under the `mathjax` profile menclose, mpadded, mphantom and the radical
+follow MathJax 4.1.3's residuals (rs#361):
+
+- menclose ports the complete `SvgMenclose` notation table: the filled
+  arrows (`uparrow`, `downarrow`, `leftarrow`, `rightarrow`,
+  `updownarrow`, `leftrightarrow`, and the diagonal `updiagonalarrow`,
+  `northeastarrow`, `southeastarrow`, `northwestarrow`,
+  `southwestarrow`, `northeastsouthwestarrow`,
+  `northwestsoutheastarrow`) with MathJax's arrowhead polygon and
+  extenders, the stroked `phasorangle` polyline with round caps and
+  mitre joins, and `radical` as an msqrt wrapper whose surd extenders
+  combine with any sibling notation. Each notation's `remove` list is
+  MathJax's (including its `downarrow` `verticakstrike` spelling, which
+  removes nothing, and the order-dependent mutual removal of
+  `updiagonalarrow`/`northeastarrow`), the strikes take MathJax's
+  `lineData` offsets (`verticalstrike`/`horizontalstrike` centre through
+  `getOffset`), and the content box width carries the content's trailing
+  italic correction (a `box` around upright `f` spans 0.913 em, not
+  0.841).
+- mpadded resolves MathJax's `dimen` grammar for signed leading-dot
+  extents (`-.25 height`, `-.5em`), includes the content's italic
+  correction in the content box (`width="2width"` over upright `f`
+  doubles 0.379 em), and its wrapper carries no italic correction into
+  the row; its `mathbackground` panel covers the resolved box.
+- mphantom keeps its content's extent and paints none of it — child
+  glyphs, rules and `mathbackground` panels — while its own
+  `mathbackground` panel paints behind the empty footprint; the
+  mathjax-profile background panel spans the wrapper's outer width
+  (trailing italic correction included).
+- The mathjax-profile SVG viewBox clamps both axes to MathJax's
+  `createSVG` minimum extent (0.016 em: 0.288 px at the corpus layout),
+  so a zero-extent box (`<mpadded height="0" depth="0">`) still carries
+  a nonzero viewport.
+- The mathjax-profile radical's overbar and width include the
+  radicand's trailing italic correction.
+
 Receipt-15 (`2027-01-01-conformance-15`, logifos 0.1.19) regenerates the
 scoreboard with the style presentation hints (visibility, mathsize; rs#314),
 the accent/limit/stretchy placement rules (rs#360) and the inline integral

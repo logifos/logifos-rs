@@ -1058,6 +1058,11 @@ fn render_formula(
             aria_label,
             reuse_glyphs: design.design.mathjax(),
             metrics_viewport: design.design.mathjax(),
+            min_extent_px: if design.design.mathjax() {
+                font_size_px * logifos_svg::MATHJAX_MIN_VIEWBOX_EM
+            } else {
+                0.0
+            },
         },
     )
     .map_err(|_| fail("RENDER_FAILED", ""))?;

@@ -374,21 +374,486 @@ fn redundant_notations_are_removed_like_mathjax() {
     assert_eq!(shapes(&repeated).len(), 4);
 }
 
+/// The vertices of every polygon or polyline shape, made absolute in the
+/// enclosure's top-left pixel coordinates.
+fn vertices(rendered: &Layout, kind: BoxKind) -> Vec<Vec<(f64, f64)>> {
+    shapes(rendered)
+        .iter()
+        .filter(|shape| shape.node().kind() == kind)
+        .map(|shape| {
+            let offset = shape.offset();
+            shape
+                .node()
+                .path()
+                .iter()
+                .map(|point| (offset.x() + point.x(), offset.y() + point.y()))
+                .collect()
+        })
+        .collect()
+}
+
+/// The expected vertex list: each point within half a MathJax unit (the
+/// oracle vectors are printed to one decimal).
+#[track_caller]
+fn same_vertices(name: &str, actual: &[(f64, f64)], expected: &[(f64, f64)]) {
+    assert_eq!(actual.len(), expected.len(), "{name}: vertex count");
+    for (index, (got, want)) in actual.iter().zip(expected).enumerate() {
+        assert!(
+            (got.0 - want.0).abs() < 0.6 && (got.1 - want.1).abs() < 0.6,
+            "{name}: vertex {index}: {got:?} vs {want:?}"
+        );
+    }
+}
+
 #[test]
-fn notations_outside_the_port_fall_back_to_the_core_enclosure() {
+fn phasorangle_draws_mathjaxs_stroked_polyline() {
     if skip_unless_font() {
         return;
     }
-    // phasorangle is a MathJax construct this port leaves to the Core
-    // path: its thickness-padded box (0.068 on every side, content at
-    // (0.068, 0.068)) rather than MathJax's [200, 100, 167, 367].
-    expect(
+    // MathJax vector for x: viewBox 0 -679 1026 856; extenders
+    // [p, p/2, p/2 + t, 3p/2 + t] = [200, 100, 167, 367]; path
+    // `M 1026 -143.5 L 46.2 -143.5 L 357.5 645.5` with round caps and
+    // mitre joins.
+    let rendered = expect(
         "phasorangle",
         "phasorangle",
-        0.695,
-        0.547,
-        0.078,
-        0.068,
-        0.068,
+        1.026,
+        0.679,
+        0.177,
+        0.367,
+        0.200,
+    );
+    let drawn = shapes(&rendered);
+    assert_eq!(drawn.len(), 1);
+    assert_eq!(drawn[0].node().kind(), BoxKind::StrokedPolyline);
+    close_enough(drawn[0].node().stroke_width() / FS, 0.067);
+    let angle = 856.0_f64.atan2(1.75 * 200.0);
+    let slope = angle.cos();
+    let expected = [
+        (1026.0, 856.0 - 33.5),
+        (33.5 + slope * 33.5, 856.0 - 33.5),
+        (slope * 856.0 + 33.5, 33.5),
+    ];
+    let polylines = vertices(&rendered, BoxKind::StrokedPolyline);
+    assert_eq!(polylines.len(), 1);
+    same_vertices("phasorangle", &polylines[0], &expected);
+}
+
+#[test]
+fn straight_arrows_draw_mathjaxs_filled_polygons() {
+    if skip_unless_font() {
+        return;
+    }
+    // MathJax vectors for `<mi>x</mi>`: each arrow's viewBox (width,
+    // ascent, depth), content offset (left, top), and filled polygon after
+    // the SVG rotate and the y-flip into the top-left frame.
+    type ArrowVector = (&'static str, f64, f64, f64, f64, f64, &'static [(f64, f64)]);
+    let cases: [ArrowVector; 6] = [
+        (
+            "uparrow",
+            0.559,
+            0.881,
+            0.210,
+            0.0,
+            0.402,
+            &[
+                (279.5, 0.0),
+                (145.5, 335.0),
+                (246.0, 268.0),
+                (246.0, 1091.0),
+                (313.0, 1091.0),
+                (313.0, 268.0),
+                (413.5, 335.0),
+            ],
+        ),
+        (
+            "downarrow",
+            0.559,
+            0.679,
+            0.412,
+            0.0,
+            0.200,
+            &[
+                (279.5, 1091.0),
+                (413.5, 756.0),
+                (313.0, 823.0),
+                (313.0, 0.0),
+                (246.0, 0.0),
+                (246.0, 823.0),
+                (145.5, 756.0),
+            ],
+        ),
+        (
+            "rightarrow",
+            1.161,
+            0.479,
+            0.010,
+            0.200,
+            0.0,
+            &[
+                (1161.0, 244.5),
+                (826.0, 110.5),
+                (893.0, 211.0),
+                (0.0, 211.0),
+                (0.0, 278.0),
+                (893.0, 278.0),
+                (826.0, 378.5),
+            ],
+        ),
+        (
+            "leftarrow",
+            1.161,
+            0.479,
+            0.010,
+            0.402,
+            0.0,
+            &[
+                (0.0, 244.5),
+                (335.0, 378.5),
+                (268.0, 278.0),
+                (1161.0, 278.0),
+                (1161.0, 211.0),
+                (268.0, 211.0),
+                (335.0, 110.5),
+            ],
+        ),
+        (
+            "updownarrow",
+            0.559,
+            0.881,
+            0.412,
+            0.0,
+            0.402,
+            &[
+                (279.5, 1293.0),
+                (413.5, 958.0),
+                (313.0, 1025.0),
+                (313.0, 268.0),
+                (413.5, 335.0),
+                (279.5, 0.0),
+                (145.5, 335.0),
+                (246.0, 268.0),
+                (246.0, 1025.0),
+                (145.5, 958.0),
+            ],
+        ),
+        (
+            "leftrightarrow",
+            1.363,
+            0.479,
+            0.010,
+            0.402,
+            0.0,
+            &[
+                (1363.0, 244.5),
+                (1028.0, 110.5),
+                (1095.0, 211.0),
+                (268.0, 211.0),
+                (335.0, 110.5),
+                (0.0, 244.5),
+                (335.0, 378.5),
+                (268.0, 278.0),
+                (1095.0, 278.0),
+                (1028.0, 378.5),
+            ],
+        ),
+    ];
+    for (notation, width, ascent, depth, left, top, expected) in cases {
+        let rendered = expect(notation, notation, width, ascent, depth, left, top);
+        assert_eq!(shapes(&rendered).len(), 1, "{notation}");
+        let polygons = vertices(&rendered, BoxKind::FilledPolygon);
+        assert_eq!(polygons.len(), 1, "{notation}");
+        same_vertices(notation, &polygons[0], expected);
+    }
+}
+
+#[test]
+fn diagonal_arrows_draw_mathjaxs_filled_polygons() {
+    if skip_unless_font() {
+        return;
+    }
+    // updiagonalarrow over x: viewBox 0 -699.6 1063.3 930.1, content at
+    // (252.1, 0); the unrotated arrow rotated by 41.179 degrees about
+    // (531.6, 234.5). northeastarrow is the same shape; southeastarrow
+    // and its namesakes mirror the rotation.
+    let updiagonal = [
+        (1063.28, -0.0),
+        (722.91, 119.71),
+        (839.51, 151.24),
+        (-22.06, 904.92),
+        (22.06, 955.35),
+        (883.62, 201.67),
+        (899.36, 321.42),
+    ];
+    for notation in [
+        "updiagonalarrow",
+        "northeastarrow",
+        "southeastarrow",
+        "northwestarrow",
+        "southwestarrow",
+    ] {
+        let rendered = expect(notation, notation, 1.0633, 0.6996, 0.2305, 0.2521, 0.2206);
+        assert_eq!(shapes(&rendered).len(), 1, "{notation}");
+        let polygons = vertices(&rendered, BoxKind::FilledPolygon);
+        assert_eq!(polygons.len(), 1, "{notation}");
+        assert_eq!(polygons[0].len(), 7, "{notation}: one head");
+        if notation == "updiagonalarrow" {
+            same_vertices(notation, &polygons[0], &updiagonal);
+        }
+    }
+    // The double-headed diagonals carry ten vertices (both heads).
+    for notation in ["northeastsouthwestarrow", "northwestsoutheastarrow"] {
+        let rendered = expect(notation, notation, 1.0633, 0.6996, 0.2305, 0.2521, 0.2206);
+        let polygons = vertices(&rendered, BoxKind::FilledPolygon);
+        assert_eq!(polygons.len(), 1, "{notation}");
+        assert_eq!(polygons[0].len(), 10, "{notation}: two heads");
+    }
+}
+
+#[test]
+fn arrows_remove_the_strikes_they_replace() {
+    if skip_unless_font() {
+        return;
+    }
+    // MathJax's remove lists: updiagonalarrow removes updiagonalstrike
+    // and northeastarrow. Vector: viewBox 0 -699.6 1063.3 930.1 with one
+    // arrow and no strike line.
+    let combined = expect(
+        "updiagonalstrike updiagonalarrow",
+        "updiagonalstrike updiagonalarrow",
+        1.0633,
+        0.6996,
+        0.2305,
+        0.2521,
+        0.2206,
+    );
+    assert_eq!(shapes(&combined).len(), 1);
+    assert_eq!(shapes(&combined)[0].node().kind(), BoxKind::FilledPolygon);
+    // updownarrow removes verticalstrike and the two single arrows.
+    let vertical = expect(
+        "verticalstrike updownarrow",
+        "verticalstrike updownarrow",
+        0.559,
+        0.881,
+        0.412,
+        0.0,
+        0.402,
+    );
+    assert_eq!(shapes(&vertical).len(), 1);
+    assert_eq!(shapes(&vertical)[0].node().kind(), BoxKind::FilledPolygon);
+    // leftrightarrow removes horizontalstrike and the single arrows.
+    let horizontal = expect(
+        "horizontalstrike leftrightarrow",
+        "horizontalstrike leftrightarrow",
+        1.363,
+        0.479,
+        0.010,
+        0.402,
+        0.0,
+    );
+    assert_eq!(shapes(&horizontal).len(), 1);
+    // MathJax's downarrow remove spelling names no notation: a
+    // verticalstrike stays.
+    let down = expect(
+        "downarrow verticalstrike",
+        "downarrow verticalstrike",
+        0.559,
+        0.679,
+        0.412,
+        0.0,
+        0.200,
+    );
+    assert_eq!(shapes(&down).len(), 2);
+    // The diagonal arrows remove each other: the first-seen survives and
+    // the removed one does not remove it back (MathJax walks the table in
+    // insertion order).
+    for notation in [
+        "updiagonalarrow northeastarrow",
+        "northeastarrow updiagonalarrow",
+    ] {
+        let rendered = expect(notation, notation, 1.0633, 0.6996, 0.2305, 0.2521, 0.2206);
+        assert_eq!(shapes(&rendered).len(), 1, "{notation}");
+        assert_eq!(
+            shapes(&rendered)[0].node().kind(),
+            BoxKind::FilledPolygon,
+            "{notation}"
+        );
+    }
+}
+
+#[test]
+fn strike_offsets_follow_mathjaxs_line_data() {
+    if skip_unless_font() {
+        return;
+    }
+    // verticalstrike left: TRBL [200, 0, 200, 267]; the vertical strike
+    // centres on the content (x 546.5), which in the top-left frame is
+    // `w/2 - (right - left)/2`.
+    let vertical = expect(
+        "verticalstrike left",
+        "verticalstrike left",
+        0.826,
+        0.679,
+        0.210,
+        0.267,
+        0.200,
+    );
+    let drawn = shapes(&vertical);
+    assert_eq!(drawn.len(), 2);
+    let strike = drawn
+        .iter()
+        .find(|shape| shape.node().metrics().height() / FS > 0.8)
+        .expect("the vertical strike");
+    close_enough(
+        (strike.offset().x() + strike.node().metrics().width() / 2.0) / FS,
+        0.5465,
+    );
+    // horizontalstrike top: TRBL [267, 200, 0, 200]; the line sits at
+    // `total/2 + (bottom - top)/2` = 0.2445 em in the top-left frame.
+    let horizontal = expect(
+        "horizontalstrike top",
+        "horizontalstrike top",
+        0.959,
+        0.746,
+        0.010,
+        0.200,
+        0.267,
+    );
+    let drawn = shapes(&horizontal);
+    let strike = drawn
+        .iter()
+        .find(|shape| shape.node().metrics().width() / FS > 0.9)
+        .expect("the horizontal strike");
+    close_enough(
+        (strike.offset().y() + strike.node().metrics().height() / 2.0) / FS,
+        0.2445,
+    );
+}
+
+#[test]
+fn radical_wraps_the_content_in_mathjaxs_msqrt() {
+    if skip_unless_font() {
+        return;
+    }
+    // MathJax vector: viewBox 0 -972.5 1388 1255 (surd 829 plus x's 559);
+    // the msqrt draws the surd and the radicand, and sits at the box's
+    // top-left.
+    let rendered = render("radical").expect("grading face present");
+    let metrics = rendered.tree.metrics();
+    close_enough(metrics.width() / FS, 1.388);
+    close_enough(metrics.height() / FS, 0.9725);
+    close_enough(metrics.depth() / FS, 0.2825);
+    assert_eq!(rendered.glyphs.len(), 2, "surd and radicand");
+    let enclosure = rendered.tree.children()[0].node();
+    close_enough(enclosure.children()[0].offset().x(), 0.0);
+    close_enough(enclosure.children()[0].offset().y(), 0.0);
+    assert!(shapes(&rendered).is_empty());
+    // radical top combines the msqrt's extenders with the top line: the
+    // same box, the line at the outer top edge.
+    let combined = render("radical top").expect("grading face present");
+    let metrics = combined.tree.metrics();
+    close_enough(metrics.width() / FS, 1.388);
+    close_enough(metrics.height() / FS, 0.9725);
+    close_enough(metrics.depth() / FS, 0.2825);
+    let enclosure = combined.tree.children()[0].node();
+    close_enough(enclosure.children()[0].offset().x(), 0.0);
+    close_enough(enclosure.children()[0].offset().y(), 0.0);
+    let drawn = &enclosure.children()[1..];
+    assert_eq!(drawn.len(), 1);
+    assert_eq!(drawn[0].node().kind(), BoxKind::Rule);
+    close_enough(drawn[0].offset().x(), 0.0);
+    close_enough(drawn[0].offset().y(), 0.0);
+    close_enough(drawn[0].node().metrics().width() / FS, 1.388);
+    // radical left: the left extender (829) dominates the side line's
+    // 267, so the box is the radical's and the line runs its height.
+    let left = render("radical left").expect("grading face present");
+    let metrics = left.tree.metrics();
+    close_enough(metrics.width() / FS, 1.388);
+    close_enough(metrics.height() / FS, 0.9725);
+    close_enough(metrics.depth() / FS, 0.2825);
+    let enclosure = left.tree.children()[0].node();
+    let drawn = &enclosure.children()[1..];
+    assert_eq!(drawn.len(), 1);
+    assert_eq!(drawn[0].node().kind(), BoxKind::Rule);
+    close_enough(drawn[0].node().metrics().height() / FS, 1.255);
+}
+
+#[test]
+fn content_italic_correction_widens_the_enclosure() {
+    if skip_unless_font() {
+        return;
+    }
+    // MathJax's child bbox width carries the token's italic correction:
+    // upright f (advance 307, ic 72) in a box is 913 units (379 + 534),
+    // not 841 (viewBox 0 -980 913 1247).
+    let (bytes, digest) = stix().expect("grading face present");
+    let mut fonts = provider(&bytes, &digest, mathjax());
+    let formula = Formula::Menclose {
+        notation: "box".into(),
+        content: Box::new(Formula::Styled {
+            style: logifos_model::PresentationStyle {
+                math_variant: Some(logifos_model::MathVariant::Normal),
+                ..Default::default()
+            },
+            content: Box::new(Formula::Symbol("f".into())),
+        }),
+    };
+    let laid = layout(&formula, &mut fonts, options()).unwrap();
+    let metrics = laid.tree.metrics();
+    close_enough(metrics.width() / FS, 0.913);
+    close_enough(metrics.height() / FS, 0.980);
+    close_enough(metrics.depth() / FS, 0.267);
+}
+
+#[test]
+fn zero_size_content_keeps_mathjaxs_extenders_and_arrow() {
+    if skip_unless_font() {
+        return;
+    }
+    let render_menclose = |notation: &str| -> Layout {
+        let (bytes, digest) = stix().expect("grading face present");
+        let mut fonts = provider(&bytes, &digest, mathjax());
+        let formula = Formula::Menclose {
+            notation: notation.into(),
+            content: Box::new(Formula::Space(None, None, None)),
+        };
+        layout(&formula, &mut fonts, options()).unwrap()
+    };
+    // box over an empty box: full extenders, viewBox 0 -267 534 534 with
+    // the content at (267, 0) in MathJax.
+    let boxed = render_menclose("box");
+    let metrics = boxed.tree.metrics();
+    close_enough(metrics.width() / FS, 0.534);
+    close_enough(metrics.height() / FS, 0.267);
+    close_enough(metrics.depth() / FS, 0.267);
+    assert!(boxed.glyphs.is_empty());
+    // circle over an empty box: viewBox 0 -267 534 534, ellipse rx 233.5.
+    let circle = render_menclose("circle");
+    let metrics = circle.tree.metrics();
+    close_enough(metrics.width() / FS, 0.534);
+    close_enough(metrics.total_height() / FS, 0.534);
+    // updiagonalarrow over an empty box: MathJax's arrowData divides a
+    // zero length, the NaN extents never maximize, and the arrow keeps its
+    // zero length at angle zero (viewBox 0 0 16 16; the path is the only
+    // ink and sits left of the viewport origin).
+    let arrow = render_menclose("updiagonalarrow");
+    let metrics = arrow.tree.metrics();
+    close_enough(metrics.width() / FS, 0.0);
+    close_enough(metrics.height() / FS, 0.0);
+    close_enough(metrics.depth() / FS, 0.0);
+    let polygons = vertices(&arrow, BoxKind::FilledPolygon);
+    assert_eq!(polygons.len(), 1);
+    same_vertices(
+        "zero-size updiagonalarrow",
+        &polygons[0],
+        &[
+            (0.0, 0.0),
+            (-335.0, -134.0),
+            (-268.0, -33.5),
+            (0.0, -33.5),
+            (0.0, 33.5),
+            (-268.0, 33.5),
+            (-335.0, 134.0),
+        ],
     );
 }
