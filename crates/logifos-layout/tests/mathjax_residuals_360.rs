@@ -178,10 +178,36 @@ fn a_scripted_operator_name_keeps_its_operator_class() {
     let x = laid.glyphs.last().expect("the trailing x glyph");
     close_enough(x.origin.x(), msup_width + 3.0 / 18.0 * FS);
 
-    // An mrow or mstyle around the mi is not itself an mi: MathJax's
-    // `Ws.setTeXclass` leaves the script wrapper Ord, so no thin space.
-    let wrapped = Formula::Superscript(
+    // The wire decode makes a bare `<mi>sin</mi>` a one-child row around
+    // the name Symbol (`Math::Function::Sin`); the script wrapper still
+    // sees the mi token and takes the thin space.
+    let row = Formula::Superscript(
         Box::new(Formula::Sequence(vec![symbol("sin")])),
+        Box::new(symbol("2")),
+    );
+    let mut fonts = provider(&bytes, &digest, true);
+    let alone = layout(&row, &mut fonts, options(false)).unwrap();
+    let msup_width = alone.tree.metrics().width();
+    let mut fonts = provider(&bytes, &digest, true);
+    let laid = layout(
+        &Formula::Sequence(vec![row, symbol("x")]),
+        &mut fonts,
+        options(false),
+    )
+    .unwrap();
+    close_enough(
+        laid.glyphs.last().unwrap().origin.x(),
+        msup_width + 3.0 / 18.0 * FS,
+    );
+
+    // An mrow or mstyle around the mi is not itself an mi: MathJax's
+    // `Ws.setTeXclass` leaves the script wrapper Ord, so no thin space. The
+    // wire decode makes a bare function name (`<mi>sin</mi>`) a one-child
+    // row too, so a MathML mrow around the mi is one row deeper.
+    let wrapped = Formula::Superscript(
+        Box::new(Formula::Sequence(vec![Formula::Sequence(vec![symbol(
+            "sin",
+        )])])),
         Box::new(symbol("2")),
     );
     let mut fonts = provider(&bytes, &digest, true);

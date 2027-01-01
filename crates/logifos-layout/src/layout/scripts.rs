@@ -388,12 +388,16 @@ pub(super) fn multi<'a>(
 pub(super) struct MathjaxBase {
     /// `isCharBase`: a single-character mi, mn or mo token.
     pub is_char: bool,
-    /// The base child is MathJax's `mi` token (a `Formula::Symbol`
-    /// directly, not through a row or mstyle wrapper), whose TeX class the
-    /// script wrapper copies (`MmlMsubsup.setTeXclass`). A token source
-    /// pass marks every `<mo>` as an operator (rs#359), so a Symbol here is
-    /// an `<mi>`/`<mn>` token.
+    /// The base child is MathJax's `mi` token, whose TeX class the script
+    /// wrapper copies (`MmlMsubsup.setTeXclass`): a `Formula::Symbol`
+    /// directly, a styled one (its retained-element attributes), or the
+    /// one-child row the wire decode makes of a bare `<mi>` function name
+    /// (`Math::Function::Sin` → a row around the name Symbol). A MathML
+    /// `<mrow>` around an `<mi>` decodes one row deeper and is not an mi.
     pub mi: bool,
+    /// `autoOP`: the mi's multi-character alphanumeric name is an operator
+    /// atom whose class turns Ord before a Bin or Rel.
+    pub auto_op: bool,
     /// `baseCharZero`'s condition: a char base that is not a large
     /// operator.
     pub char_zero: bool,
@@ -435,13 +439,14 @@ pub(super) fn mathjax_base(
     // MathJax's `Ws.setTeXclass` copies an `mi` base's class into the
     // script wrapper; only a direct `mi` token (not an mrow or mstyle
     // around one) takes that branch.
-    let mi = matches!(formula, Formula::Symbol(_));
+    let mi = mi_text(formula).is_some();
     match core_of(formula) {
         Formula::Symbol(text) => {
             let single = logifos_model::collapse_token_text(text).chars().count() == 1;
             MathjaxBase {
                 is_char: single,
                 mi,
+                auto_op: mi && super::auto_op(text, style),
                 char_zero: single,
                 core_token: true,
                 largeop_display: false,
@@ -457,6 +462,7 @@ pub(super) fn mathjax_base(
             MathjaxBase {
                 is_char: single,
                 mi: false,
+                auto_op: false,
                 char_zero: single && !large,
                 core_token: true,
                 largeop_display: single && style.display && grow && large,
@@ -553,8 +559,31 @@ fn script_class<'a>(
 ) -> (Option<&'a str>, crate::layout::TexClass, bool) {
     match base.operator {
         Some(_) => (base.operator, base.tex_class, base.auto_op),
-        None if info.mi => (None, base.tex_class, base.auto_op),
+        None if info.mi => (
+            None,
+            if info.auto_op {
+                crate::layout::TexClass::Op
+            } else {
+                crate::layout::TexClass::Ord
+            },
+            info.auto_op,
+        ),
         None => (None, crate::layout::TexClass::Ord, false),
+    }
+}
+
+/// The base's text when the base is MathJax's `mi` token: a direct Symbol, a
+/// styled Symbol, or the one-child row the wire decode makes of a bare
+/// `<mi>` function name (`Math::Function::Sin`).
+fn mi_text(formula: &Formula) -> Option<&str> {
+    match formula {
+        Formula::Symbol(text) => Some(text.as_str()),
+        Formula::Styled { content, .. } => mi_text(content),
+        Formula::Sequence(children) => match children.as_slice() {
+            [Formula::Symbol(text)] => Some(text.as_str()),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
