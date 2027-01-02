@@ -65,6 +65,10 @@ struct SourceToken {
     text: String,
     lspace: Option<String>,
     rspace: Option<String>,
+    /// The effective `maxsize` / `minsize` of an `<mo>`: its own attribute
+    /// or the nearest enclosing `<mstyle>`/`<math>` one.
+    maxsize: Option<String>,
+    minsize: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -99,6 +103,8 @@ enum Decision {
         operator: bool,
         lspace: Option<String>,
         rspace: Option<String>,
+        max_size: Option<String>,
+        min_size: Option<String>,
     },
     /// Rewrite an `<mn>`'s leading hyphen to the minus sign, and optionally
     /// wrap it in the normal-variant hint.
@@ -135,6 +141,11 @@ enum FrameKind {
 struct Frame {
     name: String,
     kind: FrameKind,
+    /// The effective `maxsize` / `minsize` inside this element (`<mstyle>`
+    /// and `<math>` add their explicit values to the inherited attributes,
+    /// MathJax's `addInheritedAttributes`).
+    maxsize: Option<String>,
+    minsize: Option<String>,
 }
 
 /// The source's token elements with direct text, in document order. Token
@@ -149,11 +160,25 @@ fn scan_tokens(source: &str) -> Vec<SourceToken> {
                 let in_annotation = stack
                     .iter()
                     .any(|frame| matches!(frame.kind, FrameKind::Annotation));
+                let parent_max = stack.iter().rev().find_map(|frame| frame.maxsize.clone());
+                let parent_min = stack.iter().rev().find_map(|frame| frame.minsize.clone());
+                let inherited_max = if matches!(tag.name.as_str(), "mstyle" | "math") {
+                    tag.attrs.get("maxsize").cloned().or(parent_max)
+                } else {
+                    parent_max
+                };
+                let inherited_min = if matches!(tag.name.as_str(), "mstyle" | "math") {
+                    tag.attrs.get("minsize").cloned().or(parent_min)
+                } else {
+                    parent_min
+                };
                 if matches!(tag.name.as_str(), "annotation" | "annotation-xml") {
                     if !tag.self_closing {
                         stack.push(Frame {
                             name: tag.name,
                             kind: FrameKind::Annotation,
+                            maxsize: inherited_max,
+                            minsize: inherited_min,
                         });
                     }
                     continue;
@@ -161,7 +186,9 @@ fn scan_tokens(source: &str) -> Vec<SourceToken> {
                 if tag.self_closing {
                     if !in_annotation {
                         if let Some(kind) = token_tag(&tag.name) {
-                            push_token(&mut out, kind, String::new(), &tag.attrs);
+                            let maxsize = tag.attrs.get("maxsize").cloned().or(inherited_max);
+                            let minsize = tag.attrs.get("minsize").cloned().or(inherited_min);
+                            push_token(&mut out, kind, String::new(), &tag.attrs, maxsize, minsize);
                         }
                     }
                     continue;
@@ -180,9 +207,20 @@ fn scan_tokens(source: &str) -> Vec<SourceToken> {
                 } else {
                     FrameKind::Other
                 };
+                let token_frame = matches!(kind, FrameKind::Token { .. });
+                let (maxsize, minsize) = if token_frame {
+                    (
+                        tag.attrs.get("maxsize").cloned().or(inherited_max),
+                        tag.attrs.get("minsize").cloned().or(inherited_min),
+                    )
+                } else {
+                    (inherited_max, inherited_min)
+                };
                 stack.push(Frame {
                     name: tag.name,
                     kind,
+                    maxsize,
+                    minsize,
                 });
             }
             Token::End { name, .. } => {
@@ -202,6 +240,8 @@ fn scan_tokens(source: &str) -> Vec<SourceToken> {
                             lspace,
                             rspace,
                         },
+                    maxsize,
+                    minsize,
                     ..
                 }) = stack.pop()
                 {
@@ -213,6 +253,8 @@ fn scan_tokens(source: &str) -> Vec<SourceToken> {
                         text: logifos_model::collapse_token_text(&text),
                         lspace,
                         rspace,
+                        maxsize,
+                        minsize,
                     });
                 }
             }
@@ -244,6 +286,8 @@ fn push_token(
     tag: Tag,
     text: String,
     attrs: &BTreeMap<String, String>,
+    maxsize: Option<String>,
+    minsize: Option<String>,
 ) {
     if tag == Tag::Mi && text.is_empty() {
         return;
@@ -253,6 +297,8 @@ fn push_token(
         text: logifos_model::collapse_token_text(&text),
         lspace: attrs.get("lspace").map(|v| mathjax_space(v.as_str())),
         rspace: attrs.get("rspace").map(|v| mathjax_space(v.as_str())),
+        maxsize,
+        minsize,
     });
 }
 
@@ -549,6 +595,21 @@ fn operator_gate_accepts(text: &str) -> bool {
         && (text.len() <= 16 || text.chars().any(|c| c.is_ascii_whitespace()))
 }
 
+/// The token's `maxsize`/`minsize` when they spell lengths the wire's
+/// `Length` grammar reads (MathJax's `length2em` set): a value it cannot
+/// read is left to the natural stretch. Whitespace is trimmed, as MathJax's
+/// length parser does.
+fn stretch_limits(token: &SourceToken) -> (Option<String>, Option<String>) {
+    let read = |value: &Option<String>| {
+        value
+            .as_deref()
+            .map(str::trim)
+            .filter(|text| !text.is_empty() && logifos_model::Length::parse(text).is_some())
+            .map(str::to_owned)
+    };
+    (read(&token.maxsize), read(&token.minsize))
+}
+
 fn plan(source: &[SourceToken], model: &[ModelToken]) -> Plan {
     let mut plan = Plan::default();
     let mut texts: Vec<&str> = Vec::new();
@@ -585,6 +646,7 @@ fn plan(source: &[SourceToken], model: &[ModelToken]) -> Plan {
                 match (token.tag, model[model_index].kind) {
                     (Tag::Mo, ModelKind::Symbol) => {
                         if operator_gate_accepts(text) {
+                            let (max_size, min_size) = stretch_limits(token);
                             plan.decisions.insert(
                                 model_index,
                                 Decision::Symbol {
@@ -592,6 +654,8 @@ fn plan(source: &[SourceToken], model: &[ModelToken]) -> Plan {
                                     operator: true,
                                     lspace: token.lspace.clone(),
                                     rspace: token.rspace.clone(),
+                                    max_size,
+                                    min_size,
                                 },
                             );
                         }
@@ -637,13 +701,16 @@ fn plan(source: &[SourceToken], model: &[ModelToken]) -> Plan {
             match token.tag {
                 Tag::Mo => {
                     // A symbol class already decodes to its operator token;
-                    // only an authored spacing changes it (the cell's
-                    // spelling is then carried on a plain Symbol so the
-                    // hints have a token to ride).
+                    // only an authored spacing or stretch limit changes it
+                    // (the cell's spelling is then carried on a plain Symbol
+                    // so the hints have a token to ride).
+                    let (max_size, min_size) = stretch_limits(token);
                     if !operator_gate_accepts(text)
                         || (model[model_index].class.starts_with(CLASS_SPACE_PREFIX)
                             && token.lspace.is_none()
-                            && token.rspace.is_none())
+                            && token.rspace.is_none()
+                            && max_size.is_none()
+                            && min_size.is_none())
                     {
                         continue;
                     }
@@ -654,6 +721,8 @@ fn plan(source: &[SourceToken], model: &[ModelToken]) -> Plan {
                             operator: true,
                             lspace: token.lspace.clone(),
                             rspace: token.rspace.clone(),
+                            max_size,
+                            min_size,
                         },
                     );
                 }
@@ -665,6 +734,8 @@ fn plan(source: &[SourceToken], model: &[ModelToken]) -> Plan {
                             operator: false,
                             lspace: None,
                             rspace: None,
+                            max_size: None,
+                            min_size: None,
                         },
                     );
                 }
@@ -749,18 +820,33 @@ fn apply_decision(value: &mut Value, decision: &Decision) {
             operator,
             lspace,
             rspace,
+            max_size,
+            min_size,
         } => {
             let mut fields = Map::new();
             fields.insert("value".to_owned(), json!(text));
             let mut options = Map::new();
             if *operator {
                 options.insert("operator".to_owned(), json!(true));
+            } else if logifos_model::is_large_operator_text(&logifos_model::token_display_text(
+                text,
+            )) {
+                // A non-operator token whose spelling names a large operator
+                // (`<mi>&#x222b;</mi>`): an explicit marker keeps the wire
+                // decode from promoting it to an operator token.
+                options.insert("symbol".to_owned(), json!(true));
             }
             if let Some(lspace) = lspace {
                 options.insert("lspace".to_owned(), json!(lspace));
             }
             if let Some(rspace) = rspace {
                 options.insert("rspace".to_owned(), json!(rspace));
+            }
+            if let Some(max_size) = max_size {
+                options.insert("maxsize".to_owned(), json!(max_size));
+            }
+            if let Some(min_size) = min_size {
+                options.insert("minsize".to_owned(), json!(min_size));
             }
             if !options.is_empty() {
                 fields.insert("options".to_owned(), Value::Object(options));
@@ -827,6 +913,34 @@ mod tests {
         assert_eq!(mathjax_space("0%"), "0em");
         assert_eq!(mathjax_space("INVALID"), "1em");
         assert_eq!(mathjax_space(""), "1em");
+    }
+
+    #[test]
+    fn an_mstyle_stretch_limit_reaches_its_mo_delimiters() {
+        let source = "<math><mstyle maxsize=\"100%\"><mrow><mo minsize=\"2em\">(</mo>\
+                      <mi>x</mi><mo>)</mo></mrow></mstyle></math>";
+        let tokens = scan_tokens(source);
+        let maxs: Vec<Option<&str>> = tokens.iter().map(|t| t.maxsize.as_deref()).collect();
+        let mins: Vec<Option<&str>> = tokens.iter().map(|t| t.minsize.as_deref()).collect();
+        assert_eq!(maxs, vec![Some("100%"), Some("100%"), Some("100%")]);
+        assert_eq!(mins, vec![Some("2em"), None, None]);
+    }
+
+    #[test]
+    fn an_mi_large_operator_keeps_the_explicit_symbol_marker() {
+        let source = "<math><mrow><mi>&#x222b;</mi><mi>x</mi></mrow></math>";
+        let mut model = json!({
+            "class": "Math::Formula",
+            "fields": {"value": [
+                {"class": "Math::Function::Int", "fields": {
+                    "parameter_one": null, "parameter_two": null, "parameter_three": null
+                }},
+                {"class": "Math::Symbols::Symbol", "fields": {"value": "x"}}
+            ]}
+        });
+        apply(source, &mut model);
+        let node = &model["fields"]["value"][0]["fields"];
+        assert_eq!(node["options"]["symbol"], json!(true));
     }
 
     #[test]

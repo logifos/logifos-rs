@@ -20,8 +20,8 @@ mod text_wire;
 mod wire;
 pub use text_wire::{collapse_token_text, encode_token_text, token_display_text};
 pub use wire::{
-    canonical_operator_spelling, operator_class_name, ContractPin, WireError, WireErrorCode,
-    FORMULA_CONTRACT, MAX_DEPTH, MAX_NODES,
+    canonical_operator_spelling, is_large_operator_text, operator_class_name, ContractPin,
+    WireError, WireErrorCode, FORMULA_CONTRACT, MAX_DEPTH, MAX_NODES,
 };
 
 /// The unit of an authored CSS length.

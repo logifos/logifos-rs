@@ -154,6 +154,7 @@ fn nudged<'a>(
         stretchy_fixed: node.stretchy_fixed,
         movable_limits: node.movable_limits,
         max_size_percent: node.max_size_percent,
+        min_size_em: node.min_size_em,
         symmetric: node.symmetric,
         operator_token: node.operator_token,
         trailing_break: node.trailing_break,
@@ -201,8 +202,13 @@ struct Node<'a> {
     /// The operator's authored `movablelimits` (Core 3.2.4), overriding the
     /// dictionary property for under/over layout.
     movable_limits: Option<bool>,
-    /// The operator's stretch ceiling as a fraction of its natural extent.
+    /// The operator's stretch ceiling as a fraction of its natural extent,
+    /// or under the mathjax profile the authored `maxsize` in em.
     max_size_percent: Option<f64>,
+    /// The operator's mathjax `minsize` in em: the stretch target floor,
+    /// whose variant must reach the target without the delimiter factor or
+    /// shortfall.
+    min_size_em: Option<f64>,
     /// The operator's authored `symmetric` (Core 3.2.4), overriding the
     /// dictionary default (symmetric for fences) in the mathjax profile's
     /// fence axis centring.
@@ -373,7 +379,7 @@ fn padded_box<'a>(
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut node = rows::row(children, fonts, style, None, false, None)?;
+    let mut node = rows::row(children, fonts, style, None, false, None, None)?;
     let size = style.font_size_px;
     let font = fonts.primary();
     let ex = font.x_height.map_or(size * 0.5, |units| {
@@ -501,6 +507,7 @@ fn build_with<'a>(
     let mut accent = false;
     let mut accent_hint: Option<bool> = None;
     let mut max_size_percent = None;
+    let mut min_size_em = None;
     let mut symmetric = None;
     let mut fence_hint = false;
     let mut background: Option<MathColor> = None;
@@ -572,10 +579,17 @@ fn build_with<'a>(
         }
         accent = hints.accent == Some(true);
         accent_hint = hints.accent;
-        max_size_percent = hints.max_size.and_then(|length| match length.unit {
-            LengthUnit::Percent => Some(f64::from(length.value as i32) / 100.0),
-            _ => None,
+        max_size_percent = hints.max_size.and_then(|length| {
+            if mathjax {
+                Some(mathjax_stretch_em(length))
+            } else {
+                match length.unit {
+                    LengthUnit::Percent => Some(f64::from(length.value as i32) / 100.0),
+                    _ => None,
+                }
+            }
         });
+        min_size_em = hints.min_size.filter(|_| mathjax).map(mathjax_stretch_em);
         (content.as_ref(), style)
     } else {
         (formula, style)
@@ -670,9 +684,9 @@ fn build_with<'a>(
             } else {
                 None
             };
-            if let Some(node) =
-                rows::lined(children, fonts, style, budget, depth, path, line_width)?
-            {
+            if let Some(node) = rows::lined(
+                children, fonts, style, budget, depth, path, line_width, lookahead, before,
+            )? {
                 return finish(node, background, style.hidden, mathjax);
             }
             // Under the mathjax profile a row's children learn the TeX class
@@ -733,7 +747,7 @@ fn build_with<'a>(
                 Some(width) => {
                     rows::break_row(children, fonts, style, lookahead, fenced, width, before)?
                 }
-                None => rows::row(children, fonts, style, lookahead, fenced, before)?,
+                None => rows::row(children, fonts, style, lookahead, fenced, before, before)?,
             };
             if matches!(formula, Formula::Phantom(_)) {
                 // Retain layout advances while removing glyph and rule ink.
@@ -763,6 +777,7 @@ fn build_with<'a>(
                 path,
             )?;
             node.max_size_percent = max_size_percent;
+            node.min_size_em = min_size_em;
             node.symmetric = symmetric;
             node.fence = fence_hint;
             Ok(node)
@@ -771,6 +786,26 @@ fn build_with<'a>(
     let mut node = finish(node?, background, style.hidden, mathjax)?;
     node.movable_limits = movable_limits;
     Ok(node)
+}
+
+/// MathJax's `length2em(v, 1, 1)` for a stretch-limit length: the `maxsize`
+/// and `minsize` extent in em of the operator's own size (a percentage is a
+/// share of one em; `pt`/`pc` are MathJax's TeX units, not CSS points).
+fn mathjax_stretch_em(length: logifos_model::Length) -> f64 {
+    let value = length.value;
+    match length.unit {
+        LengthUnit::Em => value,
+        LengthUnit::Ex => value * crate::mathjax::MATHML_EX,
+        LengthUnit::Px => value * crate::mathjax::PX_EM,
+        LengthUnit::Pt => value * 0.1,
+        LengthUnit::Pc => value * 1.2,
+        LengthUnit::In => value * 96.0 * crate::mathjax::PX_EM,
+        LengthUnit::Cm => value * (96.0 / 2.54) * crate::mathjax::PX_EM,
+        LengthUnit::Mm => value * (96.0 / 25.4) * crate::mathjax::PX_EM,
+        LengthUnit::Q => value * (96.0 / 101.6) * crate::mathjax::PX_EM,
+        LengthUnit::Percent => value / 100.0,
+        _ => 0.0,
+    }
 }
 
 /// Core 3.4.4: a script gains a math-depth level and compact displaystyle;
@@ -999,6 +1034,7 @@ fn build_construct<'a>(
                 stretchy_fixed: false,
                 movable_limits: None,
                 max_size_percent: None,
+                min_size_em: None,
                 symmetric: None,
                 operator_token: false,
                 trailing_break: false,

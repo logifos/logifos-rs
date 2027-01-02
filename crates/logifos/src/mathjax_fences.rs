@@ -14,16 +14,22 @@
 //!
 //! This pass walks the MathML source and the wire model in document order
 //! and writes MathJax's effective delimiters and separators into each
-//! `Math::Function::Fenced` node: the delimiters as `Math::Formula::Styled`
-//! nodes with the `mathvariant: normal` and `fence: true` hints the layout's
-//! mathjax profile reads, and the options marker `"mathjax": true` that the
-//! wire decode turns into upright separator operators. When the source and
-//! the model disagree on how many fences they carry the pass leaves the
-//! model untouched.
+//! `<mfenced>`-derived `Math::Function::Fenced` node (the conversion emits
+//! the same class for a plain row of stretchy fences, which carries no
+//! `separators` option; MathJax's `MmlMrow` and `MmlMfenced` return
+//! different TeX classes to their parent, so only the `<mfenced>` rows take
+//! the hints): the delimiters as `Math::Formula::Styled` nodes with the
+//! `mathvariant: normal` and `fence: true` hints the layout's mathjax
+//! profile reads, and the options marker `"mathjax": true` that the wire
+//! decode turns into upright separator operators. When the source and the
+//! model disagree on how many `<mfenced>` elements they carry the pass
+//! leaves the model untouched.
 //!
 //! The default profile is unchanged: the wire's `parse` runs this pass for
 //! a MathML request whose design profile is `mathjax`, and the corpus
 //! pipeline for its mathjax-profile render.
+
+use std::collections::BTreeMap;
 
 use serde_json::{json, Map, Value};
 
@@ -129,16 +135,321 @@ fn scan_fences(source: &str) -> Vec<FenceHint> {
 /// when the source and the model disagree on how many fences they carry.
 pub(crate) fn apply(source: &str, model: &mut Value) {
     let hints = scan_fences(source);
-    if hints.is_empty() {
-        return;
+    if !hints.is_empty() {
+        let mut count = 0usize;
+        count_fences(model, &mut count);
+        if count == hints.len() {
+            let mut index = 0usize;
+            apply_fences(model, &hints, &mut index);
+        }
     }
+    apply_row_fences(source, model);
+}
+
+/// One `<mrow>` the conversion folds into `Math::Function::Fenced`: its
+/// first and last element children are `<mo>` delimiters. `attrs` are those
+/// two elements' authored attributes (with their source start offsets for
+/// pre-order pairing).
+struct RowFence {
+    start: usize,
+    open: BTreeMap<String, String>,
+    close: BTreeMap<String, String>,
+}
+
+/// The `<mrow>` rows whose first and last element children are `<mo>`
+/// elements, in pre-order (sorted by the row's start offset).
+fn scan_row_fences(source: &str) -> Vec<RowFence> {
+    const INHERITED_KEYS: [&str; 6] = [
+        "stretchy",
+        "symmetric",
+        "movablelimits",
+        "fence",
+        "maxsize",
+        "minsize",
+    ];
+    struct Frame {
+        name: String,
+        attrs: BTreeMap<String, String>,
+        start: usize,
+        hidden: bool,
+        /// The stretch attributes in effect inside this element: an
+        /// `<mstyle>` or `<math>` adds its explicit ones to the inherited
+        /// set (MathJax's `addInheritedAttributes`).
+        inherited: BTreeMap<String, String>,
+        /// Direct character data (the text of an `<mo>`).
+        text: String,
+        child_count: usize,
+        first: Option<Child>,
+        last: Option<Child>,
+    }
+    #[derive(Clone)]
+    enum Child {
+        Mo {
+            attrs: BTreeMap<String, String>,
+            text: String,
+        },
+        Other,
+    }
+    let mut frames: Vec<Frame> = Vec::new();
+    let mut rows: Vec<RowFence> = Vec::new();
+    let push_child = |frames: &mut Vec<Frame>, child: Child| {
+        if let Some(parent) = frames.last_mut() {
+            if parent.hidden {
+                return;
+            }
+            parent.child_count += 1;
+            if parent.first.is_none() {
+                parent.first = Some(child.clone());
+            }
+            parent.last = Some(child);
+        }
+    };
+    for token in scan(source) {
+        match token {
+            Token::Start(tag) => {
+                let hidden = frames.iter().any(|frame| frame.hidden)
+                    || matches!(tag.name.as_str(), "annotation" | "annotation-xml");
+                let mut inherited = frames
+                    .last()
+                    .map(|frame| frame.inherited.clone())
+                    .unwrap_or_default();
+                if matches!(tag.name.as_str(), "mstyle" | "math") {
+                    for key in INHERITED_KEYS {
+                        if let Some(value) = tag.attrs.get(key) {
+                            inherited.insert(key.to_owned(), value.clone());
+                        }
+                    }
+                }
+                let mut attrs = tag.attrs.clone();
+                if tag.name == "mo" {
+                    for (key, value) in &inherited {
+                        attrs.entry(key.clone()).or_insert_with(|| value.clone());
+                    }
+                }
+                let frame = Frame {
+                    name: tag.name.clone(),
+                    attrs,
+                    start: tag.start,
+                    hidden,
+                    inherited,
+                    text: String::new(),
+                    child_count: 0,
+                    first: None,
+                    last: None,
+                };
+                if tag.self_closing {
+                    if !hidden {
+                        let child = if frame.name == "mo" {
+                            Child::Mo {
+                                attrs: frame.attrs.clone(),
+                                text: String::new(),
+                            }
+                        } else {
+                            Child::Other
+                        };
+                        push_child(&mut frames, child);
+                    }
+                    continue;
+                }
+                frames.push(frame);
+            }
+            Token::End { name, .. } => {
+                let Some(position) = frames.iter().rposition(|frame| frame.name == name) else {
+                    continue;
+                };
+                while frames.len() > position + 1 {
+                    frames.pop();
+                }
+                let Some(frame) = frames.pop() else {
+                    continue;
+                };
+                if frame.hidden {
+                    continue;
+                }
+                let collapsed = logifos_model::collapse_token_text(&frame.text);
+                if frame.name == "mrow" && frame.child_count >= 2 {
+                    if let (
+                        Some(Child::Mo {
+                            attrs: open,
+                            text: open_text,
+                        }),
+                        Some(Child::Mo {
+                            attrs: close,
+                            text: close_text,
+                        }),
+                    ) = (frame.first.clone(), frame.last.clone())
+                    {
+                        if !open_text.is_empty() && !close_text.is_empty() {
+                            rows.push(RowFence {
+                                start: frame.start,
+                                open,
+                                close,
+                            });
+                        }
+                    }
+                }
+                let child = if frame.name == "mo" {
+                    Child::Mo {
+                        attrs: frame.attrs.clone(),
+                        text: collapsed,
+                    }
+                } else {
+                    Child::Other
+                };
+                push_child(&mut frames, child);
+            }
+            Token::Text(text) => {
+                if let Some(frame) = frames.last_mut() {
+                    if !frame.hidden {
+                        frame.text.push_str(&text);
+                    }
+                }
+            }
+        }
+    }
+    rows.sort_by_key(|row| row.start);
+    rows
+}
+
+/// The Styled-hint map of a row-fence delimiter's authored stretch attributes;
+/// `None` when it authors none of them.
+fn row_delimiter_hints(attrs: &BTreeMap<String, String>) -> Option<Value> {
+    let mut hints = Map::new();
+    for key in ["stretchy", "symmetric", "movablelimits", "fence"] {
+        if let Some(value) = attrs.get(key) {
+            let flag = match value.trim().to_ascii_lowercase().as_str() {
+                "true" => true,
+                "false" => false,
+                _ => continue,
+            };
+            hints.insert(key.to_owned(), json!(flag));
+        }
+    }
+    for key in ["maxsize", "minsize"] {
+        if let Some(value) = attrs.get(key) {
+            let trimmed = value.trim();
+            if logifos_model::Length::parse(trimmed).is_some() {
+                hints.insert(key.to_owned(), json!(trimmed));
+            }
+        }
+    }
+    if hints.is_empty() {
+        None
+    } else {
+        Some(Value::Object(hints))
+    }
+}
+
+/// Wraps a delimiter node in a Styled node carrying the hints.
+fn styled_delimiter(delimiter: Value, hints: Value) -> Value {
+    json!({
+        "class": "Math::Formula::Styled",
+        "fields": {
+            "hints": hints,
+            "value": [delimiter],
+        },
+    })
+}
+
+/// Applies the authored attributes of `<mrow>`-fence `<mo>` delimiters to
+/// the conversion's row-derived `Fenced` nodes (those without the `<mfenced>`
+/// `separators` option), in document order when the counts agree.
+fn apply_row_fences(source: &str, model: &mut Value) {
+    let rows = scan_row_fences(source);
     let mut count = 0usize;
-    count_fences(model, &mut count);
-    if count != hints.len() {
+    count_row_fences(model, &mut count);
+    if rows.is_empty() || count != rows.len() {
         return;
     }
     let mut index = 0usize;
-    apply_fences(model, &hints, &mut index);
+    apply_row_fences_walk(model, &rows, &mut index);
+}
+
+fn count_row_fences(value: &Value, count: &mut usize) {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                count_row_fences(item, count);
+            }
+        }
+        Value::Object(map) => {
+            let row_fenced = map.get("class").and_then(Value::as_str)
+                == Some("Math::Function::Fenced")
+                && !is_mfenced(map);
+            if row_fenced {
+                *count += 1;
+            }
+            for child in map.values() {
+                if child.is_object() || child.is_array() {
+                    count_row_fences(child, count);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn apply_row_fences_walk(value: &mut Value, rows: &[RowFence], index: &mut usize) {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                apply_row_fences_walk(item, rows, index);
+            }
+        }
+        Value::Object(map) => {
+            let row_fenced = map.get("class").and_then(Value::as_str)
+                == Some("Math::Function::Fenced")
+                && !is_mfenced(map);
+            if row_fenced {
+                let at = *index;
+                *index += 1;
+                if let Some(row) = rows.get(at) {
+                    if let Some(fields) = map.get_mut("fields").and_then(Value::as_object_mut) {
+                        for (name, attrs) in [
+                            ("parameter_one", &row.open),
+                            ("parameter_three", &row.close),
+                        ] {
+                            if let Some(hints) = row_delimiter_hints(attrs) {
+                                if let Some(delimiter) = fields.get(name).cloned() {
+                                    if !delimiter.is_null() {
+                                        fields.insert(
+                                            name.to_owned(),
+                                            styled_delimiter(delimiter, hints),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // The delimiter nodes are leaves; descend the content in the
+            // parameter order of the ordered walk (`parameter_two`).
+            for child in map.values_mut() {
+                if child.is_object() || child.is_array() {
+                    apply_row_fences_walk(child, rows, index);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Whether a model node is a converted `<mfenced>`: Plurimath's MathML
+/// conversion emits `Math::Function::Fenced` both for `<mfenced>` and for a
+/// plain row of stretchy fence operators, and only the former carries the
+/// `separators` option (the element's separator list, defaulting to `,`).
+/// MathJax keeps the two apart: `MmlMfenced.setTeXclass` returns its close
+/// delimiter to the enclosing row, while a plain `MmlMrow` returns itself
+/// with the Inner class.
+fn is_mfenced(map: &Map<String, Value>) -> bool {
+    map.get("class").and_then(Value::as_str) == Some("Math::Function::Fenced")
+        && map
+            .get("fields")
+            .and_then(Value::as_object)
+            .and_then(|fields| fields.get("options"))
+            .and_then(Value::as_object)
+            .is_some_and(|options| options.contains_key("separators"))
 }
 
 fn count_fences(value: &Value, count: &mut usize) {
@@ -149,7 +460,7 @@ fn count_fences(value: &Value, count: &mut usize) {
             }
         }
         Value::Object(map) => {
-            if map.get("class").and_then(Value::as_str) == Some("Math::Function::Fenced") {
+            if is_mfenced(map) {
                 *count += 1;
             }
             for child in map.values() {
@@ -170,8 +481,7 @@ fn apply_fences(value: &mut Value, hints: &[FenceHint], index: &mut usize) {
             }
         }
         Value::Object(map) => {
-            let is_fenced =
-                map.get("class").and_then(Value::as_str) == Some("Math::Function::Fenced");
+            let is_fenced = is_mfenced(map);
             if is_fenced {
                 let at = *index;
                 *index += 1;
@@ -314,6 +624,68 @@ mod tests {
             fields["options"],
             json!({"separators": "", "mathjax": true})
         );
+    }
+
+    #[test]
+    fn a_row_derived_fence_is_not_an_mfenced() {
+        // Plurimath emits `Math::Function::Fenced` for a plain row of
+        // stretchy fences too (no `separators` option). MathJax's
+        // `MmlMrow` returns itself (Inner), not the close delimiter
+        // `MmlMfenced` returns, so only the `<mfenced>` row takes hints.
+        let source = r#"<math><mrow><mo>(</mo><mi>x</mi><mo>)</mo></mrow><mfenced><mi>y</mi></mfenced></math>"#;
+        let row_fence = json!({
+            "class": "Math::Function::Fenced",
+            "fields": {
+                "parameter_one": symbol("("),
+                "parameter_two": [symbol("x")],
+                "parameter_three": symbol(")"),
+                "options": {},
+            },
+        });
+        let mut model = formula(vec![
+            row_fence.clone(),
+            fenced(symbol("("), vec![symbol("y")], symbol(")"), json!(",")),
+        ]);
+        apply(source, &mut model);
+        let children = model["fields"]["value"].as_array().unwrap();
+        assert_eq!(children[0], row_fence);
+        let fields = &children[1]["fields"];
+        assert_eq!(
+            fields["parameter_one"]["fields"]["hints"]["fence"],
+            json!(true)
+        );
+        assert_eq!(delimiter_text(&fields["parameter_one"]), "(");
+        assert_eq!(delimiter_text(&fields["parameter_three"]), ")");
+        assert_eq!(
+            fields["options"],
+            json!({"separators": ",", "mathjax": true})
+        );
+    }
+
+    #[test]
+    fn row_fence_delimiters_take_their_stretch_limits() {
+        let source = r#"<math><mrow><mo maxsize="100%">(</mo><mi>x</mi><mo minsize="2em">)</mo></mrow></math>"#;
+        let mut row_fence = json!({
+            "class": "Math::Function::Fenced",
+            "fields": {
+                "parameter_one": {"class": "Math::Symbols::Paren::Lround", "fields": {"value": null}},
+                "parameter_two": [symbol("x")],
+                "parameter_three": {"class": "Math::Symbols::Paren::Rround", "fields": {"value": null}},
+                "options": {},
+            },
+        });
+        let mut model = formula(vec![row_fence.take()]);
+        apply(source, &mut model);
+        let fields = &model["fields"]["value"][0]["fields"];
+        assert_eq!(
+            fields["parameter_one"]["fields"]["hints"],
+            json!({"maxsize": "100%"})
+        );
+        assert_eq!(
+            fields["parameter_three"]["fields"]["hints"],
+            json!({"minsize": "2em"})
+        );
+        assert!(fields["options"].as_object().unwrap().is_empty());
     }
 
     #[test]

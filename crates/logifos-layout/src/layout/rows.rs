@@ -40,6 +40,7 @@ pub(super) fn stack(parts: Vec<(Node<'_>, f64, f64)>) -> Result<Node<'_>, Layout
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        min_size_em: None,
         symmetric: None,
         operator_token: false,
         trailing_break: false,
@@ -64,6 +65,8 @@ pub(super) fn lined<'a>(
     depth: usize,
     path: &str,
     line_width: Option<f64>,
+    lookahead: Option<TexClass>,
+    before: Option<TexClass>,
 ) -> Result<Option<Node<'a>>, LayoutError> {
     if !formulas
         .iter()
@@ -107,22 +110,106 @@ pub(super) fn lined<'a>(
     if lines.last().is_some_and(Vec::is_empty) {
         lines.pop();
     }
-    let mut rows = Vec::with_capacity(lines.len());
-    for line in lines {
+    let rows = lay_lines(lines, fonts, style, line_width, lookahead, before)?;
+    let leading = if fonts.design().mathjax() {
+        Some(if style.display || line_width.is_some() {
+            crate::mathjax::LINE_LEADING
+        } else {
+            0.0
+        })
+    } else {
+        None
+    };
+    Ok(Some(stacked(
+        rows,
+        style.font_size_px,
+        leading,
+        style.display,
+    )?))
+}
+
+/// Lays each line of an explicit-break row as its own row, threading the
+/// mathjax profile's TeX class across the breaks the way MathJax's
+/// single `setTeXclass` walk over the whole row does: the first live atom of
+/// a continuation line keeps the class its full-row position gave it (a
+/// leading binary operator stays Bin after an operand) and takes no leading
+/// space, and the previous line's trailing atom is adjusted by the class of
+/// the atom that opens this line.
+fn lay_lines<'a>(
+    lines: Vec<Vec<Node<'a>>>,
+    fonts: &mut FontProvider,
+    style: ResolvedStyle,
+    line_width: Option<f64>,
+    lookahead: Option<TexClass>,
+    before: Option<TexClass>,
+) -> Result<Vec<Node<'a>>, LayoutError> {
+    if !fonts.design().mathjax() {
+        let mut rows = Vec::with_capacity(lines.len());
+        for line in lines {
+            rows.push(row(line, fonts, style, None, false, None, None)?);
+        }
+        return Ok(rows);
+    }
+    let first_classes: Vec<Option<TexClass>> =
+        lines.iter().map(|line| first_live_class(line)).collect();
+    let count = lines.len();
+    let mut rows = Vec::with_capacity(count);
+    let mut continuation: Option<TexClass> = before;
+    for (i, line) in lines.into_iter().enumerate() {
+        let line_lookahead = if i + 1 < count {
+            first_classes[i + 1]
+        } else {
+            lookahead
+        };
         match line_width {
-            Some(width) => match break_children(&line, fonts, style, width)? {
-                Some(parts) => rows.extend(parts),
-                None => rows.push(row(line, fonts, style, None, false, None)?),
-            },
-            None => rows.push(row(line, fonts, style, None, false, None)?),
+            Some(width) => {
+                if let Some(parts) =
+                    break_children_ctx(&line, fonts, style, width, continuation, line_lookahead)?
+                {
+                    rows.extend(parts);
+                } else {
+                    rows.push(row(
+                        line,
+                        fonts,
+                        style,
+                        line_lookahead,
+                        false,
+                        None,
+                        continuation,
+                    )?);
+                }
+            }
+            None => rows.push(row(
+                line,
+                fonts,
+                style,
+                line_lookahead,
+                false,
+                None,
+                continuation,
+            )?),
+        }
+        if let Some(last) = rows.last() {
+            continuation = Some(last.trailing_class.unwrap_or(last.tex_class));
         }
     }
-    let leading = if line_width.is_some() {
-        crate::mathjax::LINE_LEADING
-    } else {
-        0.0
-    };
-    Ok(Some(stacked(rows, style.font_size_px, leading)?))
+    Ok(rows)
+}
+
+/// The raw TeX class MathJax's `setTeXclass` reads off a row's first live
+/// node before any adjustment: an operator's dictionary class at the row's
+/// leading position, otherwise the node's carried class.
+fn first_live_class(nodes: &[Node<'_>]) -> Option<TexClass> {
+    let live: Vec<&Node<'_>> = nodes.iter().filter(|node| !node.empty).collect();
+    let total = live.len();
+    let first = live.first()?;
+    Some(match first.operator {
+        Some(text) => {
+            let class = operator::tex_class(text, operator::form(0, total));
+            super::mathjax_tex::fence_class(class, first.fence, 0, total)
+        }
+        None => first.tex_class,
+    })
 }
 
 /// Stacks finished line rows top-to-bottom into one VBox, the glyphs
@@ -131,8 +218,43 @@ pub(super) fn lined<'a>(
 /// MathJax's line-breaking leading the baseline distance between two lines
 /// is `max(0.25 em, depth) + leading + max(0.75 em, next height)`, the
 /// `computeLinebreakBBox` placement of MathJax 4.1.3's line boxes.
-fn stacked<'a>(rows: Vec<Node<'a>>, size: f64, leading_em: f64) -> Result<Node<'a>, LayoutError> {
-    let mut items = Vec::with_capacity(rows.len() * 2);
+fn stacked<'a>(
+    mut rows: Vec<Node<'a>>,
+    size: f64,
+    leading_em: Option<f64>,
+    display: bool,
+) -> Result<Node<'a>, LayoutError> {
+    if leading_em.is_some() && display {
+        let max_width = rows
+            .iter()
+            .map(|row| row.tree.metrics().width())
+            .fold(0.0_f64, f64::max);
+        for row in &mut rows {
+            let width = row.tree.metrics().width();
+            let dx = (max_width - width) / 2.0;
+            if dx > 0.0 {
+                let old_tree = std::mem::replace(
+                    &mut row.tree,
+                    BoxTree::space(crate::Metrics::new(0.0, 0.0, 0.0)?),
+                );
+                row.tree = BoxTree::hbox(vec![
+                    StackItem::Kern(Kern::new(dx)?),
+                    StackItem::Box(old_tree),
+                ])?;
+                for glyph in &mut row.glyphs {
+                    glyph.origin = glyph.origin.translated(Point::new(dx, 0.0)?)?;
+                }
+            }
+        }
+    }
+    let line_count = rows.len();
+    let first_h = rows.first().map_or(0.0, |row| row.tree.metrics().height());
+    let top_pad = if leading_em.is_some() {
+        ((crate::mathjax::LINE_MIN_HEIGHT * size).max(first_h) - first_h).max(0.0)
+    } else {
+        0.0
+    };
+    let mut items = Vec::with_capacity(rows.len() * 2 + 2);
     let mut glyph_runs: Vec<Vec<super::PlacedGlyph>> = Vec::with_capacity(rows.len());
     let mut offsets = Vec::with_capacity(rows.len());
     let mut cursor = 0.0;
@@ -142,16 +264,18 @@ fn stacked<'a>(rows: Vec<Node<'a>>, size: f64, leading_em: f64) -> Result<Node<'
     for node in rows {
         let metrics = node.tree.metrics();
         let top = match previous {
-            Some((baseline, depth)) if leading_em > 0.0 => {
+            Some((baseline, depth)) if leading_em.is_some() => {
+                let leading = leading_em.unwrap_or(0.0);
                 let advance = add(
                     add(
                         (crate::mathjax::LINE_MIN_DEPTH * size).max(depth),
-                        leading_em * size,
+                        leading * size,
                     )?,
                     (crate::mathjax::LINE_MIN_HEIGHT * size).max(metrics.height()),
                 )?;
                 subtract(add(baseline, advance)?, metrics.height())?
             }
+            None if leading_em.is_some() => top_pad,
             _ => cursor,
         };
         let gap = subtract(top, cursor)?;
@@ -166,6 +290,19 @@ fn stacked<'a>(rows: Vec<Node<'a>>, size: f64, leading_em: f64) -> Result<Node<'
         glyph_runs.push(node.glyphs);
     }
     let baseline = subtract(cursor, last_depth)?;
+    if leading_em.is_some() && line_count > 0 {
+        // MathJax pads each line box to the minimum strut height and depth
+        // and computes the bbox's bottom edge with `lineLeading` between
+        // every pair of lines, even when inline placement drops it.
+        let padded_depth = (crate::mathjax::LINE_MIN_DEPTH * size).max(last_depth);
+        let leading = leading_em.unwrap_or(0.0);
+        let gap_per_pair = (crate::mathjax::LINE_LEADING - leading).max(0.0);
+        let target_depth = padded_depth + (line_count - 1) as f64 * gap_per_pair * size;
+        let extra = subtract(target_depth, last_depth)?;
+        if extra > 0.0 {
+            items.push(StackItem::Kern(Kern::new(extra)?));
+        }
+    }
     let tree = BoxTree::vbox(items, baseline)?;
     let mut glyphs = Vec::new();
     for (run, offset) in glyph_runs.into_iter().zip(offsets) {
@@ -188,6 +325,7 @@ fn stacked<'a>(rows: Vec<Node<'a>>, size: f64, leading_em: f64) -> Result<Node<'
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        min_size_em: None,
         symmetric: None,
         operator_token: false,
         trailing_break: false,
@@ -209,12 +347,25 @@ pub(super) fn break_row<'a>(
     width: f64,
     before: Option<TexClass>,
 ) -> Result<Node<'a>, LayoutError> {
-    let full = row(children.clone(), fonts, style, lookahead, fenced, before)?;
+    let full = row(
+        children.clone(),
+        fonts,
+        style,
+        lookahead,
+        fenced,
+        before,
+        before,
+    )?;
     if full.tree.metrics().width() <= width {
         return Ok(full);
     }
-    match break_children(&children, fonts, style, width)? {
-        Some(lines) => stacked(lines, style.font_size_px, crate::mathjax::LINE_LEADING),
+    match break_children_ctx(&children, fonts, style, width, before, lookahead)? {
+        Some(lines) => stacked(
+            lines,
+            style.font_size_px,
+            Some(crate::mathjax::LINE_LEADING),
+            style.display,
+        ),
         None => Ok(full),
     }
 }
@@ -257,13 +408,23 @@ fn break_points(children: &[Node<'_>]) -> Vec<usize> {
 /// the width, and a single segment wider than the width is a line of its
 /// own (its content overflows). Returns `None` when the row fits or has no
 /// break opportunity.
-fn break_children<'a>(
+fn break_children_ctx<'a>(
     children: &[Node<'a>],
     fonts: &mut FontProvider,
     style: ResolvedStyle,
     width: f64,
+    mut continuation: Option<TexClass>,
+    outer_lookahead: Option<TexClass>,
 ) -> Result<Option<Vec<Node<'a>>>, LayoutError> {
-    let full = row(children.to_vec(), fonts, style, None, false, None)?;
+    let full = row(
+        children.to_vec(),
+        fonts,
+        style,
+        outer_lookahead,
+        false,
+        None,
+        continuation,
+    )?;
     if full.tree.metrics().width() <= width {
         return Ok(None);
     }
@@ -292,7 +453,20 @@ fn break_children<'a>(
         let mut chosen = None;
         for end in (current + 1..boundaries.len()).rev() {
             let candidate = children[boundaries[current]..boundaries[end]].to_vec();
-            let laid = row(candidate, fonts, style, None, false, None)?;
+            let next_class = if boundaries[end] < children.len() {
+                first_live_class(&children[boundaries[end]..])
+            } else {
+                outer_lookahead
+            };
+            let laid = row(
+                candidate,
+                fonts,
+                style,
+                next_class,
+                false,
+                None,
+                continuation,
+            )?;
             if laid.tree.metrics().width() <= width || end == current + 1 {
                 chosen = Some((end, laid));
                 break;
@@ -301,6 +475,7 @@ fn break_children<'a>(
         let Some((end, laid)) = chosen else {
             break;
         };
+        continuation = Some(laid.trailing_class.unwrap_or(laid.tex_class));
         lines.push(laid);
         current = end;
     }
@@ -322,6 +497,7 @@ pub(super) fn row<'a>(
     lookahead: Option<TexClass>,
     fenced: bool,
     before: Option<TexClass>,
+    continuation: Option<TexClass>,
 ) -> Result<Node<'a>, LayoutError> {
     let mathjax = fonts.design().mathjax();
     // MathJax's `markMrows`: a row of at least two children whose first
@@ -513,11 +689,13 @@ pub(super) fn row<'a>(
             };
         }
         let mut prev: Option<usize> = None;
+        let mut carried_continuation = continuation;
         for (i, node) in children.iter().enumerate() {
             if node.empty {
                 if explicit_space[i] {
                     // An empty `mo` with explicit spacing breaks the chain too.
                     prev = None;
+                    carried_continuation = None;
                 }
                 continue;
             }
@@ -526,6 +704,7 @@ pub(super) fn row<'a>(
                 // explicit lspace/rspace: no adjustment applies and the next
                 // atom sees no previous class.
                 prev = None;
+                carried_continuation = None;
                 continue;
             }
             if tex_classes[i].0 == TexClass::None {
@@ -540,7 +719,10 @@ pub(super) fn row<'a>(
                     tex_classes[p].0 = TexClass::Ord;
                 }
             }
-            let prev_class = prev.map(|p| children[p].trailing_class.unwrap_or(tex_classes[p].0));
+            let prev_class = match prev {
+                Some(p) => Some(children[p].trailing_class.unwrap_or(tex_classes[p].0)),
+                None => carried_continuation.take(),
+            };
             if class == TexClass::Bin
                 && matches!(
                     prev_class,
@@ -597,7 +779,10 @@ pub(super) fn row<'a>(
         // stops at the script wrapper).
         if let Some(&last) = live.last() {
             let node = &children[last];
-            if tex_classes[last].0 == TexClass::Bin && node.operator_token && !explicit_space[last]
+            if lookahead.is_none()
+                && tex_classes[last].0 == TexClass::Bin
+                && node.operator_token
+                && !explicit_space[last]
             {
                 tex_classes[last].0 = TexClass::Ord;
             }
@@ -606,6 +791,16 @@ pub(super) fn row<'a>(
             // MathJax's mfenced `setTeXclass` returns its close delimiter
             // node, whose class the following atom sees as its previous.
             returned_class = live.last().map(|&last| tex_classes[last].0);
+        } else if mathjax && !mathjax_inner {
+            // An ordinary `MmlMrow.setTeXclass` threads its last child's
+            // returned node out to the enclosing row (updateTeXclass moves
+            // the first child's class onto the row itself, which is what
+            // the row's own incoming spacing reads). The next sibling
+            // therefore sees the row's trailing atom class, not its
+            // leading one.
+            returned_class = live
+                .last()
+                .map(|&last| children[last].trailing_class.unwrap_or(tex_classes[last].0));
         }
     }
     let row_class = if mathjax_inner {
@@ -832,6 +1027,7 @@ fn center_on_axis<'a>(
         stretchy_fixed: node.stretchy_fixed,
         movable_limits: node.movable_limits,
         max_size_percent: node.max_size_percent,
+        min_size_em: node.min_size_em,
         symmetric: node.symmetric,
         operator_token: node.operator_token,
         trailing_break: node.trailing_break,
@@ -927,6 +1123,7 @@ fn mathjax_fence_node<'a>(
         symmetric,
         // A percentage maxsize resolves to its share of one em.
         max_size_em: node.max_size_percent,
+        min_size_em: node.min_size_em,
         color,
         node: node_name.as_deref(),
     };
@@ -949,6 +1146,7 @@ fn mathjax_fence_node<'a>(
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: node.max_size_percent,
+        min_size_em: node.min_size_em,
         symmetric: node.symmetric,
         operator_token: false,
         trailing_break: false,
@@ -1043,6 +1241,7 @@ fn stretched_fence<'a>(
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        min_size_em: None,
         symmetric: None,
         operator_token: false,
         trailing_break: false,

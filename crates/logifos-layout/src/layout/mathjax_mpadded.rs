@@ -106,7 +106,7 @@ pub(super) fn padded_box<'a>(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let fenced = super::mathjax_tex::fenced_row(content, style);
-    let mut node = super::rows::row(children, fonts, style, lookahead, fenced, before)?;
+    let mut node = super::rows::row(children, fonts, style, lookahead, fenced, before, before)?;
     let fs = style.font_size_px;
     let root_scale = style.base_font_size_px / fs;
     let metrics = node.tree.metrics();

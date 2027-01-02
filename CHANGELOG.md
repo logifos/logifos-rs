@@ -17,6 +17,40 @@ plurimath's (plurimath-rs#112); the notation converts once the pinned plurimath
 revision carries the Typst reader, and until then the pinned converter refuses
 it typed as `INVALID_SOURCE`.
 
+Under the `mathjax` profile a batch of geometry residuals takes MathJax
+4.1.3's row classes, fence stretch limits and line boxes:
+
+- A plain `<mrow>` returns its last child's TeX class to the next sibling
+  and receives the preceding class (`MmlMrow.setTeXclass`'s
+  `updateTeXclass` thread), so nested rows, fences and operands keep
+  MathJax's spacing; a row-final binary operator is demoted to Ord only
+  when no atom follows the row (`<mphantom>` operands keep their Bin).
+  The class context carries across explicit newlines and width breaks so
+  a continuation line's first atom keeps its full-row class and takes no
+  leading space.
+- `<mstyle>`/`<math>` `maxsize` and `minsize` are inherited by `<mo>`
+  tokens and by the delimiter pair of a row (the first and last `<mo>` of
+  an `<mrow>`, beside the real `<mfenced>` hints). They ride the wire as
+  the `maxsize`/`minsize` Symbol options (and a `minsize` styled hint,
+  `PresentationStyle::min_size`); the fence layout reads the authored
+  lengths in MathJax's `length2em` units, `maxsize` as a ceiling and
+  `minsize` as a floor whose variant must reach the target without the
+  delimiter factor or shortfall.
+- Line boxes take MathJax's geometry: each line pads to a minimum 0.75
+  em height and 0.25 em depth, display blocks centre their lines within
+  the widest line, lines advance by the 0.2 em line leading (explicit
+  inline newlines drop the leading between lines while the viewBox still
+  carries it), and a display block's first line pads its top to the 0.75
+  em strut.
+
+The formula wire also gains the explicit `"symbol": true` Symbol option
+(a large-operator spelling such as `<mi>∫</mi>` stays an identifier
+Symbol instead of being promoted to an operator token, and a
+large-operator Symbol encodes with the marker), the Symbol `maxsize`/
+`minsize` options and `PresentationStyle::min_size`, and decodes
+`Math::Function::Log` with its base and argument as the name's subscript
+and superscript rather than a flat row.
+
 Receipt-22 (`2027-01-01-conformance-22`, logifos 0.1.26) regenerates the
 scoreboard with the MathJax profile's script and fraction residuals
 (rs#360) and the long-`<mo>` spelling fix returning the six webkit-mathml
