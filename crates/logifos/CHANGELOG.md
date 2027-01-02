@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- MathJax profile: table rules, percentage widths and canon stylesheet ([#425](https://github.com/logifos/logifos-rs/pull/425))
 - MathJax profile: row classes, fence stretch limits and line boxes ([#421](https://github.com/logifos/logifos-rs/pull/421))
 - Move the conversion boundary to plurimath 0.1.14 (the Typst reader, asciiunits 0.1.6 and unitsdb-rs 0.1.4)
 - Add typst as a parse format at the conversion boundary
