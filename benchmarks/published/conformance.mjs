@@ -171,6 +171,25 @@ function svgSegments(markup) {
 const TEXT_FALLBACK = /<text[\s>]/;
 const NO_FONTS = { loadSystemFonts: false };
 
+// MathJax's SVG output relies on its SVG stylesheet for table frames and
+// rules (stroke width, fill, dash pattern); the canon renderer writes it
+// beside each font's artifacts as `mjx-stylesheet.css`. It is injected into
+// the MathJax SVG only for rasterization: the byte-size ratio stays on the
+// artifacts as MathJax emitted them.
+const stylesheetCache = new Map();
+function mathjaxStylesheet(mathjaxFont) {
+  if (stylesheetCache.has(mathjaxFont)) return stylesheetCache.get(mathjaxFont);
+  const path = join(canonRoot, mathjaxFont, 'mjx-stylesheet.css');
+  const stylesheet = existsSync(path) ? `<style>${readFileSync(path, 'utf8')}</style>` : '';
+  stylesheetCache.set(mathjaxFont, stylesheet);
+  return stylesheet;
+}
+
+function withStylesheet(svg, stylesheet) {
+  if (!stylesheet) return svg;
+  return svg.replace(/(<svg\b[^>]*>)/, `$1${stylesheet}`);
+}
+
 // One SVG rasterized at `scale` px per viewBox unit, sized from its viewBox
 // with the viewBox origin at the bitmap's (0, 0): the alignment. A
 // degenerate viewBox (a zero extent, which a layout may produce for an
@@ -328,6 +347,7 @@ async function rowFor(corpus, font, mathjaxFont, cases, logifosProfile = 'defaul
   const sizeRatios = [];
   const widthRatios = [];
   const heightRatios = [];
+  const stylesheet = mathjaxStylesheet(mathjaxFont);
   for (const item of cases) {
     const logifosDir = logifosProfile === 'mathjax' ? 'logifos-mathjax' : 'logifos';
     const logifosPath = join(canonRoot, logifosDir, font, `${item.key}.svg`);
@@ -358,7 +378,7 @@ async function rowFor(corpus, font, mathjaxFont, cases, logifosProfile = 'defaul
       textFallback += 1;
       continue;
     }
-    const compared = compare(logifosSegments[0], mathjaxSegments[0]);
+    const compared = compare(logifosSegments[0], withStylesheet(mathjaxSegments[0], stylesheet));
     if (forceGc && process.memoryUsage().rss > RSS_GC_THRESHOLD) await collect();
     if (compared.too_large) {
       overBudget += 1;

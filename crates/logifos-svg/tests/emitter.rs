@@ -355,9 +355,10 @@ fn rule(width: f64, height: f64, depth: f64) -> BoxTree {
 }
 
 #[test]
-fn dashed_rule_is_a_stroke_in_three_stroke_dashes_along_its_long_axis() {
-    // A horizontal rule: the stroke runs down the middle, from half a
-    // stroke in from each end, in dashes and gaps three strokes wide.
+fn dashed_rule_is_a_stroke_in_two_stroke_dashes_along_its_long_axis() {
+    // A horizontal rule: the stroke runs down the middle over the rule's
+    // full length, in dashes and gaps two strokes wide (MathJax's 140-unit
+    // dash array for a 70-unit rule).
     let tree = BoxTree::dashed_rule(100.0, 2.0, 0.0).unwrap();
     assert_eq!(tree.stroke_width(), 2.0);
     let document = emit_default(&tree);
@@ -366,7 +367,7 @@ fn dashed_rule_is_a_stroke_in_three_stroke_dashes_along_its_long_axis() {
         concat!(
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100px\" height=\"2px\" viewBox=\"0 0 100 2\">",
             "<g fill=\"#000000\"><g id=\"box-0\" transform=\"translate(0 0)\">",
-            "<path d=\"M 1 1 L 99 1\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-dasharray=\"6 6\"/>",
+            "<path d=\"M 0 1 L 100 1\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-dasharray=\"4 4\"/>",
             "</g></g></svg>",
         )
     );
@@ -375,11 +376,26 @@ fn dashed_rule_is_a_stroke_in_three_stroke_dashes_along_its_long_axis() {
     let document = emit_default(&tree);
     assert!(document
         .as_str()
-        .contains("<path d=\"M 0.75 0.75 L 0.75 39.25\" fill=\"none\" stroke=\"#000000\" stroke-width=\"1.5\" stroke-dasharray=\"4.5 4.5\"/>"));
+        .contains("<path d=\"M 0.75 40 L 0.75 0\" fill=\"none\" stroke=\"#000000\" stroke-width=\"1.5\" stroke-dasharray=\"3 3\"/>"));
     // A degenerate rule has no ink and paints nothing.
     let tree = BoxTree::dashed_rule(0.0, 2.0, 0.0).unwrap();
     assert_eq!(tree.ink_bounds(), None);
     assert!(!emit_default(&tree).as_str().contains("<path"));
+}
+
+#[test]
+fn dashed_frame_is_one_closed_stroked_rect() {
+    // MathJax's `.mjx-dashed` frame: a rect inset half a stroke so the
+    // pattern runs around the perimeter from the top-left corner.
+    let tree = BoxTree::dashed_frame(100.0, 20.0, 5.0, 2.0).unwrap();
+    assert_eq!(tree.stroke_width(), 2.0);
+    let document = emit_default(&tree);
+    assert!(document.as_str().contains(
+        "<rect x=\"1\" y=\"1\" width=\"98\" height=\"23\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-dasharray=\"4 4\"/>"
+    ));
+    let tree = BoxTree::dashed_frame(0.0, 20.0, 5.0, 2.0).unwrap();
+    assert_eq!(tree.ink_bounds(), None);
+    assert!(!emit_default(&tree).as_str().contains("<rect"));
 }
 
 fn kern(amount: f64) -> StackItem {

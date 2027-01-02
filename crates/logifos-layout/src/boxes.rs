@@ -53,6 +53,10 @@ pub enum BoxKind {
     /// A dashed stroke along the logical box's long axis, as wide as the
     /// box is thick: a table's dashed rule.
     DashedRule,
+    /// A dashed stroked rectangle along the logical box's perimeter: a
+    /// table's dashed frame, drawn as one closed path so the dash pattern
+    /// runs continuously around the four sides from the top-left corner.
+    DashedFrame,
     /// A filled panel covering the logical box in its own paint: the
     /// mathbackground panel behind a container's content.
     Background(logifos_model::MathColor),
@@ -327,7 +331,7 @@ impl BoxTree {
     }
 
     /// Constructs a dashed rule along the box's long axis: a stroke as
-    /// thick as the box is thin, in dashes and gaps three strokes wide. Like
+    /// thick as the box is thin, in dashes and gaps two strokes wide. Like
     /// a filled rule, one with either zero width or zero total height has no
     /// ink.
     pub fn dashed_rule(width: f64, height: f64, depth: f64) -> Result<Self, GeometryError> {
@@ -345,6 +349,35 @@ impl BoxTree {
         Ok(Self {
             kind: BoxKind::DashedRule,
             stroke_width: metrics.width().min(metrics.total_height()),
+            ..Self::leaf(metrics, ink_bounds)
+        })
+    }
+
+    /// Constructs a dashed frame: one closed rectangular stroke around the
+    /// box's perimeter, as thick as `stroke`, in dashes and gaps two strokes
+    /// wide (MathJax's `.mjx-dashed` table frame). Like a filled rule, one
+    /// with either zero width or zero total height has no ink.
+    pub fn dashed_frame(
+        width: f64,
+        height: f64,
+        depth: f64,
+        stroke: f64,
+    ) -> Result<Self, GeometryError> {
+        let metrics = Metrics::new(width, height, depth)?;
+        let stroke = extent(stroke)?;
+        let ink_bounds = if metrics.width() == 0.0 || metrics.total_height() == 0.0 {
+            None
+        } else {
+            Some(Bounds::new(
+                0.0,
+                0.0,
+                metrics.width(),
+                metrics.total_height(),
+            )?)
+        };
+        Ok(Self {
+            kind: BoxKind::DashedFrame,
+            stroke_width: stroke,
             ..Self::leaf(metrics, ink_bounds)
         })
     }

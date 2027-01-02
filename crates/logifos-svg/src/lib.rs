@@ -426,28 +426,51 @@ pub fn emit(
             }
             BoxKind::DashedRule => {
                 if node.ink_bounds().is_some() {
-                    // A stroke down the long axis, in dashes and gaps three
-                    // strokes wide, starting half a stroke in so no dash
-                    // overhangs the rule's box.
+                    // A stroke down the long axis spanning the rule's full
+                    // length, in dashes and gaps two strokes wide: MathJax's
+                    // `.mjx-dashed` stylesheet rule (`stroke-dasharray: 140`
+                    // for the 70-unit rule) with its line endpoints at the
+                    // box edges (`makeVLine`/`makeHLine` inset only dotted
+                    // lines).
                     let width = node.metrics().width();
                     let height = node.metrics().total_height();
                     let stroke = node.stroke_width();
-                    let dash = 3.0 * stroke;
+                    let dash = 2.0 * stroke;
                     let (from, to) = if width < height {
                         let x = number(width / 2.0);
-                        (
-                            format!("{x} {}", number(stroke / 2.0)),
-                            format!("{x} {}", number(height - stroke / 2.0)),
-                        )
+                        // MathJax's y-flipped group draws a vertical line
+                        // from the box's bottom edge upward, so the dash
+                        // pattern starts at the bottom.
+                        (format!("{x} {}", number(height)), format!("{x} 0"))
                     } else {
                         let y = number(height / 2.0);
-                        (
-                            format!("{} {y}", number(stroke / 2.0)),
-                            format!("{} {y}", number(width - stroke / 2.0)),
-                        )
+                        (format!("0 {y}"), format!("{} {y}", number(width)))
                     };
                     svg.push_str(&format!(
                         "<path d=\"M {from} L {to}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-dasharray=\"{} {}\"/>",
+                        options.color.to_ascii_lowercase(),
+                        number(stroke),
+                        number(dash),
+                        number(dash),
+                    ));
+                }
+            }
+            BoxKind::DashedFrame => {
+                if node.ink_bounds().is_some() {
+                    // One closed stroked rectangle inset half a stroke, its
+                    // dash pattern running continuously around the perimeter
+                    // from the top-left corner (MathJax's `.mjx-dashed`
+                    // `rect[data-frame]`, `stroke-dasharray: 140`).
+                    let width = node.metrics().width();
+                    let height = node.metrics().total_height();
+                    let stroke = node.stroke_width();
+                    let dash = 2.0 * stroke;
+                    svg.push_str(&format!(
+                        "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-dasharray=\"{} {}\"/>",
+                        number(stroke / 2.0),
+                        number(stroke / 2.0),
+                        number((width - stroke).max(0.0)),
+                        number((height - stroke).max(0.0)),
                         options.color.to_ascii_lowercase(),
                         number(stroke),
                         number(dash),
