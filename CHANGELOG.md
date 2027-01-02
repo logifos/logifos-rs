@@ -13,6 +13,39 @@ the median ink difference stays at 0; the default rows are unchanged
 move 420 to 421 at >= 99 % (below 95 % 10,199 to 10,197; median ink
 0.4963 to 0.483); the profile refusals stay at 434.
 
+Under the `mathjax` profile a batch of table residuals takes MathJax 4's
+rule geometry and percentage widths:
+
+- The `rowlines`/`columnlines` source pass reads MathML's line-style list
+  like MathJax's `getAttributeArray` (`trim().split(/\s+/)`): a
+  whitespace-only or unknown style token draws the default solid rule
+  while an empty attribute keeps `none`, so `<mtable rowlines=" ">`
+  renders its rule.
+- A vertical column rule is drawn from the column slot's left edge
+  (`MathJax`'s `handleColumnLines` / `makeVLine` centre the stroke at that
+  edge plus half a stroke), not shifted half a stroke left.
+- A percentage `width` on `<mtable>` resolves against MathJax's initial
+  container width, 80 ex (80 × 0.479 em = 38.32 em at STIX Two Math's
+  x-height), through the same column-width distribution as an absolute
+  width.
+- Dashed table rules take MathJax's geometry: dashes and gaps two strokes
+  wide (the 140-unit `stroke-dasharray` on a 70-unit rule) spanning the
+  rule's full length, with a vertical rule's dash phase starting at its
+  bottom edge; a dashed frame is one closed stroked rectangle inset half a
+  stroke so the pattern runs around the perimeter from the top-left corner
+  (a new `BoxKind::DashedFrame`, emitted as a stroked `<rect>`).
+
+The visual conformance harness now applies MathJax's SVG stylesheet when
+rasterizing MathJax's renders: `scripts/render-canon-mathjax.mjs` writes
+`mjx-stylesheet.css` beside each font's canon artifacts, and
+`benchmarks/published/conformance.mjs` injects it into the MathJax SVG for
+rasterization only. MathJax's table frames and rules take their stroke
+width, fill and dash pattern from that stylesheet, which the standalone
+rasterizer previously ignored (frames filled solid black, dashed rules
+drew solid); the artifacts keep MathJax's emitted bytes for the byte-size
+ratio. The default profile is unchanged apart from the dashed-rule
+geometry in the shared emitter.
+
 The conversion boundary moves to plurimath 0.1.14: the Typst math reader
 (plurimath-rs#112) converts `format: "typst"` sources into the Formula model,
 and the UnitsML stack moves to asciiunits 0.1.6, unitsml-rs 0.1.6 and

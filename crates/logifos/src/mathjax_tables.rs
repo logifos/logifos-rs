@@ -234,18 +234,28 @@ fn column_width(word: &str) -> bool {
 }
 
 fn normalize_lines(value: Option<&String>) -> Option<Value> {
-    let words: Vec<&str> = value?.split_whitespace().collect();
-    if words.is_empty() {
+    // MathJax reads the line-style list with `trim().split(/\s+/)`: a
+    // whitespace-only value yields one empty word, and any word other than
+    // `none` or `dashed` draws with the default solid rule (its line class
+    // has no dashed/dotted stylesheet rule). An empty attribute is falsy
+    // in MathJax's attribute reader and keeps the default `none`.
+    let text = value?;
+    if text.is_empty() {
         return None;
     }
-    if words
-        .iter()
-        .all(|word| matches!(*word, "none" | "solid" | "dashed"))
-    {
-        Some(Value::String(words.join(" ")))
-    } else {
-        None
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.is_empty() {
+        return Some(Value::String("solid".to_owned()));
     }
+    let normalized: Vec<&str> = words
+        .iter()
+        .map(|word| match *word {
+            "none" => "none",
+            "dashed" => "dashed",
+            _ => "solid",
+        })
+        .collect();
+    Some(Value::String(normalized.join(" ")))
 }
 
 fn normalize_frame(value: Option<&String>) -> Option<Value> {
@@ -553,6 +563,21 @@ fn non_empty(value: &Option<&String>) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// A line-style attribute: MathJax's attribute reader keeps a non-empty
+/// whitespace-only value (only the empty string falls back to the default),
+/// and its list parser then yields a solid rule slot for it.
+fn line_attribute(value: &Option<&String>) -> Option<String> {
+    value.filter(|text| !text.is_empty()).cloned()
+}
+
+fn inherited_value(name: &str, value: &Option<&String>) -> Option<String> {
+    if matches!(name, "rowlines" | "columnlines") {
+        line_attribute(value)
+    } else {
+        non_empty(value)
+    }
+}
+
 fn list_words(value: Option<&String>) -> Vec<String> {
     value
         .map(|text| text.split_whitespace().map(str::to_owned).collect())
@@ -694,7 +719,7 @@ fn scan_tables(source: &str) -> Vec<TableHint> {
                     }
                     "math" | "mstyle" if !entered_cell || tag.name == "mstyle" => {
                         for name in INHERITED {
-                            if let Some(value) = non_empty(&tag.attrs.get(name)) {
+                            if let Some(value) = inherited_value(name, &tag.attrs.get(name)) {
                                 let old = state.inherited.insert(name.to_owned(), value);
                                 restore.push((name.to_owned(), old));
                             }
@@ -712,14 +737,14 @@ fn scan_tables(source: &str) -> Vec<TableHint> {
                                 }
                                 continue;
                             }
-                            if let Some(value) = non_empty(&tag.attrs.get(name)) {
+                            if let Some(value) = inherited_value(name, &tag.attrs.get(name)) {
                                 attributes.insert(name.to_owned(), value);
                             } else if let Some(value) = state.inherited.get(name) {
                                 attributes.insert(name.to_owned(), value.clone());
                             }
                         }
                         let hint = state.hints.len();
-                        let own_columnlines = non_empty(&tag.attrs.get("columnlines"));
+                        let own_columnlines = line_attribute(&tag.attrs.get("columnlines"));
                         state.hints.push(TableHint {
                             attributes,
                             displaystyle: non_empty(&tag.attrs.get("displaystyle")),
@@ -841,6 +866,34 @@ mod tests {
         // The table's own rowspacing wins over the mstyle's inherited value.
         assert_eq!(options.get("rowspacing"), Some(&json!("3pt")));
         assert_eq!(options.get("columnspacing"), Some(&json!("1em")));
+    }
+
+    #[test]
+    fn line_styles_read_like_mathjaxs_attribute_array() {
+        // MathJax splits the line list after trimming: whitespace-only or an
+        // unknown token draws the default solid rule; an empty attribute is
+        // falsy and keeps the default none.
+        let mut space = table_model(vec![vec![cell("1")]]);
+        apply(
+            r#"<math><mtable rowlines=" "><mtr><mtd>1</mtd></mtr></mtable></math>"#,
+            &mut space,
+        );
+        assert_eq!(options_of(&space).get("rowlines"), Some(&json!("solid")));
+        let mut unknown = table_model(vec![vec![cell("1")]]);
+        apply(
+            r#"<math><mtable rowlines="fancy dashed"><mtr><mtd>1</mtd></mtr></mtable></math>"#,
+            &mut unknown,
+        );
+        assert_eq!(
+            options_of(&unknown).get("rowlines"),
+            Some(&json!("solid dashed"))
+        );
+        let mut empty = table_model(vec![vec![cell("1")]]);
+        apply(
+            r#"<math><mtable rowlines=""><mtr><mtd>1</mtd></mtr></mtable></math>"#,
+            &mut empty,
+        );
+        assert_eq!(options_of(&empty).get("rowlines"), None);
     }
 
     #[test]

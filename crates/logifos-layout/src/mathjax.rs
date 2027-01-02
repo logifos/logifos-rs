@@ -7,6 +7,11 @@
 /// `x_height` (STIX Two Math package override).
 pub(crate) const X_HEIGHT: f64 = 0.479;
 
+/// MathJax's initial container width, in em: 80 ex at the STIX Two Math
+/// x-height (80 × 0.479 em = 38.32 em). A percentage `width` on an
+/// `<mtable>` resolves against this container wrap width.
+pub(crate) const CONTAINER_WIDTH: f64 = 80.0 * X_HEIGHT;
+
 /// `rule_thickness` (STIX Two Math package override).
 pub(crate) const RULE_THICKNESS: f64 = 0.068;
 

@@ -248,15 +248,13 @@ pub(super) fn table<'a>(
 
     // Column widths (MathJax's getColumnWidths / getComputedWidths): the
     // natural widest-cell widths, the authored columnwidth list (repeat-last;
-    // an absent list is all auto) and a fixed table width, whose leftover
-    // spreads over the fit columns (or the auto columns when no fit column
-    // exists). A percent table width resolves to the natural width: the
-    // renderer has no containing block.
+    // an absent list is all auto) and a fixed or percentage table width,
+    // whose leftover spreads over the fit columns (or the auto columns when
+    // no fit column exists). A percentage width resolves against MathJax's
+    // initial container width (80 ex at the STIX x-height).
     let gap_total: f64 = column_space.iter().sum::<f64>()
         + rule_thickness.iter().map(|(_, width)| width).sum::<f64>();
-    let width_attr = table_style
-        .width
-        .filter(|width| width.unit != LengthUnit::Percent);
+    let width_attr = table_style.width;
     let column_width = |index: usize| -> ColumnWidth {
         table_style
             .column_width
@@ -270,7 +268,7 @@ pub(super) fn table<'a>(
         let each = match width_attr {
             None => col_w.iter().copied().fold(0.0f64, f64::max),
             Some(width) => {
-                let available = mathjax::length_px(&width, size, root, 0.0)
+                let available = mathjax::length_px(&width, size, root, mathjax::CONTAINER_WIDTH)
                     - gap_total
                     - frame_space[0]
                     - frame_space[2]
@@ -280,7 +278,7 @@ pub(super) fn table<'a>(
         };
         computed.fill(each);
     } else if let Some(width) = width_attr {
-        let o = mathjax::length_px(&width, size, root, 0.0)
+        let o = mathjax::length_px(&width, size, root, mathjax::CONTAINER_WIDTH)
             - gap_total
             - frame_space[0]
             - frame_space[2]
@@ -328,7 +326,9 @@ pub(super) fn table<'a>(
         + frame_space[2]
         + 2.0 * lead_column_gap;
     let width_total = match width_attr {
-        Some(width) => natural.max(mathjax::length_px(&width, size, root, 0.0) + 2.0 * frame_line),
+        Some(width) => natural.max(
+            mathjax::length_px(&width, size, root, mathjax::CONTAINER_WIDTH) + 2.0 * frame_line,
+        ),
         None => natural,
     };
 
@@ -580,34 +580,46 @@ pub(super) fn table<'a>(
     let mut overlay_children = vec![PositionedBox::place(Point::default(), stacked)];
     for (column, (lines, line)) in rule_thickness.iter().enumerate() {
         if *line > 0.0 {
-            let centre = add(
+            // MathJax's handleColumnLines: the rule's left edge is the
+            // accumulated spacing and column widths; the box spans that edge
+            // to the next (makeVLine centres its stroke at t + line/2).
+            let left = add(
                 add(column_x[column], computed[column])?,
                 column_space[column] / 2.0,
             )?;
             overlay_children.push(PositionedBox::place(
-                Point::new(subtract(centre, line / 2.0)?, 0.0)?,
+                Point::new(left, 0.0)?,
                 rule(*line, metrics.height(), metrics.depth(), *lines)?,
             ));
         }
     }
     if has_frame {
-        let total_height = add(metrics.height(), metrics.depth())?;
-        overlay_children.push(PositionedBox::place(
-            Point::new(0.0, 0.0)?,
-            rule(width_total, frame_line, 0.0, frame)?,
-        ));
-        overlay_children.push(PositionedBox::place(
-            Point::new(0.0, subtract(total_height, frame_line)?)?,
-            rule(width_total, frame_line, 0.0, frame)?,
-        ));
-        overlay_children.push(PositionedBox::place(
-            Point::new(0.0, 0.0)?,
-            rule(frame_line, metrics.height(), metrics.depth(), frame)?,
-        ));
-        overlay_children.push(PositionedBox::place(
-            Point::new(subtract(width_total, frame_line)?, 0.0)?,
-            rule(frame_line, metrics.height(), metrics.depth(), frame)?,
-        ));
+        if frame == TableLines::Dashed {
+            // MathJax's makeFrame draws one closed stroked rect so the
+            // dash pattern flows around the perimeter from the top-left.
+            overlay_children.push(PositionedBox::place(
+                Point::new(0.0, 0.0)?,
+                BoxTree::dashed_frame(width_total, metrics.height(), metrics.depth(), frame_line)?,
+            ));
+        } else {
+            let total_height = add(metrics.height(), metrics.depth())?;
+            overlay_children.push(PositionedBox::place(
+                Point::new(0.0, 0.0)?,
+                rule(width_total, frame_line, 0.0, frame)?,
+            ));
+            overlay_children.push(PositionedBox::place(
+                Point::new(0.0, subtract(total_height, frame_line)?)?,
+                rule(width_total, frame_line, 0.0, frame)?,
+            ));
+            overlay_children.push(PositionedBox::place(
+                Point::new(0.0, 0.0)?,
+                rule(frame_line, metrics.height(), metrics.depth(), frame)?,
+            ));
+            overlay_children.push(PositionedBox::place(
+                Point::new(subtract(width_total, frame_line)?, 0.0)?,
+                rule(frame_line, metrics.height(), metrics.depth(), frame)?,
+            ));
+        }
     }
     let grid_tree = BoxTree::composed(BoxKind::HBox, metrics, overlay_children)?;
     // A labelled table's canvas carries the label margin beside the grid

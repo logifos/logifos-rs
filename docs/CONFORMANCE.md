@@ -19,7 +19,11 @@ receipts in [`docs/BENCHMARKS.md`](BENCHMARKS.md).
   stages with that grading font) and MathJax's is
   `corpus/canon/mathjax/` (`scripts/render-canon-mathjax.mjs`, pinned
   MathJax 4.1.3; an `.error` sidecar is MathJax's refusal). logifos writes an
-  artifact only for a case it rendered.
+  artifact only for a case it rendered. MathJax's SVG artifacts rely on
+  MathJax's SVG stylesheet for table frame and rule strokes;
+  `scripts/render-canon-mathjax.mjs` writes it beside the artifacts as
+  `mjx-stylesheet.css`, and the harness injects it into the MathJax SVG for
+  rasterization only, so the byte-size ratio stays on the emitted artifacts.
 - **Two MathJax renders.** MathJax is rendered with its own fonts
   (`mathjax-newcm`) beside every logifos face — the engines as issued — and
   with the **STIX Two Math** font package (`mathjax-stix2`,

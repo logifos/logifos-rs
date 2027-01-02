@@ -51,7 +51,11 @@ the MathML documents both engines rendered, how many produce the same ink
 logifos's renders under `corpus/canon/logifos/<font>/`, MathJax's under
 `corpus/canon/mathjax/` (`render-canon-mathjax.mjs`; an `.error` file is
 MathJax's refusal) — with each case's input hash checked against its
-manifest.
+manifest. MathJax's SVG artifacts rely on its SVG stylesheet for table
+frame and rule strokes; the canon script writes it beside each font's
+artifacts as `mjx-stylesheet.css`, and the driver injects it into the
+MathJax SVG for rasterization only (the byte-size ratio stays on the
+emitted artifacts).
 
 - **One rasterizer, one scale.** Both SVGs are rasterized with the pinned
   `@resvg/resvg-js` at 72 px/em: logifos's corpus layout is 18 px/em (its

@@ -12,7 +12,14 @@
 // `--font mathjax-stix2` renders with the @mathjax/mathjax-stix2-font package
 // (the STIX Two Math face, the same design as the stix-two-math grading font
 // logifos renders with) into corpus/canon/mathjax-stix2/, for the same-font
-// conformance comparison.
+// conformance comparison. MathJax's SVG output relies on its SVG stylesheet
+// (`mathjax.svgStylesheet()`): table frames and rules are stroke-less rects
+// and lines whose stroke width, fill and dash pattern come from that
+// stylesheet, which a standalone rasterizer otherwise does not see (frames
+// fill solid black and dashed rules draw solid). The stylesheet is written
+// beside the artifacts as `mjx-stylesheet.css` and applied by the
+// conformance rasterizer, so the artifacts keep MathJax's emitted bytes for
+// the byte-size ratio.
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readdirSync } from 'node:fs';
@@ -47,6 +54,10 @@ const startup = await new Promise((resolve, reject) => {
     startup: { typeset: false },
   }).then(() => resolve(mathjaxModule.startup)).catch(reject);
 });
+const stylesheetHtml = startup.adaptor.outerHTML(mathjaxModule.svgStylesheet());
+const stylesheetCss = stylesheetHtml
+  .replace(/^<style[^>]*>/, '')
+  .replace(/<\/style>$/, '');
 
 const corporaRoot = join(root, 'corpus/reference');
 const only = args.only ?? positional[0];
@@ -87,6 +98,9 @@ for (const corpus of corpora) {
     written.add(`${key}.svg`);
   }
 }
+const stylesheetName = 'mjx-stylesheet.css';
+writeFileSync(join(outputDir, stylesheetName), stylesheetCss);
+written.add(stylesheetName);
 for (const name of readdirSync(outputDir)) {
   if (!written.has(name)) rmSync(join(outputDir, name), { force: true });
 }
