@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+Receipt-23 (`2027-01-02-conformance-23`, logifos 0.1.28) regenerates the
+scoreboard with the MathJax profile's row classes, fence stretch limits
+and line boxes: the profile STIX Two rows move from 4,839 to 4,977 at
+>= 99 % ink agreement (95-99 % band stays at 20; below 95 % 861 to 723;
+mathjax 1,445 to 1,481, webkit-mathml 1,884 to 1,893, plurimath-testsuite
+1,365 to 1,456, lasem 144 to 146) — 87.0 % of the 5,720 compared documents;
+the median ink difference stays at 0; the default rows are unchanged
+(1,836 / 133 / 3,751; median ink 0.3962) and the own-font profile rows
+move 420 to 421 at >= 99 % (below 95 % 10,199 to 10,197; median ink
+0.4963 to 0.483); the profile refusals stay at 434.
+
 The conversion boundary moves to plurimath 0.1.14: the Typst math reader
 (plurimath-rs#112) converts `format: "typst"` sources into the Formula model,
 and the UnitsML stack moves to asciiunits 0.1.6, unitsml-rs 0.1.6 and
