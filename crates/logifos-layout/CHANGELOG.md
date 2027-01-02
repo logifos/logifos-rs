@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Release v0.1.28 ([#422](https://github.com/logifos/logifos-rs/pull/422))
+- MathJax profile: row classes, fence stretch limits and line boxes ([#421](https://github.com/logifos/logifos-rs/pull/421))
 - MathJax profile: row classes, fence stretch limits and line boxes ([#421](https://github.com/logifos/logifos-rs/pull/421))
 - Allow too_many_arguments on fraction_with_bar for the linethickness hint (rs#360)
 - MathJax profile: fenced-row token walk and mi function-name scripted class (rs#360)
