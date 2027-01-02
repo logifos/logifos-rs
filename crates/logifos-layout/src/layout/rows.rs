@@ -57,6 +57,7 @@ pub(super) fn stack(parts: Vec<(Node<'_>, f64, f64)>) -> Result<Node<'_>, Layout
 /// line-breaking design (`line_width`), each explicit line that is wider
 /// than the width breaks further at MathJax's break opportunities and the
 /// lines take MathJax's line leading.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn lined<'a>(
     formulas: &'a [Formula],
     fonts: &mut FontProvider,
