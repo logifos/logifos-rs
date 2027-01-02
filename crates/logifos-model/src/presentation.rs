@@ -53,6 +53,10 @@ pub struct PresentationStyle {
     /// The mo stretch ceiling (Core 3.2.4): a percentage of the natural
     /// extent or an absolute length.
     pub max_size: Option<Length>,
+    /// The mo stretch floor (Core 3.2.4): MathJax's `minsize`, which raises
+    /// the stretch target and selects a variant reaching it without the
+    /// delimiter factor or shortfall.
+    pub min_size: Option<Length>,
     /// The mo left space: the named space before the operator (Core
     /// 3.2.4), mirroring `right_space`.
     pub left_space: Option<MathSpace>,
@@ -629,6 +633,7 @@ impl PresentationStyle {
             row_align: inner.row_align.or(self.row_align),
             script_min_size: inner.script_min_size.or(self.script_min_size),
             max_size: inner.max_size.or(self.max_size),
+            min_size: inner.min_size.or(self.min_size),
             left_space: inner.left_space.or(self.left_space),
             stretchy: inner.stretchy.or(self.stretchy),
             fence: inner.fence.or(self.fence),

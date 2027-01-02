@@ -647,6 +647,9 @@ fn hints_map(style: &crate::PresentationStyle, displaystyle: Option<bool>) -> Va
     if let Some(size) = style.max_size {
         insert("maxsize", json!(size.to_css()));
     }
+    if let Some(size) = style.min_size {
+        insert("minsize", json!(size.to_css()));
+    }
     if let Some(multiplier) = style.script_size_multiplier {
         insert("scriptsizemultiplier", json!(multiplier));
     }
@@ -774,7 +777,7 @@ fn styled_from_hints(
                     }
                 }
             }
-            "mathsize" | "scriptminsize" | "maxsize" => {
+            "mathsize" | "scriptminsize" | "maxsize" | "minsize" => {
                 let spelling = value
                     .as_str()
                     .and_then(|spelling| {
@@ -788,6 +791,7 @@ fn styled_from_hints(
                 match key.as_str() {
                     "mathsize" => style.math_size = Some(spelling),
                     "scriptminsize" => style.script_min_size = Some(spelling),
+                    "minsize" => style.min_size = Some(spelling),
                     _ => style.max_size = Some(spelling),
                 }
             }
@@ -942,7 +946,7 @@ pub fn operator_class_name(text: &str) -> Option<&'static str> {
 /// carries it as a generic Symbol (the finite-part integral U+2A0D has no
 /// plurimath class), taking the dictionary category and spacing the other
 /// integral signs have (Core B.1).
-fn is_large_operator_text(text: &str) -> bool {
+fn is_large_operator_spelling(text: &str) -> bool {
     use crate::operator::{category, OperatorForm};
     [
         OperatorForm::Infix,
@@ -953,12 +957,19 @@ fn is_large_operator_text(text: &str) -> bool {
     .any(|form| category(text, form).is_large())
 }
 
+/// Whether a token spelling is a Core dictionary large operator in any
+/// form, after the Core token whitespace fold: the spellings the wire
+/// decode otherwise promotes from a plain symbol to an operator token.
+pub fn is_large_operator_text(text: &str) -> bool {
+    is_large_operator_spelling(&crate::collapse_token_text(text))
+}
+
 /// A generic symbol token: a large-operator spelling becomes an operator
 /// token with the Core whitespace processing applied, anything else stays
 /// the plain symbol with its source bytes.
 fn symbol_token(text: String) -> Formula {
     let folded = crate::collapse_token_text(&text);
-    if is_large_operator_text(&folded) {
+    if is_large_operator_spelling(&folded) {
         Formula::Operator(folded)
     } else {
         Formula::Symbol(text)
@@ -1882,6 +1893,26 @@ fn decode_node(
             }
             Ok(Formula::Sequence(nodes))
         }
+        "Math::Function::Log" => {
+            closed(fields, &["parameter_one", "parameter_two"], &fields_path)?;
+            // Plurimath's Log carries the logarithm's base in parameter_one
+            // and its argument in parameter_two, and its MathML writer emits
+            // `<m:sSubSup><m:e>log</m:e><m:sub>base</m:sub><m:sup>arg</m:sup>`
+            // (`mod_log::log_xml`). A MathML `<msub>`/`<msup>`/`<msubsup>`
+            // around `<mi>log</mi>` converts here, so the parameters place
+            // as the name's subscript and superscript.
+            let base = optional_node(fields, "parameter_one", &fields_path, depth, budget)?;
+            let argument = optional_node(fields, "parameter_two", &fields_path, depth, budget)?;
+            let name = Formula::Symbol("log".to_owned());
+            Ok(match (base, argument) {
+                (None, None) => Formula::Sequence(vec![name]),
+                (Some(base), None) => Formula::Subscript(Box::new(name), Box::new(base)),
+                (None, Some(argument)) => Formula::Superscript(Box::new(name), Box::new(argument)),
+                (Some(base), Some(argument)) => {
+                    Formula::SubSup(Box::new(name), Box::new(base), Box::new(argument))
+                }
+            })
+        }
         "Math::Function::Arccos"
         | "Math::Function::Arcsin"
         | "Math::Function::Arctan"
@@ -1898,7 +1929,6 @@ fn decode_node(
         | "Math::Function::Tan"
         | "Math::Function::Tanh"
         | "Math::Function::Ln"
-        | "Math::Function::Log"
         | "Math::Function::Det"
         | "Math::Function::Gcd"
         | "Math::Function::Max"
@@ -2072,11 +2102,33 @@ fn decode_node(
                 Some(Value::Bool(true)) => true,
                 Some(_) => return Err(refusal(WireErrorCode::UnsupportedField, &options_path)),
             };
+            // An explicit symbol marker: the token stays the plain symbol
+            // even when its spelling names a large operator
+            // (`<mi>&#x222b;</mi>`, whose element identity MathJax keeps as
+            // an identifier, rs#359).
+            let explicit_symbol = match map.get("symbol") {
+                None => false,
+                Some(Value::Bool(true)) if !operator => true,
+                Some(_) => return Err(refusal(WireErrorCode::UnsupportedField, &options_path)),
+            };
             let mut style = PresentationStyle::default();
             let mut styled = false;
             for (key, value) in map {
                 match key.as_str() {
                     "operator" if value.as_bool() == Some(true) => {}
+                    "symbol" if value.as_bool() == Some(true) => {}
+                    "maxsize" | "minsize" => {
+                        let length = value
+                            .as_str()
+                            .and_then(crate::Length::parse)
+                            .ok_or_else(|| refusal(WireErrorCode::InvalidValue, &options_path))?;
+                        if key == "maxsize" {
+                            style.max_size = Some(length);
+                        } else {
+                            style.min_size = Some(length);
+                        }
+                        styled = true;
+                    }
                     "lspace" | "rspace" => {
                         let space = match value.as_str().and_then(crate::MathSpace::parse) {
                             Some(space) => Some(space),
@@ -2110,6 +2162,8 @@ fn decode_node(
                 // token keeps its operator spacing (rs#155c), with Core's
                 // token whitespace processing applied before the gate.
                 Formula::Operator(crate::collapse_token_text(&text))
+            } else if explicit_symbol {
+                Formula::Symbol(text)
             } else {
                 symbol_token(text)
             };
@@ -3456,7 +3510,7 @@ fn spaced_token_node(
     }
     let space = style.right_space?;
     let (text, operator) = match content {
-        Formula::Symbol(text) if !is_large_operator_text(&crate::collapse_token_text(text)) => {
+        Formula::Symbol(text) if !is_large_operator_spelling(&crate::collapse_token_text(text)) => {
             (text, false)
         }
         Formula::Operator(text) if crate::collapse_token_text(text) == *text => (text, true),
@@ -3746,6 +3800,7 @@ fn encode_node(
                 || style.script_size_multiplier.is_some()
                 || style.script_min_size.is_some()
                 || style.max_size.is_some()
+                || style.min_size.is_some()
                 || style.numerator_align.is_some()
                 || style.denominator_align.is_some()
                 || style.indent_align.is_some()
@@ -3977,7 +4032,16 @@ fn encode_node(
             }
             ("Math::Function::Ms", Value::Object(fields))
         }
-        Formula::Symbol(text) => ("Math::Symbols::Symbol", json!({"value": text})),
+        Formula::Symbol(text) => {
+            if is_large_operator_spelling(&crate::collapse_token_text(text)) {
+                (
+                    "Math::Symbols::Symbol",
+                    json!({"value": text, "options": {"symbol": true}}),
+                )
+            } else {
+                ("Math::Symbols::Symbol", json!({"value": text}))
+            }
+        }
         Formula::Text(text) => ("Math::Function::Text", json!({"parameter_one": text})),
         Formula::Operator(text) => {
             // A spelling with no Symbols class rides plurimath's generic

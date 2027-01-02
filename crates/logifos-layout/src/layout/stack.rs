@@ -242,6 +242,7 @@ pub(super) fn stack<'a>(
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        min_size_em: None,
         symmetric: None,
         operator_token: false,
         trailing_break: false,

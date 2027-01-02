@@ -85,7 +85,7 @@ pub(super) fn error_group<'a>(
     }
     // The merror wrapper is not an mrow (MathJax's `markMrows` never marks
     // it), so its children take no fenced-row Inner class.
-    let mut node = super::rows::row(nodes, fonts, style, lookahead, false, before)?;
+    let mut node = super::rows::row(nodes, fonts, style, lookahead, false, before, before)?;
     // The merror wrapper's bbox is its children's; the panel spans it.
     node.italic = 0.0;
     super::backgrounded(node, BACKGROUND, true)
@@ -181,6 +181,7 @@ fn placeholder_text<'a>(
         stretchy_fixed: false,
         movable_limits: None,
         max_size_percent: None,
+        min_size_em: None,
         symmetric: None,
         operator_token: false,
         trailing_break: false,

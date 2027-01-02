@@ -71,11 +71,16 @@ fn an_mi_token_given_a_symbol_class_becomes_a_plain_symbol() {
     assert!(token["fields"].get("options").is_none());
 
     // `<mi>∫</mi>` and `<mo>∫</mo>` share the conversion's bare Int node;
-    // the source tag splits them: the mi becomes an identifier Symbol, the
-    // mo an operator-marked Symbol.
+    // the source tag splits them: the mi becomes an identifier Symbol with
+    // the explicit symbol marker (the wire decode would otherwise promote a
+    // large-operator spelling to an operator token), the mo an
+    // operator-marked Symbol.
     let mi = parse_with("<math><mi>∫</mi></math>", Some("mathjax"));
     assert_eq!(first_token(&mi)["class"], json!("Math::Symbols::Symbol"));
-    assert!(first_token(&mi)["fields"].get("options").is_none());
+    assert_eq!(
+        first_token(&mi)["fields"]["options"],
+        json!({"symbol": true})
+    );
     let mo = parse_with("<math><mo>∫</mo></math>", Some("mathjax"));
     assert_eq!(first_token(&mo)["class"], json!("Math::Symbols::Symbol"));
     assert_eq!(

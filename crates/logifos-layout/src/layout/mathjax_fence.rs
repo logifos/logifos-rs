@@ -37,6 +37,10 @@ pub(super) struct FenceSpec<'a> {
     /// one em, MathJax's `length2em(v, 1, 1)`), clamping the raw target
     /// before the delimiterfactor rule.
     pub max_size_em: Option<f64>,
+    /// The authored `minsize` in em: the stretch target floor
+    /// (`s = max(minsize, min(maxsize, s))`); when nonzero, the variant must
+    /// reach the target itself rather than `max(C*factor, C-shortfall)`.
+    pub min_size_em: Option<f64>,
     pub color: Option<logifos_model::MathColor>,
     pub node: Option<&'a str>,
 }
@@ -72,10 +76,18 @@ pub(super) fn stretch(
     if let Some(max) = spec.max_size_em {
         c_em = c_em.min(max);
     }
+    if let Some(min) = spec.min_size_em {
+        c_em = c_em.max(min);
+    }
     c_em = c_em.max(0.0);
     // getStretchedVariant: the variant must reach max(C * delimiterfactor,
-    // C - delimitershortfall).
-    let a_em = (c_em * mathjax::DELIMITER_FACTOR).max(c_em - mathjax::DELIMITER_SHORTFALL);
+    // C - delimitershortfall), or C itself when an authored minsize is
+    // nonzero (`i || e ? s : ...`).
+    let a_em = if spec.min_size_em.is_some_and(|min| min != 0.0) {
+        c_em
+    } else {
+        (c_em * mathjax::DELIMITER_FACTOR).max(c_em - mathjax::DELIMITER_SHORTFALL)
+    };
     if let Some(variant) = construction
         .variants
         .iter()
